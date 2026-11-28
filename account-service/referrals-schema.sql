@@ -26,3 +26,10 @@ CREATE TABLE IF NOT EXISTS numi_referral_rewards (
  FOREIGN KEY(order_id) REFERENCES numi_orders(id),
  FOREIGN KEY(invitee_id) REFERENCES numi_referral_bindings(invitee_id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS numi_referral_first_orders (
+ invitee_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+ FOREIGN KEY(invitee_id) REFERENCES numi_referral_bindings(invitee_id),
+ FOREIGN KEY(order_id) REFERENCES numi_orders(id)
+) ENGINE=InnoDB;

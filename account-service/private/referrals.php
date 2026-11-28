@@ -7,10 +7,14 @@ function nrEnabled(): bool {
 function nrValidCode(mixed $value): bool {
     return is_string($value)&&preg_match('/^[a-f0-9]{24}$/D',$value)===1;
 }
-function nrReward(string $code,int $kopeks): int {
-    if($code==='club_month')return $kopeks===49000?4900:0;
-    if(!in_array($code,['year_full','life_full','compatibility_full','child_full_v1'],true))return 0;
-    return match($kopeks){99000=>10000,49000=>5000,default=>0};
+const NR_PRODUCTS=['club_month','school_week','year_full','life_full','compatibility_full','child_full_v1','redflag_question','moment_question'];
+function nrProductSql(string $alias): string {
+    if(!in_array($alias,['o','p'],true))throw new InvalidArgumentException('REF_BAD_ALIAS');
+    return $alias.".product_code IN ('".implode("','",NR_PRODUCTS)."')";
+}
+function nrReward(string $code,int $kopeks,bool $first=false): int {
+    if($kopeks<=0||!in_array($code,NR_PRODUCTS,true))return 0;
+    return intdiv($kopeks*($first?20:10),100);
 }
 /** Entitlement expiry is deliberately irrelevant. A confirmed, non-refunded
  * club order paid entirely with real money unlocks participation.
@@ -71,20 +75,37 @@ function nrMerge(PDO $db,string $from,string $to): void {
 function nrAccrue(PDO $db,?string $inviter=null): int {
     $filter=$inviter===null?'':' AND b.inviter_id=?';
     $qualified=nrQualificationSql('b.inviter_id');
+    $products=nrProductSql('o');$earlier=nrProductSql('p');
+    // Freeze first purchase once per invitee. Even if refunded, the 20% slot
+    // is never recycled. A delayed or simultaneous confirmation cannot create
+    // a second 20% claim; the primary key is on the invitee.
+    $q=$db->prepare("INSERT IGNORE INTO numi_referral_first_orders(invitee_id,order_id)
+      SELECT b.invitee_id,o.id FROM numi_referral_bindings b
+      JOIN numi_orders o ON o.account_id=b.invitee_id
+      WHERE b.state='active' AND b.inviter_id<>b.invitee_id AND ".$qualified."
+        AND o.status IN ('paid','refunded') AND o.verified_at IS NOT NULL AND o.currency='RUB'
+        AND o.amount_kopeks>0 AND o.provider IN ('real_wallet','real_subscription') AND ".$products."
+        AND o.created_at>=b.bound_at AND o.verified_at>=b.bound_at
+        AND NOT EXISTS (SELECT 1 FROM numi_referral_first_orders x WHERE x.invitee_id=b.invitee_id)
+        AND NOT EXISTS (SELECT 1 FROM numi_orders p WHERE p.account_id=b.invitee_id
+            AND p.status IN ('paid','refunded') AND p.verified_at IS NOT NULL AND p.currency='RUB'
+            AND p.amount_kopeks>0 AND p.provider IN ('real_wallet','real_subscription') AND ".$earlier."
+            AND p.created_at>=b.bound_at AND p.verified_at>=b.bound_at
+            AND (p.verified_at<o.verified_at OR (p.verified_at=o.verified_at AND p.id<o.id)))".$filter."
+      ORDER BY o.verified_at,o.id LIMIT 200");
+    $q->execute($inviter===null?[]:[$inviter]);
     $sql="INSERT IGNORE INTO numi_referral_rewards(order_id,invitee_id,amount_kopeks,reward_kopeks,created_at,release_at)
       SELECT o.id,b.invitee_id,o.amount_kopeks,
-        CASE WHEN o.product_code='club_month' THEN 4900 WHEN o.amount_kopeks=99000 THEN 10000 ELSE 5000 END,
+        FLOOR(o.amount_kopeks * CASE WHEN first_order.order_id=o.id THEN 20 ELSE 10 END / 100),
         UTC_TIMESTAMP(),DATE_ADD(o.verified_at,INTERVAL 14 DAY)
       FROM numi_referral_bindings b JOIN numi_orders o ON o.account_id=b.invitee_id
+      JOIN numi_referral_first_orders first_order ON first_order.invitee_id=b.invitee_id
       WHERE b.state='active' AND b.inviter_id<>b.invitee_id
         AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB'
-        AND o.provider IN ('real_wallet','real_subscription')
-        AND ".$qualified."
+        AND o.amount_kopeks>0 AND o.provider IN ('real_wallet','real_subscription')
+        AND ".$qualified." AND ".$products."
         AND o.created_at>=b.bound_at AND o.verified_at>=b.bound_at
-        AND NOT EXISTS (SELECT 1 FROM numi_referral_rewards r WHERE r.order_id=o.id)
-        AND ((o.product_code='club_month' AND o.amount_kopeks=49000)
-          OR (o.product_code IN ('year_full','life_full','compatibility_full','child_full_v1')
-              AND o.amount_kopeks IN (49000,99000)))".$filter."
+        AND NOT EXISTS (SELECT 1 FROM numi_referral_rewards r WHERE r.order_id=o.id)".$filter."
       ORDER BY o.verified_at,o.id LIMIT 200";
     $q=$db->prepare($sql);$q->execute($inviter===null?[]:[$inviter]);return $q->rowCount();
 }
