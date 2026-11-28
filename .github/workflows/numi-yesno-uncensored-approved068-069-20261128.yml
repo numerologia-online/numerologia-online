@@ -26,8 +26,11 @@ jobs:
           import json, os, ssl, ftplib, socket, re, io, pathlib, hashlib, subprocess
           import urllib.request, urllib.error
           source = pathlib.Path('moment/yes-no/uncensored/answer-bank.json').read_bytes()
-          assert hashlib.sha1(('blob '+str(len(source))+'\0').encode()+source).hexdigest() == '3d5552beab8e8395688e71374cfcb6c0bcd18999'
+          assert hashlib.sha1(('blob '+str(len(source))+'\0').encode()+source).hexdigest() == 'bf9171750e0268add9516b1ba3416edafb131261'
           approved = json.loads(source)
+          previous_source = subprocess.check_output(['git','show','2031ace9943c720559ba1a6fb1dd27959fc8f1c4:moment/yes-no/uncensored/answer-bank.json'])
+          assert hashlib.sha1(('blob '+str(len(previous_source))+'\0').encode()+previous_source).hexdigest() == '3d5552beab8e8395688e71374cfcb6c0bcd18999'
+          previous_approved = json.loads(previous_source)
           ids = ['yn-choice-003', 'yn-choice-004']
           assert approved['mode'] == 'uncensored' and len(approved['questions']) == 100
           for q in ids:
@@ -77,7 +80,7 @@ jobs:
                   previous = live['questions'][q]
                   assert {k:v for k,v in previous.items() if k!='answers'} == {k:v for k,v in expected.items() if k!='answers'}
                   assert set(previous['answers'])==set(expected['answers'])
-                  allowed = [expected['answers']]
+                  allowed = [expected['answers'], previous_approved['questions'][q]['answers']]
                   assert previous['answers'] in allowed or all(v=='' for v in previous['answers'].values()), 'Unexpected existing answers for '+q
                   if previous['answers'] != expected['answers']:
                       missing.append(number)
