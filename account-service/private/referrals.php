@@ -65,6 +65,7 @@ function nrMerge(PDO $db,string $from,string $to): void {
     if($from===$to)return;
     if(!$db->inTransaction())throw new RuntimeException('REF_MERGE_TRANSACTION_REQUIRED');
     $db->prepare('UPDATE numi_referral_codes SET owner_id=? WHERE owner_id=?')->execute([$to,$from]);
+    $db->prepare('UPDATE numi_referral_redemptions SET account_id=? WHERE account_id=?')->execute([$to,$from]);
     $db->prepare("UPDATE numi_referral_bindings SET state='review' WHERE invitee_id IN (?,?)")->execute([$from,$to]);
     $db->prepare('UPDATE numi_referral_bindings SET inviter_id=? WHERE inviter_id=?')->execute([$to,$from]);
     $db->exec("UPDATE numi_referral_bindings SET state='review' WHERE invitee_id=inviter_id AND state='active'");

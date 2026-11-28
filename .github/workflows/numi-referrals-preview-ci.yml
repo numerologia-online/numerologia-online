@@ -31,6 +31,7 @@ jobs:
       - name: Syntax and feature isolation
         run: |
           php -l account-service/private/referrals.php
+          php -l account-service/private/referral-redemptions.php
           php -l account-service/private/core.php
           php -l account-service/private/wallet-real-worker.php
           php -l account-service/tests/referrals.php

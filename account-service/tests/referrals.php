@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/../private/referrals.php';
+require __DIR__.'/../private/referral-redemptions.php';
 function rfAssert(bool $v,string $why): void {if(!$v)throw new RuntimeException($why);}
 rfAssert(nrReward('club_month',49000,true)===9800,'first club');
 rfAssert(nrReward('year_full',99000)===9900,'subsequent report');
@@ -11,6 +11,9 @@ foreach(['wallet_topup','yesno_question','money_rituals','unknown'] as $x)
     rfAssert(nrReward($x,49000,true)===0,'excluded '.$x);
 rfAssert(nrReward('club_month',0,true)===0,'no free reward');
 rfAssert(nrReward('redflag_question',101)===10,'integer kopeck rounding');
+rfAssert(nrRedemptionSplit(49000,20000,true)===['gross_kopeks'=>49000,'cash_kopeks'=>29000,'bonus_kopeks'=>20000],'mixed quote');
+rfAssert(nrRedemptionSplit(49000,50000,true)['cash_kopeks']===0,'bonus-only quote');
+rfAssert(nrRedemptionSplit(49000,50000,false)['bonus_kopeks']===0,'explicit opt-in');
 rfAssert(!nrValidCode('bad')&&nrValidCode(str_repeat('a',24)),'token');
 if(!getenv('NUMI_TEST_MYSQL_DSN')){echo "REFERRAL_UNIT_PASS; MYSQL_NOT_RUN\n";exit(0);}
 $db=new PDO(getenv('NUMI_TEST_MYSQL_DSN'),getenv('NUMI_TEST_MYSQL_USER')?:'root',getenv('NUMI_TEST_MYSQL_PASSWORD')?:'test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
@@ -52,10 +55,29 @@ rfAssert($m['calculated_kopeks']===19800&&$m['pending_kopeks']===9800&&$m['spend
 $stats=nrOwnerReport($db,'2000-01-01 00:00:00','2099-01-01 00:00:00');
 rfAssert($stats['orders']===5&&$stats['cash_order_kopeks']===247000&&$stats['reward_kopeks']===29600,'owner cash and bonus estimates separate');
 rfAssert($stats['spent_kopeks']===null,'unimplemented spending must not be reported as zero');
+rfAssert(nrRedemptionBalance($db,$a)===19800,'mature awards only');
+$db->beginTransaction();
+$bonusOrder=rfOrder($db,$a,80,'redflag_question',0,'referral_bonus');
+nrReserveRedemption($db,$a,$bonusOrder,1000,0,1000,true);
+rfAssert(nrReserveRedemption($db,$a,$bonusOrder,1000,0,1000,true)['already_reserved'],'idempotent debit');
+$mixedOrder=rfOrder($db,$a,81,'year_full',44000,'real_wallet');
+nrReserveRedemption($db,$a,$mixedOrder,49000,44000,5000,true);
+$db->commit();
+rfAssert(nrRedemptionBalance($db,$a)===13800,'separate balance spent 60 rubles');
+$split=nrRedemptionTotals($db,'2000-01-01 00:00:00','2099-01-01 00:00:00');
+rfAssert($split['bonus_only_orders']===1&&$split['mixed_orders']===1&&$split['cash_kopeks']===44000&&$split['bonus_kopeks']===6000&&$split['gross_kopeks']===50000,'owner cash/bonus split');
+$db->beginTransaction();
+$over=rfOrder($db,$a,82,'year_full',0,'referral_bonus');
+try{nrReserveRedemption($db,$a,$over,49000,0,49000,false);throw new LogicException('overdraw accepted');}
+catch(RuntimeException $e){rfAssert($e->getMessage()==='REF_INSUFFICIENT_BONUS_BALANCE','overdraw rejected');}
+$db->rollBack();
+$db->prepare("UPDATE numi_orders SET status='refunded' WHERE id=?")->execute([$bonusOrder]);
+rfAssert(nrRedemptionBalance($db,$a)===14800,'bonus-only refund releases original debit');
 $db->prepare("UPDATE numi_orders SET status='refunded' WHERE id=?")->execute([$report]);
 rfAssert(nrMine($db,$a)['calculated_kopeks']===9900,'refund removed');
 $db->prepare("UPDATE numi_orders SET status='refunded' WHERE id=?")->execute([$first]);
 rfAssert(nrMine($db,$a)['calculated_kopeks']===100,'first refund removed');
+rfAssert(nrRedemptionBalance($db,$a)===-4900,'late source refund preserves debt instead of issuing new bonuses');
 rfOrder($db,$b,11,'redflag_question',1000,'real_wallet','paid',0);
 rfAssert(nrAccrue($db)===1,'new order after refund');
 $q=$db->prepare('SELECT MAX(reward_kopeks) FROM numi_referral_rewards WHERE invitee_id=? AND order_id<>?');$q->execute([$b,$first]);rfAssert((int)$q->fetchColumn()===9900,'first slot not recycled');
