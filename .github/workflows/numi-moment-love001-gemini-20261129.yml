@@ -1,10 +1,5 @@
 name: Moment first question Gemini owner pilot
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/numi-moment-love001-gemini-20261129.yml'
-      - 'account-service/private/moment-love001.php'
   workflow_dispatch:
 permissions:
   contents: read
