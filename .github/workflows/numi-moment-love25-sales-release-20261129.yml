@@ -120,8 +120,7 @@ jobs:
               before={p:optional(remote[p]) for p in sources}
               drift=[]
               # Merge ONLY the exact Git patch into a differing server file.
-              # For the sensitive payment route, require the entire existing quote/buy
-              # sections to be identical before adding the new product dispatch.
+              # For payment dispatch, preserve existing live code with exact additive anchors.
               def part(data,start,end):
                   if data.count(start)!=1:raise RuntimeError('LIVE_BRANCH_ANCHOR')
                   tail=data.split(start,1)[1]
@@ -131,9 +130,28 @@ jobs:
                   source=sources[p];baseline=oldbytes(source);live=before[p]
                   if live is None:raise RuntimeError('LIVE_SOURCE_MISSING_'+p)
                   if p=='wallet-real-payment.php':
-                      for start,end in [(b"        if($action==='wallet_quote'){",b"        if($action==='wallet_topup'){"),
-                                        (b"        if($action==='wallet_buy'){",b"        naReply(400,['ok'=>false,'error'=>'UNKNOWN_ACTION']);")]:
-                          assert part(live,start,end)==part(baseline,start,end),'LIVE_PAYMENT_ROUTE_CHANGED'
+                      # Two strictly additive branches. Preserve live payment code byte for byte.
+                      guard=b"function naRealWalletServe(PDO $db,string $action,array $body,array $account,array $config): never {\n    if(!naRealWalletGate($config))\n        naReply(503,['ok'=>false,'error'=>'REAL_PAYMENTS_DISABLED']);\n    try {"
+                      assert live.count(guard)==1 and baseline.count(guard)==1,'LIVE_WALLET_GATE_CHANGED'
+                      qa=b"        if($action==='wallet_quote'){\n            $input=$body['item']??null;\n            if(!is_array($input))throw new InvalidArgumentException('INVALID_ITEM');\n            require_once __DIR__.'/fulfillment.php';\n            $ready=static function(array $item):bool{\n                if(($item['kind']??null)==='subscription')return true;\n"
+                      ba=b"        if($action==='wallet_buy'){\n            $input=$body['item']??null;\n            if(!is_array($input))throw new InvalidArgumentException('INVALID_ITEM');\n            $key=naWalletKey($body['request_key']??null);\n"
+                      merged=live
+                      verified=desired[p]
+                      patches=[]
+                      for anchor,stop,expected in [(qa,b"                if(($item['product_code']??null)==='redflag_question'",b'return momPaidReady($item);'),(ba,b"            require_once __DIR__.'/fulfillment.php';",b'$result=momPaidPurchase(')]:
+                          assert baseline.count(anchor)==1 and live.count(anchor)==1 and verified.count(anchor)==1,'PAYMENT_INSERT_ANCHOR_CHANGED'
+                          extra=verified.split(anchor,1)[1].split(stop,1)[0]
+                          assert expected in extra and b"'/moment-love-paid.php'" in extra,'PAYMENT_INSERT_CONTENT_CHANGED'
+                          patches.append((anchor,extra))
+                          verified=verified.replace(anchor+extra,anchor,1)
+                          merged=merged.replace(anchor,anchor+extra,1)
+                      assert verified==baseline,'PAYMENT_NOT_INSERT_ONLY'
+                      assert b'momPaidPurchase(' not in live and b'momPaidReady(' not in live,'MOMENT_PAYMENT_ALREADY_PRESENT'
+                      reverse=merged
+                      for anchor,extra in reversed(patches):reverse=reverse.replace(anchor+extra,anchor,1)
+                      assert reverse==live,'PAYMENT_REVERSE_MISMATCH'
+                      print('EXACT_PAYMENT_INSERT_OK',flush=True)
+                      return merged
                   if p=='fulfillment.php':
                       # The Moment branch is a pure insertion at the entry of naMaterialBuild.
                       # Preserve all live adapters, including any independently updated Red Flag rules.
