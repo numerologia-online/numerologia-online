@@ -1,0 +1,65 @@
+name: Read-only Moment release recovery audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/numi-moment-love25-post-timeout-audit-20261129.yml'
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare live files with exact staged and backup copies
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib, io, os, ssl, json, urllib.request, urllib.error
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as ftp:
+              ftp.connect('server172.hosting.reg.ru',21)
+              ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+              ftp.prot_p()
+              home=ftp.pwd().rstrip('/')
+              private=home+'/private/numi-account-20261031/'
+              web=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+              backups=home+'/site-safeguard-backups/'
+              names=[n for n,m in ftp.mlsd(backups) if n.startswith('moment-love25-sales-') and m.get('type')=='dir']
+              assert names,'NO_RELEASE_BACKUP'
+              backup=backups+max(names)+'/'
+              print('RECOVERY_BACKUP',max(names),flush=True)
+              def read(path):
+                  b=io.BytesIO()
+                  try: ftp.retrbinary('RETR '+path,b.write)
+                  except ftplib.error_perm as e:
+                      if str(e).startswith('550'):return None
+                      raise
+                  return b.getvalue()
+              files={**{p:private+p for p in ['core.php','store.php','fulfillment.php','wallet-real-payment.php','moment-love-paid.php','moment-love-paid-questions.json']},
+                     **{p:web+p for p in ['moment/moment.js','moment/index.html','moment/sales-status.php','moment/paid-save.php']}}
+              listing={n for n,m in ftp.mlsd(backup)}
+              for p,remote in files.items():
+                  stem=p.replace('/','__')
+                  current=read(remote)
+                  old=read(backup+stem+'.bak') if stem+'.bak' in listing else None
+                  ready=read(backup+stem+'.ready') if stem+'.ready' in listing else None
+                  print('LIVE_FILE_STATE',p,'old',current==old,'staged',ready is not None and current==ready,'present',current is not None,'stage_exists',ready is not None,flush=True)
+              print('SALES_FLAG',read(private+'moment-love-sales-enabled')==b'love25-v1\n',flush=True)
+          origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          for path, data in [('moment/sales-status.php',None),('api/numi-account.php',b'{"action":"health"}')]:
+              try:
+                  req=urllib.request.Request(origin+'/'+path,data=data,headers={'Cache-Control':'no-cache','Origin':origin,'Content-Type':'application/json'})
+                  try: resp=urllib.request.urlopen(req,timeout=20)
+                  except urllib.error.HTTPError as e:resp=e
+                  with resp:
+                      code=resp.status
+                      try: j=json.loads(resp.read(65536))
+                      except ValueError:j={}
+                      print('PUBLIC_STATUS',path,code,{k:j.get(k) for k in ('ok','love','database')},flush=True)
+              except Exception as e:print('PUBLIC_STATUS_UNAVAILABLE',path,type(e).__name__,flush=True)
+          PY
