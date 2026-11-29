@@ -1,13 +1,13 @@
 {
-  "private_revision": "3c770799fbcafd5fdea67afabd9babc44e7ba53f",
-  "workbook_sha256": "a2ef09f665e75d62e22aff787ef547f22447dd639a231365faf49e37d1dee140",
+  "private_revision": "ec190c0ecf495e3bd4b6554b86624a707aa4fbfa",
+  "workbook_sha256": "32c80796b271d42c6d035264a3e93002af1248a2d84c61cef1c44f330c88cb2f",
   "previous_sha256": {
-    "pro/schools/classic/manifest.json": "5788c781eda899d14c102621cc5162b487f5bdf8db74c6b84903670151048b86",
-    "pro/schools/classic/classic-core.js": "3f36aa8cf2134eff94035ffcb03f924ccc8968734832a7d7790240e7fd86cb79",
-    "pro/schools/classic/classic.js": "c91d2235acd94ea9d49f515fbccf40ac3163f535346b0a58ca2fec1a42a85f8f",
-    "pro/schools/classic/lesson/lesson.js": "a82807ac40b36d34aa446cd8da405771b0f7780a9f6f14070da2565d3f0eb81a",
-    "pro/schools/classic/classic.css": "6f6dfa31ef53792387ed5e855cc1af94e9c4767a5d311630d8faac8b5bb05cc0",
-    "pro/schools/classic/lesson/index.html": "edc46f454db66197f88e83a0a8e2bc8d5b447b144a84205911b160b5eca60334",
-    "pro/schools/classic/index.html": "e0b5ccf734657449895b73573d6ff66227ca20b697df549a5fd0c1cf4300aaf6"
+    "pro/schools/classic/manifest.json": "a2ef09f665e75d62e22aff787ef547f22447dd639a231365faf49e37d1dee140",
+    "pro/schools/classic/classic-core.js": "3669b994fe67ae713962da12d563a1eaac9905abd2183ceffbeb0b6828690b23",
+    "pro/schools/classic/classic.js": "e40507407f2db1195c57c2d31a11353ae5f6b5d1cbc59115f241f3219f44b0f8",
+    "pro/schools/classic/lesson/lesson.js": "1cffb8540be1f9288229441aa909504407342b6e7dae06589040b4e084dd13a6",
+    "pro/schools/classic/classic.css": "01e01da5f17917ff7bf5ab1b543b4175850b03c2dfa938d6e2ac1e602150a664",
+    "pro/schools/classic/lesson/index.html": "75cfbba12636ddca4dd84bc7a600e7a05287ef89d8405c44a2bbb02fe936396f",
+    "pro/schools/classic/index.html": "39004e2564eeb4b5c42463dc6a892fa1446151b8eda007add171ab6feb305288"
   }
 }

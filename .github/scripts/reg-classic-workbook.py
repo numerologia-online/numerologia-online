@@ -56,6 +56,18 @@ def main():
         if digest(workbook) != release['workbook_sha256']:
             raise RuntimeError('Protected exercises do not match the reviewed revision')
         combined = json.loads(workbook)
+        guide = combined.pop('guide')
+        numbers = {str(number) for number in (*range(1, 10), 11, 22, 33)}
+        if set(guide['entries']) != numbers:
+            raise RuntimeError('Incomplete classical number guide')
+        for key, entry in guide['entries'].items():
+            case = entry['case']
+            if (len(entry['paragraphs']) < 2 or set(entry['positions']) != {'path', 'expression', 'heart', 'personality'}
+                    or str(entry['compare']['number']) not in numbers or str(entry['compare']['number']) == key
+                    or not 0 <= case['answer'] < len(case['choices']) or len(case['reasons']) != len(case['choices'])):
+                raise RuntimeError('Incomplete guide exercise: ' + key)
+        if not combined['lessons'][-1]['workbook'].get('writing'):
+            raise RuntimeError('Final written assignment missing')
         for lesson in combined['lessons']:
             unit = lesson.pop('workbook')
             if not (unit['rows'] and unit['exercises'] and unit['rule'] and unit['text']):

@@ -1,4 +1,4 @@
-import { analyzeName, birthdayNumber, lifePath, numberMeaning, parseClassicDate, personalDay, personalMonth, personalYear, reductionTrace } from './classic-core.js?v=20261129a';
+import { analyzeName, birthdayNumber, lifePath, parseClassicDate, personalDay, personalMonth, personalYear, reductionTrace } from './classic-core.js?v=20261129b';
 
 export const courseURL = '/pro/schools/classic/';
 export const lessonURL = id => `${courseURL}lesson/?id=${encodeURIComponent(id)}`;
@@ -25,10 +25,14 @@ export async function readJSON(path) {
   if (!response.ok) throw new Error('Не удалось загрузить материал');
   return response.json();
 }
-export async function loadCourse() {
-  const course = await readJSON('pro/schools/classic/manifest.json?v=20261129a');
-  if (course.schema !== 'classic-school-curriculum-v1' || !course.lessons?.length) throw new Error('Не удалось загрузить программу');
-  return course.lessons;
+let bookRequest;
+export function loadBook() {
+  if (!bookRequest) bookRequest = readJSON('pro/schools/classic/manifest.json?v=20261129b')
+    .then(book => {
+      if (book.schema !== 'classic-school-curriculum-v1' || !book.lessons?.length) throw new Error('Не удалось загрузить программу');
+      return book;
+    }).catch(error => { bookRequest = null; throw error; });
+  return bookRequest;
 }
 export const progressKey = 'numerologia-online-classic-progress-v1';
 export const draftKey = id => 'numerologia-online-classic-workbook-1-' + id;
@@ -66,14 +70,13 @@ function showCourse(lessons) {
   const current = next || lessons[lessons.length - 1];
   const resume = readValue(draftKey(current.id)) !== null;
   byId('current-meta').textContent = next ? `Урок ${current.index} из ${lessons.length} · ${minutes(current.minutes)}` : 'Курс пройден';
-  byId('current-title').textContent = next ? current.title : 'Ваш первый разбор готов';
+  byId('current-title').textContent = next ? current.title : 'Итоговый разбор';
+  byId('current-opening').textContent = next ? current.opening : 'Вернитесь к истории Веры, чтобы перечитать или дополнить свой ответ.';
   const action = byId('current-link');
   action.href = lessonURL(current.id) + (next ? '' : '&review=1');
   const arrow = el('span', '', '→'); arrow.setAttribute('aria-hidden', 'true');
   action.replaceChildren(next ? (resume ? 'Продолжить урок' : 'Начать урок') : 'Повторить практику', arrow);
-  byId('cover-number').textContent = current.mark;
-  byId('cover-caption').textContent = current.caption;
-  byId('progress-label').textContent = `${count} из ${lessons.length}`;
+  byId('progress-label').textContent = `Пройдено ${count} из ${lessons.length}`;
   byId('course-progress').max = lessons.length;
   byId('course-progress').value = count;
   const groups = new Map();
@@ -107,24 +110,57 @@ function showCourse(lessons) {
   }
   byId('lesson-list').replaceChildren(fragment);
 }
-function bindDictionary() {
-  const grid = byId('classic-number-grid');
-  function select(key) {
-    for (const control of grid.children) control.setAttribute('aria-pressed', String(control.value === key));
-    const meaning = numberMeaning[key];
-    const panel = byId('meaning');
-    panel.replaceChildren(el('h3', '', `${key} · ${meaning.name}`));
-    for (const [label, text] of [['Сильная сторона', meaning.plus], ['Трудность', meaning.shadow], ['Попробуйте', meaning.tip]]) {
-      const p = el('p'); p.append(el('strong', '', label + '. '), text); panel.append(p);
+const positions = {path: 'Жизненный путь', expression: 'Число выражения', heart: 'Число сердца', personality: 'Число личности'};
+export function mountGuide(root, guide, initial = '1', onChange) {
+  if (!guide?.entries) {
+    root.replaceChildren(el('p', 'hint', 'Полные статьи доступны в закрытой версии школы.'));
+    return () => {};
+  }
+  const picker = el('div', 'number-grid'); picker.setAttribute('role', 'group'); picker.setAttribute('aria-label', 'Выберите число');
+  const article = el('article', 'guide-article');
+  const sourceBox = el('details', 'guide-sources'); sourceBox.append(el('summary', '', 'О методе и источниках'));
+  const method = el('p', '', 'Справочник использует символику западной нумерологии. Расчёты выполняются по правилам этой школы, с отдельной таблицей для кириллицы. Бытовые примеры и задания составлены для этого курса.');
+  sourceBox.append(method);
+  for (const source of guide.sources) {
+    const anchor = link(source.title, source.url, 'source-link'); anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; sourceBox.append(anchor);
+  }
+  root.replaceChildren(picker, article, sourceBox);
+  function select(requested, moveFocus = false) {
+    const key = Object.hasOwn(guide.entries, String(requested)) ? String(requested) : '1';
+    const entry = guide.entries[key];
+    for (const control of picker.children) control.setAttribute('aria-pressed', String(control.value === key));
+    const heading = el('h3', 'guide-title', `${key}. ${entry.title}`); heading.tabIndex = -1;
+    article.replaceChildren(heading);
+    for (const paragraph of entry.paragraphs) article.append(el('p', '', paragraph));
+    article.append(el('h4', '', 'Как читать в разных позициях'));
+    const meanings = el('dl', 'positions');
+    for (const [id, label] of Object.entries(positions)) {
+      const row = el('div'); row.append(el('dt', '', label), el('dd', '', entry.positions[id])); meanings.append(row);
     }
+    article.append(meanings, el('h4', '', `Чем отличаются ${key} и ${entry.compare.number}`), el('p', '', entry.compare.text));
+    const task = el('section', 'guide-case'); task.append(el('h4', '', 'Проверьте себя'), el('p', '', entry.case.question));
+    const choices = el('div', 'case-choices');
+    const feedback = el('div', 'feedback'); feedback.setAttribute('role', 'status');
+    entry.case.choices.forEach((choice, index) => {
+      const control = button(choice, 'case-choice', () => {
+        for (const option of choices.children) option.setAttribute('aria-pressed', String(option === control));
+        const correct = index === entry.case.answer; feedback.dataset.state = correct ? 'correct' : 'retry';
+        feedback.replaceChildren(el('strong', '', correct ? 'Верно.' : 'Попробуйте ещё раз.'), entry.case.reasons[index]);
+      });
+      control.setAttribute('aria-pressed', 'false'); choices.append(control);
+    });
+    task.append(choices, feedback); article.append(task);
+    article.append(button(`Прочитать о числе ${entry.compare.number} →`, 'text-button', () => {
+      const target = String(entry.compare.number); select(target, true); onChange?.(target);
+    }));
+    if (moveFocus) { heading.focus({preventScroll: true}); heading.scrollIntoView({block: 'start'}); }
   }
-  for (const key of Object.keys(numberMeaning)) {
-    const control = button(key, '', () => select(key));
-    control.value = key;
-    control.setAttribute('aria-label', `Число ${key}`);
-    grid.append(control);
+  for (const [key, entry] of Object.entries(guide.entries)) {
+    const control = button(key, '', () => { select(key); onChange?.(key); });
+    control.value = key; control.setAttribute('aria-label', `Число ${key}. ${entry.title}`); picker.append(control);
   }
-  select('1');
+  select(initial);
+  return select;
 }
 function formatDate(field) {
   field.addEventListener('input', () => {
@@ -176,7 +212,6 @@ function showName(event) {
   out.replaceChildren(describe('Выражение', report.letters, report.total, report.expression), describe('Сердце', report.letters.filter(item => item.vowel), report.heartTotal, report.soul), describe('Личность', report.letters.filter(item => !item.vowel), report.outerTotal, report.personality), el('p', 'hint', report.note));
 }
 function bindTools() {
-  bindDictionary();
   for (const tab of ['date', 'name']) {
     byId(tab + '-tab').addEventListener('click', () => {
       for (const type of ['date', 'name']) {
@@ -192,23 +227,39 @@ function bindTools() {
   byId('classic-date-form').addEventListener('submit', showDate);
   byId('classic-name-form').addEventListener('submit', showName);
   for (const [form, target] of [['classic-date-form', 'date-result'], ['classic-name-form', 'name-result']]) byId(form).addEventListener('input', () => byId(target).replaceChildren());
-  function openResource() {
-    const target = byId(location.hash.slice(1));
-    if (target?.classList.contains('resource')) { target.open = true; target.scrollIntoView(); }
+}
+let selectNumber;
+function showView() {
+  const hash = location.hash.slice(1), number = /^number-(1[1]|22|33|[1-9])$/.exec(hash);
+  const view = number || hash === 'classic-numbers' ? 'numbers' : hash === 'classic-calc' ? 'calc' : 'lessons';
+  for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== view;
+  for (const anchor of document.querySelectorAll('[data-view]')) {
+    if (anchor.dataset.view === view) anchor.setAttribute('aria-current', 'page'); else anchor.removeAttribute('aria-current');
   }
-  window.addEventListener('hashchange', openResource);
-  openResource();
+  if (view === 'numbers' && number && selectNumber) selectNumber(number[1]);
 }
 async function initDashboard() {
   const list = byId('lesson-list');
   list.setAttribute('aria-busy', 'true');
   byId('course-error').hidden = true;
-  try { const lessons = await loadCourse(); showCourse(lessons); }
+  try {
+    const book = await loadBook(); showCourse(book.lessons);
+    if (!selectNumber) selectNumber = mountGuide(byId('classic-number-grid'), book.guide, '1', key => history.replaceState(history.state, '', `${courseURL}#number-${key}`));
+    showView();
+  }
   catch { byId('course-error').hidden = false; }
   finally { list.setAttribute('aria-busy', 'false'); }
 }
 if (byId('lesson-list')) {
-  bindTools();
+  bindTools(); showView();
+  window.addEventListener('hashchange', showView);
+  for (const anchor of document.querySelectorAll('[data-view]')) anchor.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (location.href !== anchor.href) history.pushState(null, '', anchor.href);
+    showView();
+  });
+  window.addEventListener('popstate', showView);
   byId('course-retry').addEventListener('click', initDashboard);
   window.addEventListener('pageshow', event => { if (event.persisted) initDashboard(); });
   window.addEventListener('storage', event => { if (event.key === progressKey) initDashboard(); });

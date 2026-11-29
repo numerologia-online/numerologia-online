@@ -63,11 +63,12 @@ test("Двенадцать уроков сохраняют старые адре
   const catalog = JSON.parse(await source("pro/schools/classic/manifest.json"));
   const ids = ["hello", "reduce", "masters", "path", "birthday", "alphabet", "expression", "soul", "personality", "year", "month", "final"];
   assert.equal(catalog.schema, "classic-school-curriculum-v1");
+  assert.equal(catalog.guide, undefined, "The teaching articles are in the protected edition");
   assert.deepEqual(catalog.lessons.map(item => item.id), ids);
   assert.equal(new Set(catalog.lessons.map(item => item.stage)).size, 5);
   for (const [i, item] of catalog.lessons.entries()) {
     assert.equal(item.index, i + 1);
-    assert.ok(item.title && item.lead && item.mark && item.caption, item.id);
+    assert.ok(item.title && item.lead && item.opening, item.id);
     assert.ok(item.minutes > 0, item.id);
     assert.equal(item.file, `pro/schools/classic/lessons/${item.id}.json`);
     assert.equal(item.workbook, undefined, "The public catalog contains only the outline");

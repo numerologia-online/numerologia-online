@@ -1,10 +1,11 @@
-import { alphabets, letterValue, numberMeaning } from '../classic-core.js?v=20261129a';
-import { byId, button, complete, courseURL, draftKey, el, lessonURL, link, loadCourse, minutes, readJSON, readProgress, readValue, writeValue } from '../classic.js?v=20261129a';
+import { alphabets, letterValue } from '../classic-core.js?v=20261129b';
+import { byId, button, complete, courseURL, draftKey, el, lessonURL, link, loadBook, mountGuide, minutes, readJSON, readProgress, readValue, writeValue } from '../classic.js?v=20261129b';
 
 const steps = ['Правило', 'Пример', 'Практика'];
 const body = byId('lesson-body');
 const nav = byId('step-nav');
-let lessons, lesson, unit, position, draft;
+let lessons, lesson, unit, position, draft, guide;
+const readingKey = 'numerologia-online-classic-final-reading-1';
 let loadSerial = 0;
 let storageMode = 'local';
 function restore(unit, fresh) {
@@ -16,6 +17,8 @@ function restore(unit, fresh) {
     question: inRange(stored?.question, unit.exercises.length) ? stored.question : 0,
     answer: typeof stored?.answer === 'string' ? stored.answer : '',
     solved: stored?.solved === true,
+    writing: Boolean(unit.writing && stored?.writing),
+    compared: Boolean(unit.writing && stored?.compared),
     finished: stored?.finished === true && readProgress().has(lesson.id)
   };
 }
@@ -108,7 +111,8 @@ function practicePanel(panel) {
     if (Number(value) === question.answer) {
       draft.solved = true;
       if (last) {
-        storageMode = complete(lesson.id); draft.finished = true; save(); renderStep(); focusPanel();
+        if (unit.writing) { draft.writing = true; } else { storageMode = complete(lesson.id); draft.finished = true; }
+        save(); renderStep(); focusPanel();
       } else { save(); showRight().focus({preventScroll: true}); }
     } else {
       const message = question.options ? question.feedback[Number(value)] : question.mistakes?.[value] || question.hint;
@@ -117,13 +121,47 @@ function practicePanel(panel) {
   });
   if (draft.solved) showRight();
 }
+function writingPanel(panel) {
+  const task = unit.writing;
+  panel.append(sectionTitle('Напишите Вере'), el('p', '', task.prompt));
+  const label = el('label', 'writing-area', 'Ваш разбор');
+  const input = el('textarea'); input.rows = 5; input.maxLength = 8000; input.value = readValue(readingKey) || ''; label.append(input); panel.append(label);
+  const note = el('small', 'hint', 'Черновик сохраняется в этом браузере.'); panel.append(note);
+  const example = el('section', 'final-model'); example.hidden = !draft.compared;
+  const criteria = el('ul'); for (const line of task.criteria) criteria.append(el('li', '', line));
+  example.append(el('h3', '', 'Один из возможных ответов'), el('p', '', task.model), el('h3', '', 'Сверьте свой текст'), criteria);
+  const actions = el('div', 'actions'); const feedback = el('p', 'feedback'); feedback.setAttribute('role', 'status');
+  const action = button('', 'button primary', () => {
+    if (!input.value.trim()) { feedback.textContent = 'Запишите свой вариант ответа Вере. Его можно будет поправить после сравнения.'; input.focus(); return; }
+    if (!draft.compared) {
+      draft.compared = true; save(); example.hidden = false; action.textContent = 'Сохранить и завершить курс';
+      const title = example.querySelector('h3'); title.tabIndex = -1; title.focus();
+    } else {
+      storageMode = complete(lesson.id); draft.finished = true; save(); renderStep(); focusPanel();
+    }
+  });
+  action.textContent = draft.compared ? 'Сохранить и завершить курс' : 'Сверить с примером';
+  input.addEventListener('input', () => {
+    feedback.replaceChildren(); const mode = writeValue(readingKey, input.value);
+    note.textContent = mode === 'local' ? 'Черновик сохранён в этом браузере.' : mode === 'session' ? 'Черновик сохранён в этой вкладке.' : 'Браузер не сохраняет черновики. Скопируйте свой текст перед выходом.';
+  });
+  actions.append(action); panel.append(example, feedback, actions);
+}
 function finishPanel() {
   nav.hidden = true;
   const next = lessons[position + 1];
   const panel = el('section', 'finish');
   panel.append(el('p', 'overline', next ? `Урок ${position + 1} из ${lessons.length}` : `${lessons.length} из ${lessons.length} уроков`), el('h2', '', next ? 'Урок пройден' : 'Вы прошли курс!'));
-  const explanation = el('p', 'finish-reason'); explanation.append(el('strong', '', 'Верно! '), unit.exercises[unit.exercises.length - 1].why); panel.append(explanation);
-  panel.append(el('p', '', next ? `Дальше: «${next.title}».` : 'Вы умеете рассчитывать числа даты и имени, находить личные циклы и связывать результат с вопросом человека. Свой разбор можно записать в тетрадь ниже.'));
+  if (next) {
+    const explanation = el('p', 'finish-reason'); explanation.append(el('strong', '', 'Верно! '), unit.exercises[unit.exercises.length - 1].why);
+    panel.append(explanation, el('p', '', `Следующий урок: «${next.title}».`));
+  } else if (unit.writing) {
+    const written = readValue(readingKey);
+    if (written) panel.append(el('h3', '', 'Ваш разбор'), el('p', 'saved-reading', written));
+    panel.append(button(written ? 'Редактировать разбор' : 'Написать свой разбор', 'text-button', () => {
+      draft.finished = false; draft.writing = true; draft.step = 2; draft.compared = Boolean(written); save(); renderStep(); focusPanel();
+    }));
+  }
   if (storageMode !== 'local') panel.append(el('p', 'hint', storageMode === 'session' ? 'Этот браузер сохраняет прогресс только в текущей вкладке.' : 'Хранилище браузера отключено. Продолжайте в этой вкладке, пока она открыта.'));
   const actions = el('div', 'actions');
   if (next) {
@@ -145,7 +183,7 @@ function renderStep() {
     nav.append(control);
   });
   const panel = el('section', 'sheet');
-  [rulePanel, examplePanel, practicePanel][draft.step](panel);
+  [rulePanel, examplePanel, draft.writing && unit.writing ? writingPanel : practicePanel][draft.step](panel);
   body.replaceChildren(panel);
 }
 function extra(title) {
@@ -165,14 +203,16 @@ function reference() {
       for (const letter of letters) { if (letterValue(letter, lang) === 1) row = rows.insertRow(); row.insertCell().textContent = letter; }
       content.append(table);
     }
-  } else if (['hello', 'masters'].includes(lesson.id)) {
-    const content = extra('Шпаргалка по значениям чисел');
-    const list = el('dl', 'mini-dictionary');
-    for (const [key, value] of Object.entries(numberMeaning)) {
-      if (lesson.id === 'hello' && Number(key) > 9) continue;
-      const row = el('div'); row.append(el('dt', '', key), el('dd', '', value.name)); list.append(row);
+  }
+  if (guide && unit.referenceNumbers?.length) {
+    const panel = extra('Справочник чисел · ' + unit.referenceNumbers.join(', '));
+    const disclosure = panel.parentElement;
+    function showGuide() {
+      if (!disclosure.open) return;
+      mountGuide(panel, guide, String(unit.referenceNumbers[0]));
+      disclosure.removeEventListener('toggle', showGuide);
     }
-    content.append(list);
+    disclosure.addEventListener('toggle', showGuide);
   }
 }
 function morePractice() {
@@ -240,15 +280,15 @@ async function start() {
   const serial = ++loadSerial, params = new URLSearchParams(location.search), id = params.get('id') || 'hello';
   body.setAttribute('aria-busy', 'true');
   try {
-    const loaded = await loadCourse();
+    const book = await loadBook();
     if (serial !== loadSerial) return;
-    lessons = loaded; position = lessons.findIndex(item => item.id === id);
+    lessons = book.lessons; guide = book.guide; position = lessons.findIndex(item => item.id === id);
     if (position < 0) { notice('Такого урока нет', 'Выберите тему в программе курса.', link('К программе', courseURL, 'button primary')); return; }
     const passed = readProgress();
     const missing = lessons.slice(0, position).find(item => !passed.has(item.id));
     if (missing && !passed.has(id)) { notice('Урок откроется чуть позже', `Сначала пройдите урок «${missing.title}».`, link('Перейти к уроку', lessonURL(missing.id), 'button primary')); return; }
     const item = lessons[position];
-    const data = await readJSON(item.file + '?v=20261129a');
+    const data = await readJSON(item.file + '?v=20261129b');
     if (serial !== loadSerial) return;
     if (data.id !== id || !item.workbook?.exercises?.length) throw new Error('Неполные материалы');
     lesson = data; unit = item.workbook;
