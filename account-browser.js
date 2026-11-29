@@ -1009,10 +1009,15 @@
   const refInput=document.createElement("input");refInput.readOnly=true;refInput.setAttribute("aria-label","Персональная ссылка");refInput.style.width="100%";
   const refCopy=document.createElement("button");refCopy.type="button";refCopy.className="account-primary";refCopy.textContent="Копировать ссылку";
   const refReload=document.createElement("button");refReload.type="button";refReload.className="account-secondary";refReload.textContent="Обновить";
-  const refNote=document.createElement("p");refNote.className="account-muted";refNote.textContent="Предварительный расчёт. Бонусные рубли пока нельзя тратить или выводить.";
+  const bonusPanel=document.createElement("section");bonusPanel.className="account-birth-section";bonusPanel.hidden=true;bonusPanel.setAttribute("aria-label","Бонусные рубли");
+  const bonusTitle=document.createElement("h3");bonusTitle.textContent="Бонусные рубли";
+  const bonusBalance=document.createElement("p");
+  const bonusNote=document.createElement("p");bonusNote.className="account-muted";bonusNote.textContent="Бонусные рубли не являются денежными средствами. Их нельзя вывести или перевести другому пользователю. Они предназначены только для покупок внутри сайта.";
+  const refNote=document.createElement("p");refNote.className="account-muted";refNote.textContent="Бонусные рубли учитываются отдельно от обычного баланса. В предварительном режиме списание ещё не подключено."; 
+  bonusPanel.append(bonusTitle,bonusBalance,bonusNote);
   const refTerms=document.createElement("p");refTerms.className="account-muted";refTerms.textContent="Персональная ссылка доступна после первой подтверждённой оплаты клуба деньгами. Продлевать клуб для начислений необязательно. При возврате единственной оплаченной подписки ссылка приостанавливается. За первую покупку каждой приглашённой подруги — 20%, за все последующие покупки — 10% от суммы, оплаченной обычными рублями. Учитываются подписки, большие разборы и отдельные платные вопросы. Начисления по приглашённым действуют без ограничения по сроку, пока действует программа. Бонусные рубли начисляются через 14 календарных дней после подтверждения оплаты.";
   referralPanel.append(refTitle,refTerms,refSummary,refInput,refCopy,refReload,refNote);
-  overview.append(referralPanel);
+  overview.append(referralPanel,bonusPanel);
   refCopy.addEventListener("click",async()=>{
     try{await navigator.clipboard.writeText(refInput.value);refCopy.textContent="Ссылка скопирована";}
     catch(_){refInput.focus();refInput.select();refCopy.textContent="Выделено — скопируйте ссылку";}
@@ -1020,9 +1025,9 @@
   let referralLoaded=null,refGeneration=0;
   async function refreshReferral(force=false){
     const id=current?.id;
-    if(!id){refGeneration++;referralLoaded=null;referralPanel.hidden=true;refInput.value="";return;}
+    if(!id){refGeneration++;referralLoaded=null;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";refInput.value="";return;}
     if(!force&&referralLoaded===id)return;
-    referralLoaded=id;const generation=++refGeneration;referralPanel.hidden=true;
+    referralLoaded=id;const generation=++refGeneration;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";
     try{
       const data=await request("referral_status");
       if(generation!==refGeneration||current?.id!==id||!data.enabled)return;
@@ -1036,7 +1041,8 @@
       refInput.value=location.origin+"/?ref="+data.code+"&account=1";
       const rub=n=>(Number(n)/100).toLocaleString("ru-RU",{maximumFractionDigits:2});
       refSummary.textContent="Приглашено: "+data.invited+" · Купили: "+data.buyers+" · Ожидают: "+rub(data.pending_kopeks)+" · Рассчитано: "+rub(data.calculated_kopeks)+" бонусных рублей";
-      refCopy.textContent="Копировать ссылку";referralPanel.hidden=false;
+      bonusBalance.textContent="Доступно к использованию: "+rub(data.spendable_kopeks)+" бонусных ₽. Ожидают: "+rub(data.pending_kopeks)+" бонусных ₽.";
+      bonusPanel.hidden=false;refCopy.textContent="Копировать ссылку";referralPanel.hidden=false;
     }catch(_){if(generation===refGeneration)referralLoaded=null;}
   }
   refReload.addEventListener("click",()=>void refreshReferral(true));
