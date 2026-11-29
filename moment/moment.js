@@ -159,8 +159,14 @@
       '\nДата рождения мужчины: '+other+'\n\n'+answer+
       '\n\n✨ Нумерология онлайн\n🌐 '+siteLink+'\n🤖 '+botLink;
     const controls=elem('div','moment-answer-actions');
-    const save=elem('button','moment-answer-action moment-answer-save','Сохранить в Telegram');
-    const share=elem('button','moment-answer-action moment-answer-share','Отправить');
+    const save=elem('button','moment-answer-action moment-answer-save');
+    const saveTitle=elem('strong','moment-save-title','Сохранить в боте Telegram');
+    const saveHint=elem('span','moment-save-hint','Чтобы не потерять ответ');
+    save.append(saveTitle,saveHint);
+    const share=elem('button','moment-answer-action moment-answer-share');
+    const envelope=elem('span','moment-share-envelope','💌');
+    envelope.setAttribute('aria-hidden','true');
+    share.append(envelope,elem('span','','Отправить подружке'));
     save.type=share.type='button';
     const notice=elem('p','moment-answer-action-feedback');
     notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');notice.hidden=true;
@@ -185,7 +191,8 @@
           return;
         }
         notice.textContent='Ответ сохранён в Telegram.';
-        save.textContent='✓ Сохранено';
+        saveTitle.textContent='✓ Сохранено в боте Telegram';
+        saveHint.textContent='Ответ уже в твоём Telegram';
       }catch(_){notice.textContent='Не удалось сохранить. Попробуй ещё раз.';}
       finally{save.disabled=false;}
     });
