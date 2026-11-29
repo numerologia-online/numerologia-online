@@ -115,7 +115,7 @@ function niReport(PDO $db,string $from,string $to): array {
 }
 function niReferralPreview(PDO $db,string $start,string $end): ?array {
     if(!function_exists('nrEnabled')||!nrEnabled())return null;
-    try{return nrOwnerReport($db,$start,$end);}
+    try{require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';return nrOwnerBonusReport($db,$start,$end);}
     catch(Throwable $e){error_log('NUMI_INSIGHTS_REFERRAL:'.get_class($e));return ['unavailable'=>true];}
 }
 function niMain(): never {
