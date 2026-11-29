@@ -7,7 +7,7 @@
   const resultsTitle=$("results-title"), resultsMsg=$("results-message");
   const showMore=$("show-more"), showAll=$("show-all");
   const catalogStatus=$("moment-catalog-status"), catalogRetry=$("moment-catalog-retry");
-  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false;
+  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false, salesChecked=false;
   const panel=$("questions-panel"), explore=grid.parentElement;
   // The 25 "Любовь и чувства" answers expand inside the catalogue for the verified owner.
   // The public purchase gate and all other questions remain unchanged.
@@ -75,6 +75,20 @@
     if(value!==undefined)el.textContent=value;
     return el;
   };
+  function updateTopicLabels(){
+    for(const group of grid.querySelectorAll('.moment-topic-group')){
+      const available=group.dataset.category==='love'&&loveSales;
+      const pending=group.dataset.category==='love'&&!salesChecked;
+      group.classList.toggle('is-available',available);
+      group.classList.toggle('is-unavailable',!available&&!pending);
+      const state=group.querySelector('.category-state');
+      const button=group.querySelector('.category');
+      if(!state||!button)continue;
+      state.textContent=available?'Доступно':pending?'Проверяем':'В разработке';
+      const cat=catalog.categories.find(c=>c.id===group.dataset.category);
+      button.setAttribute('aria-label',cat.title+', '+cat.count+' вопросов, '+state.textContent);
+    }
+  }
   function renderCategories(){
     // Keep one panel and its original date inputs when switching topics.
     explore.append(panel);
@@ -88,13 +102,16 @@
       button.setAttribute("aria-expanded",String(expanded));
       button.setAttribute("aria-label",cat.title+", "+cat.count+" вопросов");
       if(expanded)button.setAttribute("aria-controls",panel.id);
-      button.append(elem("span","category-icon",cat.icon),elem("strong","category-title",cat.title),elem("span","category-count",String(cat.count)));
+      const meta=elem('span','category-meta');
+      meta.append(elem('span','category-count',String(cat.count)),elem('span','category-state'));
+      button.append(elem("span","category-icon",cat.icon),elem("strong","category-title",cat.title),meta);
       button.addEventListener("click",()=>selectTopic(expanded?null:cat.id,true));
       group.append(button);
       if(expanded)group.append(panel);
       grid.append(group);
     });
     panel.hidden=!active;
+    updateTopicLabels();
   }
   function selectTopic(id,fromClick=false){
     if(id!==null&&!catalog.categories.some(cat=>cat.id===id))return;
@@ -336,12 +353,16 @@
       const response=await fetch('./sales-status.php',{cache:'no-store',credentials:'same-origin'});
       const status=await response.json();
       loveSales=response.ok&&status?.ok===true&&status?.love===true;
-      if(loveSales){
-        const note=document.querySelector('.moment-preview-status');
-        if(note)note.textContent='Любовь и чувства: 25 вопросов доступны. Остальные темы в разработке.';
-        if(catalog&&active&&!panel.hidden&&!ownerMode)renderQuestions();
-      }
     }catch(_){loveSales=false;}
+    finally{
+      salesChecked=true;
+      const note=document.querySelector('.moment-preview-status');
+      if(note)note.textContent=loveSales?'Цена за ответ. Любовь и чувства: 25 вопросов доступны.':'Цена за ответ. Доступность разделов уточняется.';
+      if(catalog){
+        updateTopicLabels();
+        if(active==='love'&&!panel.hidden&&!ownerMode)renderQuestions();
+      }
+    }
   }
   async function verifyOwner(){
     try{
