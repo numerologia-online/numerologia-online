@@ -52,11 +52,12 @@ function momPaidCachePath(string $resource): string {
 }
 function momPaidRead(string $resource): ?string {
     $path=momPaidCachePath($resource);
+    clearstatcache(true,$path);
     if(!is_file($path)||filesize($path)>22000)return null;
     $data=json_decode((string)file_get_contents($path),true);
     $answer=$data['answer']??null;
     return ($data['version']??null)===1&&($data['resource']??null)===$resource&&is_string($answer)
-      &&mb_strlen($answer)>=250&&mb_strlen($answer)<=3500?$answer:null;
+      &&mb_strlen($answer,'UTF-8')>=250&&mb_strlen($answer,'UTF-8')<=3500?$answer:null;
 }
 function momPaidEnsure(string $resource,?callable $generate=null): string {
     if(!momPaidEnabled()||!($p=momPaidParse($resource)))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
@@ -64,19 +65,28 @@ function momPaidEnsure(string $resource,?callable $generate=null): string {
     if(!is_string($title))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
     $path=momPaidCachePath($resource);
     $lock=fopen($path.'.lock','c');
-    if($lock===false)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+    if($lock===false)throw new RuntimeException('MOMENT_CACHE_LOCK_OPEN_FAILED');
     try{
-        if(!flock($lock,LOCK_EX|LOCK_NB))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+        if(!flock($lock,LOCK_EX|LOCK_NB))throw new RuntimeException('MOMENT_CACHE_BUSY');
         $existing=momPaidRead($resource);if($existing!==null)return $existing;
         require_once __DIR__.'/moment-love001.php';
         $answer=$generate===null?momLoveGenerate($p['self'],$p['other'],$p['date'],$p['id'],$title):$generate($p,$title);
-        if(!is_string($answer)||mb_strlen($answer)<250||mb_strlen($answer)>3500)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+        if(!is_string($answer)||mb_strlen($answer,'UTF-8')<250||mb_strlen($answer,'UTF-8')>3500)throw new RuntimeException('MOMENT_CACHE_ANSWER_INVALID');
         $blob=json_encode(['version'=>1,'resource'=>$resource,'answer'=>$answer],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
         $tmp=$path.'.'.bin2hex(random_bytes(6)).'.tmp';
-        if(file_put_contents($tmp,$blob,LOCK_EX)!==strlen($blob)||!chmod($tmp,0600)||!rename($tmp,$path)){
-            @unlink($tmp);throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+        // Create the temporary answer with private permissions before writing.
+        $mask=umask(0077);
+        try{
+            if(file_put_contents($tmp,$blob,LOCK_EX)!==strlen($blob))throw new RuntimeException('MOMENT_CACHE_WRITE_FAILED');
+            clearstatcache(true,$tmp);
+            if((fileperms($tmp)&0777)!==0600 && !chmod($tmp,0600))throw new RuntimeException('MOMENT_CACHE_PERMISSION_FAILED');
+            if(!rename($tmp,$path))throw new RuntimeException('MOMENT_CACHE_RENAME_FAILED');
+            clearstatcache(true,$path);
+            if(momPaidRead($resource)!==$answer)throw new RuntimeException('MOMENT_CACHE_READBACK_FAILED');
+        }finally{
+            umask($mask);
+            if(is_file($tmp))@unlink($tmp);
         }
-        if(momPaidRead($resource)!==$answer)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
         return $answer;
     }finally{flock($lock,LOCK_UN);fclose($lock);}
 }
@@ -119,7 +129,13 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
         if(naRealWalletBalance($db,$account['id'])<$price)throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
         // If generation or durable cache write fails, the debit function is never reached.
         try{momPaidEnsure($resource,$generate);$material=momPaidMaterial($resource);}
-        catch(Throwable $e){error_log('MOMENT_PAID_GENERATION:'.get_class($e));throw new RuntimeException('REAL_MATERIAL_NOT_READY',0,$e);}
+        catch(Throwable $e){
+            // Log only a safe machine error code, not dates, texts, credentials or account IDs.
+            $reason=$e->getMessage();
+            if(!preg_match('/^[A-Z][A-Z0-9_]{2,80}$/D',$reason))$reason=get_class($e);
+            error_log('MOMENT_PAID_GENERATION:'.$reason);
+            throw new RuntimeException('REAL_MATERIAL_NOT_READY',0,$e);
+        }
         $ready=static function(array $item):bool{
             if(!momPaidReady($item))return false;
             try{return !empty(momPaidMaterial($item['resource_id'])['sections']);}catch(Throwable $e){return false;}
