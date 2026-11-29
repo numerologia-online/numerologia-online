@@ -25,6 +25,9 @@ function nrRedemptionBalance(PDO $db,string $account): int {
        AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB'
        AND o.provider IN ('real_wallet','real_subscription') AND o.amount_kopeks=r.amount_kopeks");
     $q->execute([$account]);$earned=(int)$q->fetchColumn();
+    // Pilot credit is isolated from earned rewards and is never real money.
+    $q=$db->prepare('SELECT COALESCE(SUM(bonus_kopeks),0) FROM numi_referral_pilot_grants WHERE account_id=?');
+    $q->execute([$account]);$earned+=(int)$q->fetchColumn();
     $q=$db->prepare("SELECT COALESCE(SUM(d.bonus_kopeks),0)
         FROM numi_referral_redemptions d JOIN numi_orders o ON o.id=d.order_id AND o.account_id=d.account_id
         WHERE d.account_id=? AND o.status IN ('pending','paid')");
@@ -104,6 +107,12 @@ function nrBonusSnapshot(PDO $db): array {
         $balances[$row['inviter_id']]=(int)$row['mature'];
         $pending+=(int)$row['pending'];
     }
+    $q=$db->query('SELECT account_id,SUM(bonus_kopeks) granted FROM numi_referral_pilot_grants GROUP BY account_id');
+    $pilotGranted=0;
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
+        $id=$row['account_id'];$amount=(int)$row['granted'];
+        $balances[$id]=($balances[$id]??0)+$amount;$pilotGranted+=$amount;
+    }
     $q=$db->query("SELECT d.account_id,SUM(d.bonus_kopeks) spent FROM numi_referral_redemptions d
       JOIN numi_orders o ON o.id=d.order_id AND o.account_id=d.account_id
       WHERE o.status IN ('pending','paid') GROUP BY d.account_id");
@@ -116,7 +125,7 @@ function nrBonusSnapshot(PDO $db): array {
         if(nrQualified($db,(string)$id))$positive+=$balance;else $suspended+=$balance;
     }
     return ['mature_balance_kopeks'=>$positive,'pending_balance_kopeks'=>$pending,
-      'deficit_kopeks'=>$deficit,'suspended_balance_kopeks'=>$suspended];
+      'deficit_kopeks'=>$deficit,'suspended_balance_kopeks'=>$suspended,'pilot_granted_kopeks'=>$pilotGranted];
 }
 function nrOwnerBonusReport(PDO $db,string $start,string $end): array {
     $out=nrOwnerReport($db,$start,$end);
