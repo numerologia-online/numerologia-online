@@ -1,0 +1,87 @@
+name: Moment first question Gemini owner pilot
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/numi-moment-love001-gemini-20261129.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate PHP and existing formula parity without calling AI
+        run: |
+          php -l moment/owner-ai.php
+          php -l account-service/private/moment-love001.php
+          node account-service/tests/moment-love001-parity.mjs
+      - name: Publish only private engine and owner endpoint with readback
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib, io, os, ssl, subprocess, time, urllib.request, urllib.error, json
+          from pathlib import Path
+          endpoint='moment/owner-ai.php'
+          engine='account-service/private/moment-love001.php'
+          source={p:Path(p).read_bytes() for p in (endpoint,engine)}
+          baseline=subprocess.check_output(['git','show','208fc1585ab71a68698a9069fc92ac653fca66ef:'+endpoint])
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=35) as ftp:
+              ftp.connect('server172.hosting.reg.ru',21)
+              ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+              ftp.prot_p()
+              home=ftp.pwd().rstrip('/')
+              private=home+'/private/numi-account-20261031/'
+              remote={endpoint:home+'/www/xn--c1adkkdfjbp1a4l.online/'+endpoint,engine:private+'moment-love001.php'}
+              def read(path):
+                  b=io.BytesIO()
+                  ftp.retrbinary('RETR '+path,b.write)
+                  return b.getvalue()
+              def put(path,data):
+                  ftp.storbinary('STOR '+path,io.BytesIO(data))
+                  assert read(path)==data,'FTP_READBACK'
+              transport=read(private+'intimacy-live.php')
+              assert b'function niCloudCall(' in transport and b'function ni31(' in transport,'TRANSPORT_MISSING'
+              before={endpoint:read(remote[endpoint])}
+              assert before[endpoint] in (baseline,source[endpoint]),'UNKNOWN_LIVE_ENDPOINT'
+              try: before[engine]=read(remote[engine])
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'): raise
+                  before[engine]=None
+              assert before[engine] in (None,source[engine]),'UNKNOWN_PRIVATE_ENGINE'
+              backup=home+'/site-safeguard-backups/moment-love001-'+str(time.time_ns())
+              ftp.mkd(backup)
+              for p in (engine,endpoint):
+                  if before[p] is not None: put(backup+'/'+p.replace('/','__')+'.bak',before[p])
+                  put(backup+'/'+p.replace('/','__')+'.ready',source[p])
+              installed=[]
+              try:
+                  for p in (engine,endpoint):
+                      if before[p]==source[p]: continue
+                      if before[p] is not None: assert read(remote[p])==before[p],'CONCURRENT_CHANGE'
+                      ftp.rename(backup+'/'+p.replace('/','__')+'.ready',remote[p])
+                      installed.append(p)
+                      assert read(remote[p])==source[p],'INSTALLED_BYTES'
+                  url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/moment/owner-ai.php?verify='+str(time.time_ns())
+                  try:
+                      urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=30)
+                      raise RuntimeError('PUBLIC_ACCESS_UNEXPECTED')
+                  except urllib.error.HTTPError as e:
+                      assert e.code==403 and json.loads(e.read()).get('error')=='OWNER_LOGIN_REQUIRED','OWNER_GATE'
+              except BaseException:
+                  for p in reversed(installed):
+                      if before[p] is None: ftp.delete(remote[p])
+                      else: ftp.rename(backup+'/'+p.replace('/','__')+'.bak',remote[p])
+                  raise
+          print('MOMENT_LOVE001_GEMINI_OWNER_ONLY_PUBLISHED; no model request made')
+          PY
