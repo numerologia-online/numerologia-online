@@ -24,13 +24,7 @@ function nrQualificationSql(string $accountExpression): string {
     if(!in_array($accountExpression,['?','b.inviter_id'],true))throw new InvalidArgumentException('REF_BAD_QUALIFICATION');
     $ownerHash='f289c5906895cbbd1b42d74e4e2e07d531fc1af4e91bcf7e5700835856003d29';
     return "EXISTS (SELECT 1 FROM numi_accounts qualified_account WHERE qualified_account.id=".$accountExpression."
-        AND ((qualified_account.email_verified_at IS NOT NULL AND SHA2(LOWER(qualified_account.email),256)='".$ownerHash."')
-        OR EXISTS (SELECT 1 FROM numi_orders club_order
-        WHERE club_order.account_id=qualified_account.id
-          AND club_order.product_code='club_month'
-          AND club_order.amount_kopeks=49000 AND club_order.currency='RUB'
-          AND club_order.status='paid' AND club_order.verified_at IS NOT NULL
-          AND club_order.provider IN ('real_wallet','real_subscription'))))";
+        AND qualified_account.email_verified_at IS NOT NULL AND SHA2(LOWER(qualified_account.email),256)='".$ownerHash."')";
 }
 function nrQualified(PDO $db,string $owner): bool {
     $q=$db->prepare('SELECT '.nrQualificationSql('?'));
