@@ -85,7 +85,7 @@ jobs:
               except ftplib.error_perm as e:
                   if not str(e).startswith('550'): raise
                   before[engine]=None
-              previous_engine=subprocess.check_output(['git','show','d590447fb0ebc674ea173cfd0069b81149fc6ccb:'+engine])
+              previous_engine=subprocess.check_output(['git','show','4ee1555a54a53bcc1cf930997aedd87b07e800fa:'+engine])
               assert before[engine] in (None,previous_engine,source[engine]),'UNKNOWN_PRIVATE_ENGINE'
               backup=home+'/site-safeguard-backups/moment-love001-'+str(time.time_ns())
               ftp.mkd(backup)
