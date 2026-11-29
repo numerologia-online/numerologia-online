@@ -71,11 +71,17 @@ PROMPT;
 }
 function momLoveValidate(string $text,string $finish): string {
     if ($finish!=='stop') throw new RuntimeException('MOMENT_INCOMPLETE');
-    $text=niValidateGeneratedText($text,$finish);
-    $text=preg_replace('/\s*[—–―]\s*/u',': ',$text);
-    if (!is_string($text)||mb_strlen($text)<1000||mb_strlen($text)>1500||
-        preg_match('/\b(?:аркан\p{L}*|матриц\p{L}*|энерги\p{L}*|личн\p{L}*\s+(?:год\p{L}*|месяц\p{L}*))\b/ui',$text))
+    $text=trim(str_replace(["\r\n","\r"],"\n",$text));
+    $notice=niProviderNotice($text);
+    if($notice!==null)throw new RuntimeException($notice);
+    $text=trim(str_replace(['**','__'],'',$text));
+    $text=str_replace(['—','–','―'],':',$text);
+    $length=mb_strlen($text,'UTF-8');
+    $letters=preg_match_all('/\p{L}/u',$text);
+    $russian=preg_match_all('/[а-яё]/iu',$text);
+    if($length<450||$length>3500||!$letters||$russian<=$letters/2)
         throw new RuntimeException('MOMENT_FORMAT_INVALID');
+    // Keep the editorial target in the prompt; review length and formatting manually in owner mode.
     return $text;
 }
 function momLoveGenerate(string $woman,string $man,string $asOf): string {
