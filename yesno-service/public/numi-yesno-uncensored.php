@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Isolated adult owner preview. Standard Yes/No endpoint and quotas are untouched.
+// Adult Yes/No: shared daily quota with standard answers; unlimited for Club and verified owner.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Content-Type-Options: nosniff');
@@ -10,6 +10,27 @@ function ynUncensoredReply(int $status, array $body): never {
     http_response_code($status);
     echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     exit;
+}
+function ynuCreateQuotaTable(PDO $db): void {
+    $db->exec("CREATE TABLE IF NOT EXISTS numi_yesno_daily_uses (
+      account_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      use_day DATE NOT NULL,
+      question_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      question_time CHAR(5) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (account_id, use_day)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+function ynuClubMember(PDO $db, string $accountId): bool {
+    // Use the account service's canonical, provider-verified Club entitlement.
+    // In live mode sandbox subscriptions cannot unlock answers.
+    return naCatalogHasAccess($db,['id'=>$accountId],'club_month','club');
+}
+function ynuUsed(PDO $db, string $accountId, string $day): ?array {
+    $stmt=$db->prepare('SELECT question_id,question_time FROM numi_yesno_daily_uses WHERE account_id=? AND use_day=? LIMIT 1');
+    $stmt->execute([$accountId,$day]);
+    $row=$stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
 }
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST')
@@ -22,10 +43,25 @@ try {
     $fetchSite=(string)($_SERVER['HTTP_SEC_FETCH_SITE']??'');
     if (($origin!=='' && !in_array($origin,naAllowedOrigins(),true)) || $fetchSite==='cross-site')
         ynUncensoredReply(403,['ok'=>false,'error'=>'FORBIDDEN_ORIGIN']);
-    $account=naCurrent(naDB());
-    // Strict verified owner session only, never subscriber access in this preview.
-    if (!naTestOwner($account))
-        ynUncensoredReply(403,['ok'=>false,'error'=>'UNCENSORED_OWNER_ONLY']);
+    $db=naDB();
+    $account=naCurrent($db);
+    if (!$account) ynUncensoredReply(401,['ok'=>false,'error'=>'LOGIN_REQUIRED']);
+    $owner=naTestOwner($account);
+    $tz=new DateTimeZone('Europe/Moscow');
+    $today=new DateTimeImmutable('today',$tz);
+    $birth=$account['birth_date']??null;
+    if (!$owner) {
+        if (!is_string($birth)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$birth))
+            ynUncensoredReply(403,['ok'=>false,'error'=>'AGE_REQUIRED']);
+        $born=DateTimeImmutable::createFromFormat('!Y-m-d',$birth,$tz);
+        if (!$born || $born->format('Y-m-d')!==$birth || $born>$today->modify('-18 years'))
+            ynUncensoredReply(403,['ok'=>false,'error'=>'AGE_RESTRICTED']);
+    }
+    $id=(string)$account['id'];
+    $day=$today->format('Y-m-d');
+    ynuCreateQuotaTable($db);
+    $member=ynuClubMember($db,$id);
+    $unlimited=$owner || $member;
     $raw=file_get_contents('php://input',false,null,0,2049);
     if (!is_string($raw)||strlen($raw)>2048) ynUncensoredReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
     $request=json_decode($raw,true);
@@ -50,7 +86,20 @@ try {
     $answer=$data['answers'][(string)$sum]??null;
     if (!is_string($answer)||trim($answer)==='')
         ynUncensoredReply(404,['ok'=>false,'error'=>'UNCENSORED_NOT_READY']);
-    ynUncensoredReply(200,['ok'=>true,'question_id'=>$q,'answer'=>$answer,'mode'=>'uncensored']);
+    // Same primary key as the ordinary mode. Namespaced question ID prevents
+    // switching modes from being treated as an exact retry of a free answer.
+    if (!$unlimited) {
+        $quotaQuestion='uncensored:'.$q;
+        $stmt=$db->prepare('INSERT IGNORE INTO numi_yesno_daily_uses(account_id,use_day,question_id,question_time) VALUES(?,?,?,?)');
+        $stmt->execute([$id,$day,$quotaQuestion,$clock]);
+        if ($stmt->rowCount()!==1) {
+            $used=ynuUsed($db,$id,$day);
+            if (!$used || $used['question_id']!==$quotaQuestion || $used['question_time']!==$clock)
+                ynUncensoredReply(429,['ok'=>false,'error'=>'DAILY_LIMIT_REACHED','remaining'=>0]);
+        }
+    }
+    ynUncensoredReply(200,['ok'=>true,'question_id'=>$q,'answer'=>$answer,'mode'=>'uncensored',
+        'subscribed'=>$member,'remaining'=>$unlimited ? null : 0]);
 } catch (Throwable $error) {
     error_log('NUMI_YESNO_UNCENSORED:'.get_class($error));
     ynUncensoredReply(503,['ok'=>false,'error'=>'ACCESS_UNAVAILABLE']);
