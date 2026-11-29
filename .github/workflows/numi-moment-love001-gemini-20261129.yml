@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/numi-moment-love001-gemini-20261129.yml'
+      - 'account-service/private/moment-love001.php'
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +54,12 @@ jobs:
               transport=read(private+'intimacy-live.php')
               assert b'function niCloudCall(' in transport and b'function ni31(' in transport,'TRANSPORT_MISSING'
               before={endpoint:read(remote[endpoint])}
+              # A previous release may have merged the exact pilot block into a different live suffix.
+              marker=b"    $configPath=dirname(__DIR__,3).'/private/numi-moment-groq/config.local.php';"
+              anchor=b"    if($id==='love-001'){"
+              block=anchor+source[endpoint].split(anchor,1)[1].split(marker,1)[0]
+              if before[endpoint].count(block)==1 and before[endpoint].count(anchor)==1:
+                  source[endpoint]=before[endpoint]
               if before[endpoint]!=source[endpoint]:
                   # Keep unrelated production changes, require exact validated security prefix.
                   marker=b"    $configPath=dirname(__DIR__,3).'/private/numi-moment-groq/config.local.php';"
@@ -78,7 +85,8 @@ jobs:
               except ftplib.error_perm as e:
                   if not str(e).startswith('550'): raise
                   before[engine]=None
-              assert before[engine] in (None,source[engine]),'UNKNOWN_PRIVATE_ENGINE'
+              previous_engine=subprocess.check_output(['git','show','d590447fb0ebc674ea173cfd0069b81149fc6ccb:'+engine])
+              assert before[engine] in (None,previous_engine,source[engine]),'UNKNOWN_PRIVATE_ENGINE'
               backup=home+'/site-safeguard-backups/moment-love001-'+str(time.time_ns())
               ftp.mkd(backup)
               for p in (engine,endpoint):
