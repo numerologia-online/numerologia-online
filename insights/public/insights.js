@@ -124,6 +124,16 @@
     $('ref-earned').textContent=asMoney(r.reward_kopeks);
     $('ref-pending').textContent=asMoney(r.pending_kopeks);
     $('ref-spent').textContent=asMoney(r.spent_kopeks);
+    const asCount=v=>v==null?'—':number.format(v);
+    $('ref-bonus-only').textContent=asCount(r.bonus_only_orders);
+    $('ref-mixed').textContent=asCount(r.mixed_orders);
+    $('ref-mixed-cash').textContent=asMoney(r.mixed_cash_kopeks);
+    $('ref-balance').textContent=asMoney(r.mature_balance_kopeks);
+    $('ref-pending-balance').textContent=asMoney(r.pending_balance_kopeks);
+    $('ref-suspended').textContent=asMoney(r.suspended_balance_kopeks);
+    $('ref-deficit').textContent=asMoney(r.deficit_kopeks);
+    $('ref-reversed').textContent=asMoney(r.reversed_source_cohort_kopeks);
+    $('ref-spent-note').textContent=r.redemption_connected?'':'Списание пока не подключено';
   }
   async function refresh(){
     const id=++requestId;controller?.abort();controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);$('refresh').disabled=true;setStatus('Обновляем показатели…');
