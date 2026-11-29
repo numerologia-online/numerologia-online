@@ -134,6 +134,19 @@ jobs:
                       for start,end in [(b"        if($action==='wallet_quote'){",b"        if($action==='wallet_topup'){"),
                                         (b"        if($action==='wallet_buy'){",b"        naReply(400,['ok'=>false,'error'=>'UNKNOWN_ACTION']);")]:
                           assert part(live,start,end)==part(baseline,start,end),'LIVE_PAYMENT_ROUTE_CHANGED'
+                  if p=='fulfillment.php':
+                      # The Moment branch is a pure insertion at the entry of naMaterialBuild.
+                      # Preserve all live adapters, including any independently updated Red Flag rules.
+                      sig=b'function naMaterialBuild(string $code,string $resource,?string $root=null): array {\n'
+                      assert baseline.count(sig)==1 and live.count(sig)==1 and desired[p].count(sig)==1,'MATERIAL_SIGNATURE_CHANGED'
+                      addition=desired[p].split(sig,1)[1].split(b"    if($root===null",1)[0]
+                      assert addition.startswith(b"    if($code==='moment_question'") and b'return momPaidMaterial($resource);' in addition,'MATERIAL_ADDITION_CHANGED'
+                      assert desired[p].replace(sig+addition,sig,1)==baseline,'MATERIAL_NOT_INSERT_ONLY'
+                      assert b'momPaidMaterial(' not in live,'MOMENT_ALREADY_PATCHED'
+                      merged=live.replace(sig,sig+addition,1)
+                      assert merged.replace(sig+addition,sig,1)==live,'MATERIAL_REVERSE_MISMATCH'
+                      print('EXACT_MATERIAL_INSERT_OK',flush=True)
+                      return merged
                   # No fuzz, no replacement of unrelated content, no printing live text.
                   patch=subprocess.check_output(['git','diff','--no-ext-diff',base,'HEAD','--',source])
                   assert patch,'EMPTY_PATCH'
