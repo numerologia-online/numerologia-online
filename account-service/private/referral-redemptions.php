@@ -132,3 +132,27 @@ function nrOwnerBonusReport(PDO $db,string $start,string $end): array {
       'redemption_connected'=>false
     ]);
 }
+
+/** Owner pilot only; never called automatically by public registration. */
+function nrOwnerPilotAllowed(PDO $db,string $account): bool {
+    if(!nrEnabled()||!is_file(__DIR__.'/referrals-owner-pilot.enabled'))return false;
+    $q=$db->prepare("SELECT 1 FROM numi_accounts WHERE id=? AND email_verified_at IS NOT NULL AND SHA2(LOWER(email),256)=?");
+    $q->execute([$account,'f289c5906895cbbd1b42d74e4e2e07d531fc1af4e91bcf7e5700835856003d29']);
+    return (bool)$q->fetchColumn();
+}
+function nrOwnerPilotGrant(PDO $db,string $account): int {
+    if(!nrOwnerPilotAllowed($db,$account))throw new RuntimeException('REF_PILOT_NOT_ALLOWED');
+    if($db->inTransaction())throw new RuntimeException('REF_PILOT_TRANSACTION_ACTIVE');
+    $db->beginTransaction();
+    try{
+        $q=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
+        $q->execute([$account]);if(!$q->fetchColumn()||!nrOwnerPilotAllowed($db,$account))throw new RuntimeException('REF_PILOT_NOT_ALLOWED');
+        $q=$db->prepare("INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at)
+          VALUES('owner-pilot-20261129-v1',?,10000,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE grant_key=grant_key");
+        $q->execute([$account]);
+        $q=$db->prepare("SELECT bonus_kopeks FROM numi_referral_pilot_grants WHERE grant_key='owner-pilot-20261129-v1' AND account_id=?");
+        $q->execute([$account]);$amount=(int)$q->fetchColumn();
+        if($amount!==10000)throw new RuntimeException('REF_PILOT_GRANT_CONFLICT');
+        $db->commit();return $amount;
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
