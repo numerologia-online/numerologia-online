@@ -53,7 +53,27 @@ jobs:
               transport=read(private+'intimacy-live.php')
               assert b'function niCloudCall(' in transport and b'function ni31(' in transport,'TRANSPORT_MISSING'
               before={endpoint:read(remote[endpoint])}
-              assert before[endpoint] in (baseline,source[endpoint]),'UNKNOWN_LIVE_ENDPOINT'
+              if before[endpoint]!=source[endpoint]:
+                  # Keep unrelated production changes, require exact validated security prefix.
+                  marker=b"    $configPath=dirname(__DIR__,3).'/private/numi-moment-groq/config.local.php';"
+                  anchor=b"    if($id==='love-001'){"
+                  prefix=baseline.split(marker)[0]
+                  live=before[endpoint]
+                  assert baseline.count(marker)==1 and source[endpoint].count(anchor)==1,'SOURCE_PATCH_SHAPE'
+                  assert live.count(marker)==1 and anchor not in live,'LIVE_PATCH_ANCHOR'
+                  # All owner/origin/catalog/date validation before dispatch must remain intact.
+                  for guard in (b"if(!naTestOwner($account))omReply(403",b"if(!in_array((string)($_SERVER['HTTP_ORIGIN']??''),naAllowedOrigins(),true))",
+                                b"if(!$q)omReply(400",b"if(!omDate($birth))omReply(400",b"if($q['mode']==='partner'&&!omDate($other))",
+                                b"$moment=$body['moment']??null;"):
+                      assert guard in live.split(marker)[0],'LIVE_GUARD_MISSING'
+                  # Exact executable validation prefix, ignoring only whitespace line endings.
+                  normalize=lambda b:b.replace(b'\\r\\n',b'\\n').strip()
+                  def executable_prefix(b):
+                      return b'\\n'.join(line.strip() for line in normalize(b).splitlines() if line.strip() and not line.strip().startswith((b'//',b'/*',b'*')))
+                  assert executable_prefix(live.split(marker)[0])==executable_prefix(prefix),'LIVE_SECURITY_PREFIX_CHANGED'
+                  addition=source[endpoint].split(anchor,1)[1].split(marker,1)[0]
+                  source[endpoint]=live.replace(marker,anchor+addition+marker,1)
+                  subprocess.run(['php','-l'],input=source[endpoint],check=True)
               try: before[engine]=read(remote[engine])
               except ftplib.error_perm as e:
                   if not str(e).startswith('550'): raise
