@@ -48,3 +48,14 @@ CREATE TABLE IF NOT EXISTS numi_referral_redemptions (
  FOREIGN KEY(account_id) REFERENCES numi_accounts(id),
  CHECK (bonus_kopeks>0 AND gross_kopeks=cash_kopeks+bonus_kopeks)
 ) ENGINE=InnoDB;
+
+-- Owner pilot grant, separate from earned referral rewards and cash.
+CREATE TABLE IF NOT EXISTS numi_referral_pilot_grants (
+ grant_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ account_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ bonus_kopeks INT UNSIGNED NOT NULL,
+ created_at DATETIME NOT NULL,
+ KEY ix_pilot_account(account_id),
+ FOREIGN KEY(account_id) REFERENCES numi_accounts(id),
+ CHECK (bonus_kopeks>0)
+) ENGINE=InnoDB;
