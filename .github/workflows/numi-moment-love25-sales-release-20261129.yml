@@ -48,18 +48,36 @@ jobs:
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_moment_live_merge_fixture
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_moment_live_merge_fixture;charset=utf8mb4"
+      NUMI_TEST_MYSQL_USER: root
+      NUMI_TEST_MYSQL_PASSWORD: test
+      NUMI_MOMENT_FIXTURE_ONLY: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Exact production preflight, backup and publish with flag last
+      - name: Guarded production patch, retest merged files, backup and enable flag last
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 -u - <<'PY'
-          import ftplib, io, os, ssl, subprocess, time, urllib.request, urllib.error, json
+          import ftplib, io, os, ssl, subprocess, time, urllib.request, urllib.error, json, tempfile
           from pathlib import Path
           base='d9689ec8fec8dec1caab10809621ceaba17f17c7'
           private_old=['core.php','store.php','fulfillment.php','wallet-real-payment.php']
@@ -101,10 +119,45 @@ jobs:
               assert optional(marker) is None,'UNEXPECTED_EXISTING_SALES_FLAG'
               before={p:optional(remote[p]) for p in sources}
               drift=[]
+              # Merge ONLY the exact Git patch into a differing server file.
+              # For the sensitive payment route, require the entire existing quote/buy
+              # sections to be identical before adding the new product dispatch.
+              def part(data,start,end):
+                  if data.count(start)!=1:raise RuntimeError('LIVE_BRANCH_ANCHOR')
+                  tail=data.split(start,1)[1]
+                  if end not in tail:raise RuntimeError('LIVE_BRANCH_END')
+                  return tail.split(end,1)[0]
+              def merge_exact(p):
+                  source=sources[p];baseline=oldbytes(source);live=before[p]
+                  if live is None:raise RuntimeError('LIVE_SOURCE_MISSING_'+p)
+                  if p=='wallet-real-payment.php':
+                      for start,end in [(b"        if($action==='wallet_quote'){",b"        if($action==='wallet_topup'){"),
+                                        (b"        if($action==='wallet_buy'){",b"        naReply(400,['ok'=>false,'error'=>'UNKNOWN_ACTION']);")]:
+                          assert part(live,start,end)==part(baseline,start,end),'LIVE_PAYMENT_ROUTE_CHANGED'
+                  # No fuzz, no replacement of unrelated content, no printing live text.
+                  patch=subprocess.check_output(['git','diff','--no-ext-diff',base,'HEAD','--',source])
+                  assert patch,'EMPTY_PATCH'
+                  with tempfile.TemporaryDirectory() as tmp:
+                      dest=Path(tmp)/source;dest.parent.mkdir(parents=True)
+                      dest.write_bytes(live)
+                      def apply(reverse=False,check=False):
+                          cmd=['git','apply','--whitespace=nowarn']
+                          if reverse:cmd.append('-R')
+                          if check:cmd.append('--check')
+                          result=subprocess.run(cmd,input=patch,cwd=tmp,capture_output=True)
+                          assert result.returncode==0,'EXACT_PATCH_CONFLICT_'+p
+                      apply(check=True);apply();merged=dest.read_bytes()
+                      apply(reverse=True,check=True);apply(reverse=True)
+                      assert dest.read_bytes()==live,'PATCH_REVERSE_MISMATCH'
+                  print('EXACT_LIVE_PATCH_OK',p,flush=True)
+                  return merged
               for p in private_old+web_old:
                   same=before[p] in (oldbytes(sources[p]),desired[p])
                   print('LIVE_BASE_MATCH',p,same,flush=True)
-                  if not same:drift.append(p)
+                  if not same:
+                      if p in ('core.php','fulfillment.php','wallet-real-payment.php'):
+                          desired[p]=merge_exact(p)
+                      else:drift.append(p)
               for p in private_new+web_new:
                   if before[p] not in (None,desired[p]):drift.append(p)
               for p in ('wallet-real.php','wallet.php','wallet-real-worker.php','moment-love001.php'):
@@ -118,6 +171,14 @@ jobs:
                   print('LIVE_HTTP_MATCH',p,same,flush=True)
                   if not same:drift.append(p)
               assert not drift,'LIVE_DRIFT:'+','.join(drift)
+              # Run the same isolated money fixtures on the actual merged production code,
+              # not just repository copies. No live DB or provider config is copied.
+              for p in private_old:
+                  Path(sources[p]).write_bytes(desired[p])
+                  subprocess.run(['php','-l',sources[p]],check=True)
+              check=subprocess.run(['php','account-service/tests/real-wallet.php'],capture_output=True)
+              assert check.returncode==0 and b'MOMENT_LOVE25_PAYMENT_FIXTURES_PASS' in check.stdout,'MERGED_PRODUCTION_FIXTURES_FAILED'
+              print('MERGED_PRODUCTION_FIXTURES_PASS',flush=True)
               assert ftp.size(private+'intimacy-live-config.php')>0,'MODEL_CONFIG_MISSING'
               # No credentials or real payment are used in HTTP checks.
               status,body=request('api/numi-account.php',json.dumps({'action':'wallet_quote','item':{'product_code':'moment_question'}}).encode())
