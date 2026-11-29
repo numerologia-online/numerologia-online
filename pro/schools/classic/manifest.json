@@ -1,115 +1,139 @@
 {
   "schema": "classic-school-curriculum-v1",
   "method": "Классическая западная нумерология: 1-9, 11/22/33, отдельная таблица букв кириллицы",
-  "version": "2026-10-12",
+  "version": "2026-11-29",
   "lessons": [
     {
       "id": "hello",
-      "stage": "ЗНАКОМСТВО",
-      "title": "Знакомимся с числами от 1 до 9",
-      "lead": "Представьте девять разных характеров. Запомним их через обычные жизненные ситуации.",
-      "minutes": 7,
+      "stage": "Основы",
+      "title": "Как читать числа от 1 до 9",
+      "lead": "Узнаете, почему в нумерологии четвёрку связывают с порядком, и попробуете сами узнать число по поступку.",
+      "minutes": 3,
       "index": 1,
-      "file": "pro/schools/classic/lessons/hello.json"
+      "file": "pro/schools/classic/lessons/hello.json",
+      "mark": "4",
+      "caption": "Порядок"
     },
     {
       "id": "reduce",
-      "stage": "ОСНОВЫ",
-      "title": "Учимся складывать цифры",
-      "lead": "Нумерологический расчёт начинается с простой арифметики. Не торопитесь: важнее видеть каждый шаг.",
-      "minutes": 8,
+      "stage": "Основы",
+      "title": "Как сложить цифры числа",
+      "lead": "Сможете свести многозначное число к одной цифре и записать все промежуточные шаги.",
+      "minutes": 3,
       "index": 2,
-      "file": "pro/schools/classic/lessons/reduce.json"
+      "file": "pro/schools/classic/lessons/reduce.json",
+      "mark": "6",
+      "caption": "Приведение"
     },
     {
       "id": "masters",
-      "stage": "ОСНОВЫ",
-      "title": "Мастер-числа 11, 22 и 33",
-      "lead": "Это три специальных результата, которые не сводим к одной цифре в основных расчётах.",
-      "minutes": 8,
+      "stage": "Основы",
+      "title": "Когда остановиться на 11, 22 и 33",
+      "lead": "Сможете определить, где мастер-число сохраняется, а где цикл продолжается до одной цифры.",
+      "minutes": 3,
       "index": 3,
-      "file": "pro/schools/classic/lessons/masters.json"
+      "file": "pro/schools/classic/lessons/masters.json",
+      "mark": "11",
+      "caption": "Мастер-число"
     },
     {
       "id": "path",
-      "stage": "ДАТА РОЖДЕНИЯ",
+      "stage": "Дата рождения",
       "title": "Число жизненного пути",
-      "lead": "Это основное число по дате рождения. Чтобы не ошибиться с мастер-числами, считаем месяц, день и год по отдельности.",
-      "minutes": 11,
+      "lead": "Рассчитаете число по полной дате рождения, сохраняя мастер-числа на каждом этапе.",
+      "minutes": 5,
       "index": 4,
-      "file": "pro/schools/classic/lessons/path.json"
+      "file": "pro/schools/classic/lessons/path.json",
+      "mark": "4",
+      "caption": "Жизненный путь"
     },
     {
       "id": "birthday",
-      "stage": "ДАТА РОЖДЕНИЯ",
-      "title": "Число дня рождения",
-      "lead": "Это число проще всего найти: берём день месяца как он записан, от 1 до 31.",
-      "minutes": 7,
+      "stage": "Дата рождения",
+      "title": "День рождения и его корень",
+      "lead": "Научитесь записывать исходный день и его корень, даже когда в дате стоит мастер-число.",
+      "minutes": 3,
       "index": 5,
-      "file": "pro/schools/classic/lessons/birthday.json"
+      "file": "pro/schools/classic/lessons/birthday.json",
+      "mark": "29",
+      "caption": "День рождения"
     },
     {
       "id": "alphabet",
-      "stage": "ЧИСЛА ИМЕНИ",
-      "title": "Буквы превращаются в цифры",
-      "lead": "В западной классической школе имя - отдельный расчёт. Начнём с простой таблицы букв.",
-      "minutes": 10,
+      "stage": "Имя",
+      "title": "Как перевести букву в число",
+      "lead": "Найдёте значения русских и латинских букв в таблице и разберётесь, почему важна буква Ё.",
+      "minutes": 4,
       "index": 6,
-      "file": "pro/schools/classic/lessons/alphabet.json"
+      "file": "pro/schools/classic/lessons/alphabet.json",
+      "mark": "7",
+      "caption": "Буква Ё"
     },
     {
       "id": "expression",
-      "stage": "ЧИСЛА ИМЕНИ",
-      "title": "Число выражения: все буквы",
-      "lead": "В этом уроке складываем значения ВСЕХ букв полного имени. В классической традиции число выражения связывают со способностями и способом действовать.",
-      "minutes": 10,
+      "stage": "Имя",
+      "title": "Число выражения",
+      "lead": "Переведёте все буквы имени в числа и научитесь отличать сумму от результата.",
+      "minutes": 4,
       "index": 7,
-      "file": "pro/schools/classic/lessons/expression.json"
+      "file": "pro/schools/classic/lessons/expression.json",
+      "mark": "5",
+      "caption": "Все буквы"
     },
     {
       "id": "soul",
-      "stage": "ЧИСЛА ИМЕНИ",
-      "title": "Число сердца: только гласные",
-      "lead": "Число сердца в классической нумерологии связывают с внутренними желаниями. Его формула очень проста.",
-      "minutes": 8,
+      "stage": "Имя",
+      "title": "Число сердца",
+      "lead": "Выберете гласные в имени и посчитаете позицию, которую в школе связывают с внутренними желаниями.",
+      "minutes": 4,
       "index": 8,
-      "file": "pro/schools/classic/lessons/soul.json"
+      "file": "pro/schools/classic/lessons/soul.json",
+      "mark": "2",
+      "caption": "Гласные"
     },
     {
       "id": "personality",
-      "stage": "ЧИСЛА ИМЕНИ",
-      "title": "Число личности: оставшиеся буквы",
-      "lead": "Теперь считаем буквы, которые не брали для числа сердца. Этот показатель связывают с первым впечатлением о человеке.",
-      "minutes": 8,
+      "stage": "Имя",
+      "title": "Число личности",
+      "lead": "Возьмёте оставшиеся после гласных буквы и сверите расчёт трёх позиций имени.",
+      "minutes": 4,
       "index": 9,
-      "file": "pro/schools/classic/lessons/personality.json"
+      "file": "pro/schools/classic/lessons/personality.json",
+      "mark": "3",
+      "caption": "Оставшиеся буквы"
     },
     {
       "id": "year",
-      "stage": "ЛИЧНЫЕ ЦИКЛЫ",
-      "title": "Личный год: девять тем по кругу",
-      "lead": "Личный год в нашем классическом учебнике идёт с января по декабрь. Для него используем числа 1-9, мастер-числа не сохраняем.",
-      "minutes": 9,
+      "stage": "Личные циклы",
+      "title": "Личный год",
+      "lead": "Посчитаете тему календарного года по дню и месяцу рождения.",
+      "minutes": 4,
       "index": 10,
-      "file": "pro/schools/classic/lessons/year.json"
+      "file": "pro/schools/classic/lessons/year.json",
+      "mark": "4",
+      "caption": "Личный год"
     },
     {
       "id": "month",
-      "stage": "ЛИЧНЫЕ ЦИКЛЫ",
+      "stage": "Личные циклы",
       "title": "Личный месяц и день",
-      "lead": "Год показывает большой ритм, месяц - маленький шаг внутри него. Здесь по-прежнему всё просто.",
-      "minutes": 9,
+      "lead": "Пройдёте от личного года к месяцу и от месяца к конкретному дню.",
+      "minutes": 4,
       "index": 11,
-      "file": "pro/schools/classic/lessons/month.json"
+      "file": "pro/schools/classic/lessons/month.json",
+      "mark": "8",
+      "caption": "Личный день"
     },
     {
       "id": "final",
-      "stage": "ПРАКТИКА",
-      "title": "Первый разбор своими словами",
-      "lead": "Здесь мы соединим всё без сложных терминов. Клиенту важно понять себя, а не переписать огромную таблицу.",
-      "minutes": 12,
+      "stage": "Итоговая практика",
+      "title": "Ваш первый учебный разбор",
+      "lead": "Составите короткий разбор по запросу, проверите две позиции и подберёте вопрос для разговора.",
+      "minutes": 6,
       "index": 12,
-      "file": "pro/schools/classic/lessons/final.json"
+      "file": "pro/schools/classic/lessons/final.json",
+      "mark": "1·4",
+      "caption": "Учебный разбор"
     }
   ]
 }

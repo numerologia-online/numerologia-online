@@ -61,6 +61,13 @@ def get_private(token,path,commit):
     if len(payload)>5_200_000:raise RuntimeError("Private source too large")
     return payload
 
+def private_source_reader(ftp,home):
+    github_config=read(ftp,home+"/private/numi-secure-access/config.local.php",100_000)
+    matches=re.findall(rb"(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}",github_config)
+    if len(matches)!=1:raise RuntimeError("Private release authentication not configured")
+    token=matches[0].decode("ascii")
+    return lambda path,commit: get_private(token,path,commit)
+
 def run():
     release=json.loads(MARKER.read_text(encoding="utf-8"))
     if (release.get("mode")!="publish" or
@@ -89,11 +96,8 @@ def run():
         previous=old.get("files",{})
         if not isinstance(previous,dict) or len(previous)<300:
             raise RuntimeError("Unexpected existing REG.RU manifest")
-        github_config=read(ftp,home+"/private/numi-secure-access/config.local.php",100_000)
-        matches=re.findall(rb"(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}",github_config)
-        if len(matches)!=1:raise RuntimeError("Private release authentication not configured")
-        token=matches[0].decode("ascii")
-        new_bytes=get_private(token,MANIFEST_SOURCE,release["private_commit"])
+        fetch_source=private_source_reader(ftp,home)
+        new_bytes=fetch_source(MANIFEST_SOURCE,release["private_commit"])
         if digest(new_bytes)!=release["approved_manifest_sha256"]:
             raise RuntimeError("Private manifest does not match approved release")
         updated=json.loads(new_bytes).get("files",{})
@@ -124,7 +128,7 @@ def run():
             if sha in local_names:
                 if git_blob(read(ftp,remote))!=sha:raise RuntimeError("Existing protected blob integrity error")
                 continue
-            payload=get_private(token,entry["source"],entry["ref"])
+            payload=fetch_source(entry["source"],entry["ref"])
             if git_blob(payload)!=sha:raise RuntimeError("Private source checksum mismatch")
             put(ftp,remote,payload)
             try:ftp.sendcmd("SITE CHMOD 600 "+remote)
