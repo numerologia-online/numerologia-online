@@ -327,5 +327,6 @@ try{
 }
 echo "MOMENT_LOVE25_PAYMENT_FIXTURES_PASS\n";
 
+if(getenv('NUMI_MOMENT_FIXTURE_ONLY')==='1')return; // Focused fixture run, not the full subscription suite.
 require __DIR__.'/real-wallet-payment.php';
 echo "REAL_WALLET_ISOLATION_SETTLEMENT_CLUB_REFUND_TESTS_PASS\n";

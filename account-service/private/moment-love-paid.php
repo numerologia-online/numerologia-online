@@ -113,6 +113,8 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
             return ['already_purchased'=>true,'entitlement_id'=>$id,'balance_kopeks'=>naRealWalletBalance($db,$account['id']),
                 'material'=>momPaidMaterial($resource)];
         }
+        if($old)throw new RuntimeException('REAL_MATERIAL_NOT_READY'); // Do not reopen a revoked prior entitlement.
+        naRealWalletAssertOpen($db,$account['id']);
         if($price>$confirmed)throw new RuntimeException('REAL_PRICE_CHANGED');
         if(naRealWalletBalance($db,$account['id'])<$price)throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
         // If generation or durable cache write fails, the debit function is never reached.
