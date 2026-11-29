@@ -7,7 +7,7 @@
   const resultsTitle=$("results-title"), resultsMsg=$("results-message");
   const showMore=$("show-more"), showAll=$("show-all");
   const catalogStatus=$("moment-catalog-status"), catalogRetry=$("moment-catalog-retry");
-  let catalog=null, active=null, visibleCount=25, ownerMode=false;
+  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false;
   const panel=$("questions-panel"), explore=grid.parentElement;
   // The 25 "Любовь и чувства" answers expand inside the catalogue for the verified owner.
   // The public purchase gate and all other questions remain unchanged.
@@ -137,7 +137,7 @@
       window.location.assign(url);
     }
   }
-  function addLoveAnswerActions(container,q,answer,self,other){
+  function addLoveAnswerActions(container,q,answer,self,other,entitlement=null){
     const report='✨ 300 вопросов о жизни\nВопрос: '+q.title+'\nВаша дата рождения: '+self+
       '\nДата рождения мужчины: '+other+'\n\n'+answer+
       '\n\n✨ Нумерология онлайн\n🌐 '+siteLink+'\n🤖 '+botLink;
@@ -153,10 +153,10 @@
       if(report.length>3800){notice.textContent='Ответ слишком длинный для одного сообщения.';notice.hidden=false;return;}
       save.disabled=true;notice.hidden=false;notice.textContent='Сохраняю в Telegram…';
       try{
-        const response=await fetch('./owner-save.php',{
+        const response=await fetch(entitlement?'./paid-save.php':'./owner-save.php',{
           method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({question_id:q.id,text:report})
+          body:JSON.stringify(entitlement?{entitlement_id:entitlement}:{question_id:q.id,text:report})
         });
         const data=await response.json();
         if(!response.ok||data?.ok!==true){
@@ -206,6 +206,25 @@
     const self=pairSelf.value,other=pairOther.value;
     const moment=localQuestionMoment();
     const key=q.id+'|'+self+'|'+other+'|'+moment.slice(0,10);
+    if(!ownerMode){
+      const requestId=++loveRequestVersion;
+      const slot=elem('div','moment-paid-purchase');
+      body.append(slot);
+      const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),other_date:isoDate(other),question_date:moment.slice(0,10)};
+      try{
+        const {showInlinePurchase}=await import('/wallet-client.js');
+        if(requestId!==loveRequestVersion||openLoveId!==q.id||!slot.isConnected)return;
+        await showInlinePurchase(itemForSale,slot,(material,entitlement)=>{
+          if(requestId!==loveRequestVersion||openLoveId!==q.id||!slot.isConnected)return;
+          if(!entitlement){slot.replaceChildren(elem('p','moment-answer-error','Обнови страницу для проверки владельца.'));return;}
+          const answer=material.sections.flatMap(s=>s.paragraphs||[]).join('\n\n');
+          if(!answer.trim()){slot.replaceChildren(elem('p','moment-answer-error','Ответ сохранён. Открой его в личном кабинете.'));return;}
+          body.replaceChildren(elem('div','moment-answer-text',answer));
+          addLoveAnswerActions(body,q,answer,self,other,entitlement);
+        });
+      }catch(_){if(requestId===loveRequestVersion&&slot.isConnected)slot.replaceChildren(elem('p','moment-answer-error','Не удалось открыть покупку. Попробуй ещё раз.'));}
+      return;
+    }
     const cached=loveAnswers.get(key);
     if(cached){
       body.append(elem('div','moment-answer-text',cached));
@@ -264,7 +283,7 @@
         elem("span","question-name",q.title),
         elem("span","moment-question-chevron","›")
       );
-      if(ownerMode && q.category==='love' && q.mode==='partner'){
+      if((ownerMode||loveSales) && q.category==='love' && q.mode==='partner'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');
         body.hidden=true;
@@ -312,6 +331,18 @@
     if(typeof dialog.showModal==="function")dialog.showModal();
     else alert("Вопрос в разработке. Покупка пока недоступна.");
   }
+  async function verifySales(){
+    try{
+      const response=await fetch('./sales-status.php',{cache:'no-store',credentials:'same-origin'});
+      const status=await response.json();
+      loveSales=response.ok&&status?.ok===true&&status?.love===true;
+      if(loveSales){
+        const note=document.querySelector('.moment-preview-status');
+        if(note)note.textContent='Любовь и чувства: 25 вопросов доступны. Остальные темы в разработке.';
+        if(catalog&&active&&!panel.hidden&&!ownerMode)renderQuestions();
+      }
+    }catch(_){loveSales=false;}
+  }
   async function verifyOwner(){
     try{
       const response=await fetch("./owner-ai.php",{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
@@ -347,6 +378,7 @@
       catalog=data;
       renderCategories();
       void verifyOwner();
+      void verifySales();
       if(catalogStatus)catalogStatus.hidden=true;
       const topic=new URLSearchParams(location.search).get("category");
       if(topic&&data.categories.some(c=>c.id===topic)){
