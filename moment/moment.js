@@ -142,45 +142,35 @@
       '\nДата рождения мужчины: '+other+'\n\n'+answer+
       '\n\n✨ Нумерология онлайн\n🌐 '+siteLink+'\n🤖 '+botLink;
     const controls=elem('div','moment-answer-actions');
-    const save=elem('button','moment-answer-action moment-answer-save','❤️ Сохранить в Telegram');
-    const share=elem('button','moment-answer-action moment-answer-share','💌 Поделиться');
+    const save=elem('button','moment-answer-action moment-answer-save','Сохранить в Telegram');
+    const share=elem('button','moment-answer-action moment-answer-share','Отправить');
     save.type=share.type='button';
     const notice=elem('p','moment-answer-action-feedback');
     notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');notice.hidden=true;
     controls.append(save,share,notice);
     container.append(controls);
-    let ticketLink=null;
     save.addEventListener('click',async()=>{
-      if(ticketLink){openTelegramLink(ticketLink);return;}
-      if(report.length>3800){
-        notice.textContent='Ответ слишком длинный для сохранения одним сообщением Telegram.';
-        notice.hidden=false;return;
-      }
-      save.disabled=true;
-      notice.hidden=false;notice.textContent='Готовлю сохранение в Telegram…';
-      const controller=new AbortController();
-      const timer=window.setTimeout(()=>controller.abort(),14000);
+      if(report.length>3800){notice.textContent='Ответ слишком длинный для одного сообщения.';notice.hidden=false;return;}
+      save.disabled=true;notice.hidden=false;notice.textContent='Сохраняю в Telegram…';
       try{
-        // Reuse the same saving-ticket flow as "Мужчина или Red Flag".
-        const response=await fetch('/api/redflag-save.php',{
-          method:'POST',mode:'cors',cache:'no-store',
+        const response=await fetch('./owner-save.php',{
+          method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({action:'create',text:report}),
-          signal:controller.signal
+          body:JSON.stringify({question_id:q.id,text:report})
         });
         const data=await response.json();
-        if(!response.ok||data?.ok!==true||!/^r_[A-Za-z0-9_-]{32}$/.test(data?.ticket||'')){
-          throw new Error('TICKET_UNAVAILABLE');
+        if(!response.ok||data?.ok!==true){
+          if(data?.error==='TELEGRAM_NOT_LINKED'){
+            notice.textContent='Привяжи Telegram в личном кабинете или выбери «Отправить».';
+          }else if(data?.error==='TELEGRAM_SEND_FAILED'){
+            notice.textContent='Бот не смог отправить сообщение. Открой бота, нажми «Начать» и повтори.';
+          }else notice.textContent='Не удалось сохранить. Попробуй ещё раз.';
+          return;
         }
-        ticketLink=botLink+'?start='+encodeURIComponent(data.ticket);
-        save.textContent='🤖 Открыть бота с ответом';
-        notice.textContent='Ссылка готова. В боте нажми «Начать», чтобы сохранить ответ.';
-        openTelegramLink(ticketLink);
-      }catch(_){
-        notice.textContent='Не получилось подготовить ссылку. Попробуй ещё раз.';
-      }finally{
-        window.clearTimeout(timer);save.disabled=false;
-      }
+        notice.textContent='Ответ сохранён в Telegram.';
+        save.textContent='✓ Сохранено';
+      }catch(_){notice.textContent='Не удалось сохранить. Попробуй ещё раз.';}
+      finally{save.disabled=false;}
     });
     share.addEventListener('click',async()=>{
       if(navigator.share){
@@ -214,7 +204,8 @@
     body.hidden=false;
     body.replaceChildren();
     const self=pairSelf.value,other=pairOther.value;
-    const key=q.id+'|'+self+'|'+other;
+    const moment=localQuestionMoment();
+    const key=q.id+'|'+self+'|'+other+'|'+moment.slice(0,10);
     const cached=loveAnswers.get(key);
     if(cached){
       body.append(elem('div','moment-answer-text',cached));
@@ -230,7 +221,7 @@
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         body:JSON.stringify({
           question_id:q.id,birth_date:isoDate(self),other_date:isoDate(other),
-          moment:localQuestionMoment()
+          moment:moment
         })
       });
       const data=await response.json();

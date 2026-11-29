@@ -17,4 +17,18 @@ try{momLoveData('2027-01-01','1985-10-31','2026-11-17');throw new RuntimeExcepti
 $payload=momLoveMessages('1988-02-14','1985-10-31','2026-11-17');
 eq(count($payload),2,'messages');
 if(str_contains($payload[1]['content'],'1988-02-14'))throw new RuntimeException('RAW_DATE');
+$catalog=json_decode(file_get_contents(__DIR__.'/../../moment/questions.json'),true,20,JSON_THROW_ON_ERROR);
+$questions=array_values(array_filter($catalog['questions'],fn($q)=>$q['category']==='love'));
+eq(count($questions),25,'love questions');
+$focuses=[];
+foreach($questions as $q){
+    $msg=momLoveMessages('1988-02-14','1985-10-31','2026-11-17',$q['id'],$q['title']);
+    $data=json_decode($msg[1]['content'],true,20,JSON_THROW_ON_ERROR);
+    eq($data['вопрос'],$q['title'],'selected question');
+    eq(count($data['рассчитанные_показатели']['матрица_мужчины_22']),5,'male points');
+    eq(count($data['рассчитанные_показатели']['матрица_женщины_22']),5,'female points');
+    $focuses[]=$data['рассчитанные_показатели']['фокус'];
+    if(str_contains($msg[1]['content'],'1988-02-14'))throw new RuntimeException('RAW_DATE');
+}
+eq(count(array_unique($focuses)),25,'individual focus');
 echo json_encode($a,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)."\n";
