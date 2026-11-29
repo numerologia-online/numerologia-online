@@ -88,3 +88,47 @@ function nrRedemptionTotals(PDO $db,string $start,string $end): array {
     }
     return $out;
 }
+
+/** Owner aggregate: current liabilities are snapshots, not period flows. */
+function nrBonusSnapshot(PDO $db): array {
+    $q=$db->query("SELECT b.inviter_id, COALESCE(SUM(CASE WHEN r.release_at<=UTC_TIMESTAMP() THEN r.reward_kopeks ELSE 0 END),0) mature,
+      COALESCE(SUM(CASE WHEN r.release_at>UTC_TIMESTAMP() THEN r.reward_kopeks ELSE 0 END),0) pending
+      FROM numi_referral_rewards r JOIN numi_referral_bindings b ON b.invitee_id=r.invitee_id
+      JOIN numi_orders o ON o.id=r.order_id AND o.account_id=r.invitee_id
+      WHERE b.state='active' AND b.inviter_id<>b.invitee_id AND o.status='paid'
+      AND o.verified_at IS NOT NULL AND o.currency='RUB'
+      AND o.provider IN ('real_wallet','real_subscription') AND o.amount_kopeks=r.amount_kopeks
+      GROUP BY b.inviter_id");
+    $balances=[];$pending=0;
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
+        $balances[$row['inviter_id']]=(int)$row['mature'];
+        $pending+=(int)$row['pending'];
+    }
+    $q=$db->query("SELECT d.account_id,SUM(d.bonus_kopeks) spent FROM numi_referral_redemptions d
+      JOIN numi_orders o ON o.id=d.order_id AND o.account_id=d.account_id
+      WHERE o.status IN ('pending','paid') GROUP BY d.account_id");
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
+        $id=$row['account_id'];$balances[$id]=($balances[$id]??0)-(int)$row['spent'];
+    }
+    $positive=0;$deficit=0;$suspended=0;
+    foreach($balances as $id=>$balance){
+        if($balance<0){$deficit-=$balance;continue;}
+        if(nrQualified($db,(string)$id))$positive+=$balance;else $suspended+=$balance;
+    }
+    return ['mature_balance_kopeks'=>$positive,'pending_balance_kopeks'=>$pending,
+      'deficit_kopeks'=>$deficit,'suspended_balance_kopeks'=>$suspended];
+}
+function nrOwnerBonusReport(PDO $db,string $start,string $end): array {
+    $out=nrOwnerReport($db,$start,$end);
+    $split=nrRedemptionTotals($db,$start,$end);
+    $q=$db->prepare("SELECT COALESCE(SUM(r.reward_kopeks),0) FROM numi_referral_rewards r
+      JOIN numi_orders o ON o.id=r.order_id AND o.account_id=r.invitee_id
+      WHERE o.status='refunded' AND o.verified_at>=? AND o.verified_at<?");
+    $q->execute([$start,$end]);$reversed=(int)$q->fetchColumn();
+    return array_merge($out,nrBonusSnapshot($db),[
+      'spent_kopeks'=>$split['bonus_kopeks'],'bonus_only_orders'=>$split['bonus_only_orders'],
+      'mixed_orders'=>$split['mixed_orders'],'mixed_cash_kopeks'=>$split['cash_kopeks'],
+      'reversed_source_cohort_kopeks'=>$reversed,'redemption_rows'=>$split['rows'],
+      'redemption_connected'=>false
+    ]);
+}
