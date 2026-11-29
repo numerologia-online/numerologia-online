@@ -1,5 +1,5 @@
 import { alphabets, letterValue } from '../classic-core.js?v=20261129b';
-import { byId, button, complete, courseURL, draftKey, el, lessonURL, link, loadBook, mountGuide, minutes, readJSON, readProgress, readValue, writeValue } from '../classic.js?v=20261129b';
+import { byId, button, complete, courseURL, draftKey, el, lessonURL, link, loadBook, mountGuide, minutes, readJSON, readProgress, readValue, writeValue } from '../classic.js?v=20261129c';
 
 const steps = ['Правило', 'Пример', 'Практика'];
 const body = byId('lesson-body');
@@ -294,7 +294,13 @@ async function start() {
     lesson = data; unit = item.workbook;
     const review = params.get('review') === '1';
     draft = restore(unit, review);
-    if (review) history.replaceState(history.state, '', lessonURL(id));
+    const openReading = unit.writing && passed.has(id) && params.get('reading') === '1';
+    if (openReading) {
+      draft.step = 2;
+      draft.writing = true;
+      draft.finished = false;
+    }
+    if (review || openReading) history.replaceState(history.state, '', lessonURL(id));
     save(); document.title = `${item.title} | Классическая нумерология`;
     byId('lesson-meta').textContent = `Урок ${position + 1} из ${lessons.length} · ${minutes(item.minutes)}`;
     byId('lesson-title').textContent = item.title;

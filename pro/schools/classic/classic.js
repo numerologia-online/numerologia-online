@@ -73,9 +73,9 @@ function showCourse(lessons) {
   byId('current-title').textContent = next ? current.title : 'Итоговый разбор';
   byId('current-opening').textContent = next ? current.opening : 'Вернитесь к истории Веры, чтобы перечитать или дополнить свой ответ.';
   const action = byId('current-link');
-  action.href = lessonURL(current.id) + (next ? '' : '&review=1');
+  action.href = lessonURL(current.id) + (next ? '' : '&reading=1');
   const arrow = el('span', '', '→'); arrow.setAttribute('aria-hidden', 'true');
-  action.replaceChildren(next ? (resume ? 'Продолжить урок' : 'Начать урок') : 'Повторить практику', arrow);
+  action.replaceChildren(next ? (resume ? 'Продолжить урок' : 'Начать урок') : 'Открыть свой разбор', arrow);
   byId('progress-label').textContent = `Пройдено ${count} из ${lessons.length}`;
   byId('course-progress').max = lessons.length;
   byId('course-progress').value = count;
