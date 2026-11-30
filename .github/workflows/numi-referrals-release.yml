@@ -1,0 +1,44 @@
+name: Publish referral system to REG.RU
+on:
+  push:
+    branches: [feature/referral-bonuses-20261128]
+    paths: [.github/workflows/numi-referrals-release.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NUMI_TEST_MYSQL_DSN: mysql:host=127.0.0.1;port=3306;dbname=numi_test;charset=utf8mb4
+      NUMI_TEST_MYSQL_USER: root
+      NUMI_TEST_MYSQL_PASSWORD: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          php account-service/tests/referrals.php
+          mysql -h127.0.0.1 -uroot -ptest -e 'CREATE DATABASE numi_checkout_test'
+          NUMI_TEST_MYSQL_DSN='mysql:host=127.0.0.1;port=3306;dbname=numi_checkout_test;charset=utf8mb4' php account-service/tests/referral-checkout.php
+          node --test tests/club-checkout.test.mjs
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish after verified integration
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: python3 -u scripts/deploy-referrals.py
