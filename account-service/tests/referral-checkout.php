@@ -101,6 +101,7 @@ try{
     unlink($flags[1]);clearstatcache();
     assertReal(nrAvailable($db,$id)===0,'discount kill switch');
     assertReal(naRealWalletHasAccess($db,$account,'club_month','club'),'kill switch preserves existing subscription');
+    $item['birth_date']='1986-09-23';
     expectReal(fn()=>naRealWalletBuy($db,$account,$good,$item,'ref-disabled-purchase-001',$ready,1000),'REAL_PRICE_CHANGED');
     naRealWalletInvariant($db,$id);
     echo "REFERRAL_CHECKOUT_CASH_MIXED_FREE_ACCESS_RENEWAL_REFUND_ANALYTICS_PASS\n";
