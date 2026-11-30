@@ -268,7 +268,11 @@
   const walletText=document.createElement("div");
   const walletCaption=document.createElement("small");walletCaption.className="numi-wallet-caption";walletCaption.textContent="Мой баланс";
   const walletAmount=document.createElement("strong");walletAmount.className="numi-wallet-total";walletAmount.textContent="0 ₽";
-  walletText.append(walletCaption,walletAmount);
+  const walletBonus=document.createElement("small");walletBonus.hidden=true;
+  walletBonus.className="numi-wallet-bonus-points";
+  walletBonus.style.cssText="display:block;font-size:13px;line-height:1.4;color:#6b796e;margin-top:8px";
+  walletBonus.setAttribute("aria-label","Отдельный бонусный баланс");
+  walletText.append(walletCaption,walletAmount,walletBonus);
   const topupToggle=document.createElement("button");topupToggle.type="button";
   topupToggle.className="numi-wallet-main-button";topupToggle.textContent="Пополнить";
   walletMain.append(walletText,topupToggle);
@@ -823,7 +827,7 @@
       renderSubscriptions(null);walletAmount.textContent="Недоступен";walletFeedback.hidden=false;
       walletFeedback.textContent="Не получилось проверить баланс. Покупки без подтверждения сервера не выполняются.";}
   }
-  window.addEventListener("numi:wallet-updated",()=>{void refreshWalletBadge();});
+  window.addEventListener("numi:wallet-updated",()=>{void refreshWalletBadge();void refreshReferral(true);});
   const root = document.getElementById("numi-account-entry");
   // Let visitors verify both typed passwords before submitting any account form.
   // Scoped to this cabinet only. Does not change credentials or submission logic.
@@ -1029,8 +1033,9 @@
   let referralLoaded=null,refGeneration=0;
   async function refreshReferral(force=false){
     const id=current?.id;
-    if(!id){refGeneration++;referralLoaded=null;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";refInput.value="";return;}
+    if(!id){walletBonus.hidden=true;walletBonus.textContent="";refGeneration++;referralLoaded=null;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";refInput.value="";return;}
     if(!force&&referralLoaded===id)return;
+    walletBonus.hidden=true;walletBonus.textContent="";
     referralLoaded=id;const generation=++refGeneration;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";
     try{
       const data=await request("referral_status");
@@ -1039,6 +1044,12 @@
         refInput.value="";refInput.hidden=true;refLabel.hidden=true;refCopy.hidden=true;
         refSummary.textContent="Чтобы получить персональную ссылку, оплатите подписку клуба обычными рублями.";
         referralPanel.hidden=false;return;
+      }
+      const points=Number(data.spendable_kopeks);
+      if(Number.isSafeInteger(points)&&points>=0){
+        walletBonus.textContent="Бонусные баллы: "+(points/100).toLocaleString("ru-RU",{maximumFractionDigits:2});
+        walletBonus.title="Для скидок на покупки. Учитываются отдельно от денежного баланса.";
+        walletBonus.hidden=false;
       }
       if(!/^[a-f0-9]{24}$/.test(data.code))return;
       refInput.hidden=false;refLabel.hidden=false;refCopy.hidden=false;
