@@ -1,5 +1,5 @@
 /* One Club checkout for every section. Uses the existing verified account and wallet API. */
-import {walletRequest} from "/wallet-client.js?v=bonus-checkout-20261130";
+import {walletRequest} from "/wallet-client.js?v=reports-bonus-20261130";
 const PRODUCT=Object.freeze({product_code:"club_month"});
 const RETURN_KEY="numi-club-topup-return-v1";
 const ID=/^[a-f0-9-]{36}$/i;
@@ -143,7 +143,7 @@ export async function openClubCheckout(){
 document.addEventListener("click",event=>{
   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   const target=event.target?.closest?.("a,button");if(!target)return;
-  let match=target.matches("[data-numi-club-checkout],#pro-paywall-club,#money-club-join");
+  let match=target.matches("[data-numi-club-checkout],#money-club-join");
   if(target.tagName==="A"){try{const u=new URL(target.href,location.href);match=match||(u.origin===location.origin&&u.searchParams.get("club_offer")==="1");}catch(_){}}
   if(target.matches(".numi-inline-purchase-button,#account-dialog [data-account-content='prices'] .account-primary")){
     match=match||/^(Подключить Клуб|Вступить в клуб)(?:\s*·.*)?$/i.test(target.textContent.trim());

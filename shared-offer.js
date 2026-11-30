@@ -1,4 +1,4 @@
-import { openStore } from "./store-entry.js?v=report-annual-20261109";
+import { openStore, refreshReportOffer } from "./store-entry.js?v=reports-bonus-20261130";
 /* Один общий шаблон предложения из полного разбора.
    HTML берём из pro/index.html только по запросу; стили тоже загружаются только
    при открытии. Никакой платёж или предоставление доступа этим кодом не выполняется. */
@@ -100,6 +100,7 @@ export async function openSharedOffer({
   const note = findNode(dialog, "#pro-paywall-checkout-note");
   note.hidden = true;
   note.textContent = "";
+  try{if(subject&&!subscriptionOnly)await refreshReportOffer(dialog,subject);}catch(_){}
   dialog.showModal();
   dialog.scrollTop = 0;
 }

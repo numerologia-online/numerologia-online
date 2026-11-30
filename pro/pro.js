@@ -188,11 +188,14 @@ function showPaymentInfo() {
     paywallDialog.showModal();
     // A reopened scrollable dialog must begin with the title, not a clipped mid-scroll view.
     paywallDialog.scrollTop = 0;
+    import("../store-entry.js?v=reports-bonus-20261130").then(({refreshReportOffer,storeDate})=>
+      refreshReportOffer(paywallDialog,{product_code:"life_full",birth_date:storeDate(input.value)})
+    ).catch(()=>{});
   }
 }
 async function previewCheckout(choice) {
   try {
-    const {openStore,storeDate}=await import("../store-entry.js?v=report-annual-20261109");
+    const {openStore,storeDate}=await import("../store-entry.js?v=reports-bonus-20261130");
     await openStore({product_code:"life_full",birth_date:storeDate(input.value)},choice==="club"?"club":"once");
   } catch (_) {
     const note=paywallDialog?.querySelector("#pro-paywall-checkout-note");
@@ -1348,11 +1351,6 @@ form.addEventListener("submit", async(event)=>{
     error.textContent="Введите существующую дату в формате ДД.ММ.ГГГГ.";
     error.hidden=false;
     input.focus();
-    return;
-  }
-  if (!window.numiDateFields?.isAdult(birth)) {
-    error.textContent="Этому человеку нет 18 лет.";
-    error.hidden=false;
     return;
   }
   error.hidden=true;
