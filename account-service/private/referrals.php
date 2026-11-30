@@ -16,21 +16,10 @@ function nrReward(string $code,int $kopeks,bool $first=false): int {
     if($kopeks<=0||!in_array($code,NR_PRODUCTS,true))return 0;
     return intdiv($kopeks*($first?20:10),100);
 }
-/** Entitlement expiry is deliberately irrelevant. A confirmed, non-refunded
- * club order paid entirely with real money unlocks participation.
- * Future bonus/split checkout must store actual cash separately and must
- * never use these legacy providers for a bonus-only purchase. */
+/** Every registered account can invite friends and use earned bonus discounts. */
 function nrQualificationSql(string $accountExpression): string {
     if(!in_array($accountExpression,['?','b.inviter_id'],true))throw new InvalidArgumentException('REF_BAD_QUALIFICATION');
-    $ownerHash='f289c5906895cbbd1b42d74e4e2e07d531fc1af4e91bcf7e5700835856003d29';
-    return "EXISTS (SELECT 1 FROM numi_accounts qualified_account WHERE qualified_account.id=".$accountExpression."
-        AND ((qualified_account.email_verified_at IS NOT NULL AND SHA2(LOWER(qualified_account.email),256)='".$ownerHash."')
-        OR EXISTS (SELECT 1 FROM numi_orders club_order
-        WHERE club_order.account_id=qualified_account.id
-          AND club_order.product_code='club_month'
-          AND club_order.amount_kopeks=49000 AND club_order.currency='RUB'
-          AND club_order.status='paid' AND club_order.verified_at IS NOT NULL
-          AND club_order.provider IN ('real_wallet','real_subscription'))))";
+    return "EXISTS (SELECT 1 FROM numi_accounts qualified_account WHERE qualified_account.id=".$accountExpression.")";
 }
 function nrQualified(PDO $db,string $owner): bool {
     $q=$db->prepare('SELECT '.nrQualificationSql('?'));

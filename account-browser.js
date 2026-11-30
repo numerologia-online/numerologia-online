@@ -1021,7 +1021,7 @@
   const bonusNote=document.createElement("p");bonusNote.className="account-muted";bonusNote.textContent="Бонусные рубли не являются денежными средствами. Их нельзя вывести или перевести другому пользователю. Они предназначены только для покупок внутри сайта.";
   const refNote=document.createElement("p");refNote.className="account-muted";refNote.textContent="Бонусные рубли учитываются отдельно от обычного баланса. При покупке можно применить их как скидку до 100%."; 
   bonusPanel.append(bonusTitle,bonusBalance,bonusNote);
-  const refTerms=document.createElement("p");refTerms.className="account-muted";refTerms.textContent="Персональная ссылка доступна после первой подтверждённой оплаты клуба деньгами. Продлевать клуб для начислений необязательно. При возврате единственной оплаченной подписки ссылка приостанавливается. За первую покупку каждой приглашённой подруги: 20%, за все последующие покупки: 10% от суммы, оплаченной обычными рублями. Учитываются подписки, большие разборы и отдельные платные вопросы. Начисления по приглашённым действуют без ограничения по сроку, пока действует программа. Бонусные рубли начисляются через 14 календарных дней после подтверждения оплаты.";
+  const refTerms=document.createElement("p");refTerms.className="account-muted";refTerms.textContent="Персональная ссылка доступна всем зарегистрированным пользователям. Покупать или продлевать подписку для участия не нужно. За первую покупку каждой приглашённой подруги: 20%, за все последующие покупки: 10% от суммы, оплаченной обычными рублями. Учитываются подписки, большие разборы и отдельные платные вопросы. Начисления по приглашённым действуют без ограничения по сроку, пока действует программа. Бонусные рубли начисляются через 14 календарных дней после подтверждения оплаты.";
   refActions.append(refCopy,refReload);
   refDetails.append(refMore,refSummary,bonusPanel,refNote,refTerms);
   referralPanel.append(refTitle,refIntro,refLabel,refInput,refActions,refDetails);
@@ -1042,7 +1042,7 @@
       if(generation!==refGeneration||current?.id!==id||!data.enabled)return;
       if(!data.eligible){
         refInput.value="";refInput.hidden=true;refLabel.hidden=true;refCopy.hidden=true;
-        refSummary.textContent="Чтобы получить персональную ссылку, оплатите подписку клуба обычными рублями.";
+        refSummary.textContent="Не удалось получить ссылку. Нажмите «Обновить».";
         referralPanel.hidden=false;return;
       }
       const points=Number(data.spendable_kopeks);
