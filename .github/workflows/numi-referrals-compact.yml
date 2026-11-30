@@ -1,0 +1,57 @@
+name: Publish compact referral cabinet
+on:
+  push:
+    branches: [feature/referral-bonuses-20261128]
+    paths: [.github/workflows/numi-referrals-compact.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --check account-browser.js
+      - name: Publish compact referral card and refresh cabinet URL
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,re,secrets,hashlib
+          from pathlib import Path
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect('server172.hosting.reg.ru',21)
+          f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          def read(path):
+              b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+          def put(path,data):
+              temp=path+'.ref-'+secrets.token_hex(8)
+              f.storbinary('STOR '+temp,io.BytesIO(data))
+              assert read(temp)==data
+              f.rename(temp,path)
+              assert read(path)==data
+          old=read(root+'account-browser.js')
+          assert hashlib.sha256(old).hexdigest()=='5ebdd921c21ac8f4a9a31e23909cade9a6abaabc453ea12572efdcd6deb244f9','Live cabinet changed'
+          old_index=read(root+'index.html')
+          new_index,count=re.subn(rb'(<script\s+[^>]*src=["\x27])(?:\./|/)?account-browser\.js(?:\?[^"\x27]*)?(["\x27])',rb'\1account-browser.js?v=referrals-compact-20261130\2',old_index)
+          assert count==1
+          new=Path('account-browser.js').read_bytes()
+          assert b'numi-referral-details' in new
+          backup=home+'/site-safeguard-backups/referral-compact-'+secrets.token_hex(8)
+          f.mkd(backup);put(backup+'/account-browser.js',old);put(backup+'/index.html',old_index)
+          try:
+              put(root+'account-browser.js',new)
+              put(root+'index.html',new_index)
+              print('COMPACT_REFERRAL_CABINET_PUBLISHED_AND_VERIFIED')
+          except BaseException:
+              put(root+'account-browser.js',old);put(root+'index.html',old_index);raise
+          finally:f.quit()
+          PY
