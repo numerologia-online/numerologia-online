@@ -990,9 +990,26 @@
   referralPanel.className="account-birth-section";
   referralPanel.setAttribute("aria-label","Пригласи подругу");
   const refTitle=document.createElement("h3");refTitle.textContent="Пригласи подругу";
-  const refSummary=document.createElement("p");refSummary.className="account-muted";
+  const refIntro=document.createElement("p");refIntro.className="account-muted";refIntro.textContent="Получай до 20% от суммы покупок друзей";
+  const refSummary=document.createElement("div");refSummary.className="numi-referral-stats";
+  const refDetails=document.createElement("details");refDetails.className="numi-referral-details";
+  const refMore=document.createElement("summary");refMore.textContent="Подробнее";
+  const refLabel=document.createElement("label");refLabel.textContent="Реферальная ссылка";refLabel.style.cssText="display:block;font-size:13px;margin:12px 0 6px;color:#748277";
+  const refActions=document.createElement("div");refActions.className="numi-referral-actions";
+  const refStyle=document.createElement("style");refStyle.textContent=`
+    .numi-referral-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+    #account-dialog .numi-referral-actions button{width:auto;flex:1;min-width:110px;margin:0;padding:11px 14px;font-size:14px}
+    .numi-referral-details{margin-top:14px;border-top:1px solid #e2e8dd;padding-top:12px}
+    .numi-referral-details>summary{cursor:pointer;color:#176048;font-weight:600;font-size:15px;padding:4px 0}
+    .numi-referral-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+    .numi-referral-stat{background:#f2f6ef;border:1px solid #dce6d7;border-radius:12px;padding:12px;min-width:0}
+    .numi-referral-stat span{display:block;font-size:12px;color:#748277}
+    .numi-referral-stat strong{display:block;margin-top:5px;font-size:22px;color:#174c3b;overflow-wrap:anywhere}
+    .numi-referral-details .account-birth-section{margin:14px 0 0;padding:0;border:0;background:transparent}
+    .numi-referral-details p{font-size:14px;line-height:1.5}
+  `;referralPanel.append(refStyle);
   const refInput=document.createElement("input");refInput.readOnly=true;refInput.setAttribute("aria-label","Персональная ссылка");refInput.style.width="100%";
-  const refCopy=document.createElement("button");refCopy.type="button";refCopy.className="account-primary";refCopy.textContent="Копировать ссылку";
+  const refCopy=document.createElement("button");refCopy.type="button";refCopy.className="account-primary";refCopy.textContent="Копировать";
   const refReload=document.createElement("button");refReload.type="button";refReload.className="account-secondary";refReload.textContent="Обновить";
   const bonusPanel=document.createElement("section");bonusPanel.className="account-birth-section";bonusPanel.hidden=true;bonusPanel.setAttribute("aria-label","Бонусные рубли");
   const bonusTitle=document.createElement("h3");bonusTitle.textContent="Бонусные рубли";
@@ -1000,9 +1017,11 @@
   const bonusNote=document.createElement("p");bonusNote.className="account-muted";bonusNote.textContent="Бонусные рубли не являются денежными средствами. Их нельзя вывести или перевести другому пользователю. Они предназначены только для покупок внутри сайта.";
   const refNote=document.createElement("p");refNote.className="account-muted";refNote.textContent="Бонусные рубли учитываются отдельно от обычного баланса. При покупке можно применить их как скидку до 100%."; 
   bonusPanel.append(bonusTitle,bonusBalance,bonusNote);
-  const refTerms=document.createElement("p");refTerms.className="account-muted";refTerms.textContent="Персональная ссылка доступна после первой подтверждённой оплаты клуба деньгами. Продлевать клуб для начислений необязательно. При возврате единственной оплаченной подписки ссылка приостанавливается. За первую покупку каждой приглашённой подруги — 20%, за все последующие покупки — 10% от суммы, оплаченной обычными рублями. Учитываются подписки, большие разборы и отдельные платные вопросы. Начисления по приглашённым действуют без ограничения по сроку, пока действует программа. Бонусные рубли начисляются через 14 календарных дней после подтверждения оплаты.";
-  referralPanel.append(refTitle,refTerms,refSummary,refInput,refCopy,refReload,refNote);
-  overview.append(referralPanel,bonusPanel);
+  const refTerms=document.createElement("p");refTerms.className="account-muted";refTerms.textContent="Персональная ссылка доступна после первой подтверждённой оплаты клуба деньгами. Продлевать клуб для начислений необязательно. При возврате единственной оплаченной подписки ссылка приостанавливается. За первую покупку каждой приглашённой подруги: 20%, за все последующие покупки: 10% от суммы, оплаченной обычными рублями. Учитываются подписки, большие разборы и отдельные платные вопросы. Начисления по приглашённым действуют без ограничения по сроку, пока действует программа. Бонусные рубли начисляются через 14 календарных дней после подтверждения оплаты.";
+  refActions.append(refCopy,refReload);
+  refDetails.append(refMore,refSummary,bonusPanel,refNote,refTerms);
+  referralPanel.append(refTitle,refIntro,refLabel,refInput,refActions,refDetails);
+  overview.append(referralPanel);
   refCopy.addEventListener("click",async()=>{
     try{await navigator.clipboard.writeText(refInput.value);refCopy.textContent="Ссылка скопирована";}
     catch(_){refInput.focus();refInput.select();refCopy.textContent="Выделено — скопируйте ссылку";}
@@ -1017,17 +1036,23 @@
       const data=await request("referral_status");
       if(generation!==refGeneration||current?.id!==id||!data.enabled)return;
       if(!data.eligible){
-        refInput.value="";refInput.hidden=true;refCopy.hidden=true;
+        refInput.value="";refInput.hidden=true;refLabel.hidden=true;refCopy.hidden=true;
         refSummary.textContent="Чтобы получить персональную ссылку, оплатите подписку клуба обычными рублями.";
         referralPanel.hidden=false;return;
       }
       if(!/^[a-f0-9]{24}$/.test(data.code))return;
-      refInput.hidden=false;refCopy.hidden=false;
+      refInput.hidden=false;refLabel.hidden=false;refCopy.hidden=false;
       refInput.value=location.origin+"/?ref="+data.code+"&account=1";
       const rub=n=>(Number(n)/100).toLocaleString("ru-RU",{maximumFractionDigits:2});
-      refSummary.textContent="Приглашено: "+data.invited+" · Купили: "+data.buyers+" · Ожидают: "+rub(data.pending_kopeks)+" · Рассчитано: "+rub(data.calculated_kopeks)+" бонусных рублей";
-      bonusBalance.textContent="Доступно к использованию: "+rub(data.spendable_kopeks)+" бонусных ₽. Ожидают: "+rub(data.pending_kopeks)+" бонусных ₽.";
-      bonusPanel.hidden=false;refCopy.textContent="Копировать ссылку";referralPanel.hidden=false;
+      refSummary.replaceChildren();
+      for(const [label,value] of [["Приглашено",data.invited],["Купили",data.buyers],["Ожидают начисления",rub(data.pending_kopeks)+" ₽"],["Начислено за покупки",rub(data.calculated_kopeks)+" ₽"]]){
+        const card=document.createElement("div");card.className="numi-referral-stat";
+        const name=document.createElement("span");name.textContent=label;
+        const number=document.createElement("strong");number.textContent=String(value);
+        card.append(name,number);refSummary.append(card);
+      }
+      bonusBalance.textContent="Доступно: "+rub(data.spendable_kopeks)+" бонусных ₽. Ожидают: "+rub(data.pending_kopeks)+" бонусных ₽.";
+      bonusPanel.hidden=false;refCopy.textContent="Копировать";referralPanel.hidden=false;
     }catch(_){if(generation===refGeneration)referralLoaded=null;}
   }
   refReload.addEventListener("click",()=>void refreshReferral(true));
@@ -1386,3 +1411,4 @@
     choose("login");
   }
 })();
+
