@@ -32,6 +32,36 @@ function ynuUsed(PDO $db, string $accountId, string $day): ?array {
     $row=$stmt->fetch(PDO::FETCH_ASSOC);
     return $row ?: null;
 }
+// Read the legacy Telegram cabinet only for the authenticated account's own identity.
+function ynuTelegramBirth(PDO $db,array $account,mixed $signed): ?string {
+    if (!is_string($signed)||$signed===''||strlen($signed)>6000) return null;
+    $telegram=naTelegramUser($signed);
+    if (!$telegram||empty($telegram['id'])) return null;
+    $linked=naByIdentity($db,'telegram',(string)$telegram['id']);
+    if (!$linked||$linked['id']!==$account['id']) return null;
+    $payload=json_encode(['action'=>'get','init_data'=>$signed],JSON_THROW_ON_ERROR);
+    $url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/profile.php';
+    $raw=false;
+    if (function_exists('curl_init')) {
+        $curl=curl_init($url);
+        curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$payload,
+            CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_RETURNTRANSFER=>true,
+            CURLOPT_CONNECTTIMEOUT=>2,CURLOPT_TIMEOUT=>4,CURLOPT_FOLLOWLOCATION=>false,
+            CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+        $raw=curl_exec($curl);
+        $status=(int)curl_getinfo($curl,CURLINFO_HTTP_CODE);
+        curl_close($curl);
+        if ($status!==200) return null;
+    } else {
+        $context=stream_context_create(['http'=>['method'=>'POST','header'=>"Content-Type: application/json\r\n",'content'=>$payload,'timeout'=>4,'follow_location'=>0]]);
+        $raw=@file_get_contents($url,false,$context,0,16384);
+    }
+    if (!is_string($raw)||strlen($raw)>16384) return null;
+    $data=json_decode($raw,true);
+    if (!is_array($data)||($data['ok']??false)!==true) return null;
+    if (isset($data['user']['id'])&&(string)$data['user']['id']!==(string)$telegram['id']) return null;
+    return naCatalogDate($data['birth_date']??null);
+}
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST')
         ynUncensoredReply(405,['ok'=>false,'error'=>'POST_REQUIRED']);
@@ -49,8 +79,15 @@ try {
     $owner=naTestOwner($account);
     $tz=new DateTimeZone('Europe/Moscow');
     $today=new DateTimeImmutable('today',$tz);
+    $raw=file_get_contents('php://input',false,null,0,8193);
+    if (!is_string($raw)||strlen($raw)>8192) ynUncensoredReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
+    $request=json_decode($raw,true);
+    if (!is_array($request)) ynUncensoredReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
     $birth=$account['birth_date']??null;
     if (!$owner) {
+        if ($birth===null||$birth==='') {
+            $birth=ynuTelegramBirth($db,$account,$request['init_data']??null);
+        }
         if (!is_string($birth)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$birth))
             ynUncensoredReply(403,['ok'=>false,'error'=>'AGE_REQUIRED']);
         $born=DateTimeImmutable::createFromFormat('!Y-m-d',$birth,$tz);
@@ -62,10 +99,6 @@ try {
     ynuCreateQuotaTable($db);
     $member=ynuClubMember($db,$id);
     $unlimited=$owner || $member;
-    $raw=file_get_contents('php://input',false,null,0,2049);
-    if (!is_string($raw)||strlen($raw)>2048) ynUncensoredReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
-    $request=json_decode($raw,true);
-    if (!is_array($request)) ynUncensoredReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
     $q=$request['question']??null;
     $clock=$request['time']??null;
     if (!is_string($q)||!preg_match('/^yn-(man|love|work|money|choice|future|home)-[0-9]{3}$/D',$q))

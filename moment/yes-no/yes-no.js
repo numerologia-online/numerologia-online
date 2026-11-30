@@ -56,7 +56,15 @@
     submit.textContent = "Получаем ответ…";
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(uncensoredMode ? "/api/numi-yesno-uncensored.php" : "/api/numi-yesno-answer.php", {method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:selectedQuestion.id,time:value}),cache:"no-store", signal:controller.signal});
+      const payload = {question:selectedQuestion.id,time:value};
+      if (uncensoredMode) {
+        let signed = window.Telegram?.WebApp?.initData;
+        if (!signed) {
+          try { signed = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData"); } catch (_) {}
+        }
+        if (typeof signed === "string" && signed.length > 0 && signed.length <= 6000) payload.init_data = signed;
+      }
+      const response = await fetch(uncensoredMode ? "/api/numi-yesno-uncensored.php" : "/api/numi-yesno-answer.php", {method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store", signal:controller.signal});
       const data = await response.json();
       if (id !== answerRequest) return;
       if (uncensoredMode && (data.error === "AGE_REQUIRED" || data.error === "AGE_RESTRICTED")) {
