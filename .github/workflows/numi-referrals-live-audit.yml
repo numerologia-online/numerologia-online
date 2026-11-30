@@ -1,0 +1,71 @@
+name: Referral live read-only audit
+on:
+  push:
+    branches: [feature/referral-bonuses-20261128]
+    paths: [.github/workflows/numi-referrals-live-audit.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Audit installed code, flags, money invariants and bonus accounting
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,secrets,json,urllib.request,hashlib
+          from pathlib import Path
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect('server172.hosting.reg.ru',21)
+          f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/');private=home+'/private/numi-account-20261031/'
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          for name in ['core.php','referrals.php','referral-redemptions.php','wallet-real.php','wallet-real-payment.php','fulfillment.php','subscriptions.php','wallet-real-worker.php']:
+              print('CODE_MATCH',name,read(private+name)==Path('account-service/private/'+name).read_bytes())
+          for source,target in [('account-browser.js','account-browser.js'),('wallet-client.js','wallet-client.js'),('club-checkout.js','club-checkout.js'),('insights/public/numi-insights.php','api/numi-insights.php')]:
+              print('CODE_MATCH',source,read(root+target)==Path(source).read_bytes())
+          token=secrets.token_hex(32);name='ref-audit-'+secrets.token_hex(12)+'.php'
+          php="""<?php
+          header('Content-Type: application/json');header('Cache-Control: no-store');
+          if(!hash_equals('%s',$_SERVER['HTTP_X_AUDIT_TOKEN']??'')){http_response_code(404);exit;}
+          require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+          $db=naDB();$db->exec("SET TRANSACTION READ ONLY");$db->beginTransaction();
+          $out=['program_enabled'=>nrEnabled(),'discounts_enabled'=>nrDiscountsEnabled()];
+          $queries=[
+            'eligible_accounts'=>"SELECT COUNT(*) FROM (SELECT id inviter_id FROM numi_accounts) b WHERE ".nrQualificationSql('b.inviter_id'),
+            'issued_links'=>"SELECT COUNT(*) FROM numi_referral_codes",
+            'bindings'=>"SELECT COUNT(*) FROM numi_referral_bindings",
+            'self_bindings'=>"SELECT COUNT(*) FROM numi_referral_bindings WHERE inviter_id=invitee_id AND state='active'",
+            'rewards'=>"SELECT COUNT(*) FROM numi_referral_rewards",
+            'redemptions'=>"SELECT COUNT(*) FROM numi_referral_redemptions",
+            'bad_splits'=>"SELECT COUNT(*) FROM numi_referral_redemptions d JOIN numi_orders o ON o.id=d.order_id WHERE d.gross_kopeks<>d.cash_kopeks+d.bonus_kopeks OR o.amount_kopeks<>d.cash_kopeks OR d.account_id<>o.account_id",
+            'bonus_only_fake_cash'=>"SELECT COUNT(*) FROM numi_orders o JOIN numi_real_wallet_spends s ON s.order_id=o.id LEFT JOIN numi_real_wallet_ledger l ON l.reference_id=s.id AND l.kind='purchase' WHERE o.provider='referral_bonus' AND (o.amount_kopeks<>0 OR l.id IS NOT NULL)",
+            'paid_redemptions_without_access'=>"SELECT COUNT(*) FROM numi_referral_redemptions d JOIN numi_orders o ON o.id=d.order_id LEFT JOIN numi_entitlements e ON e.order_id=o.id AND e.account_id=o.account_id WHERE o.status='paid' AND e.id IS NULL",
+            'wallet_ledger_mismatches'=>"SELECT COUNT(*) FROM numi_real_wallet_balances b LEFT JOIN (SELECT account_id,SUM(delta_kopeks) amount FROM numi_real_wallet_ledger GROUP BY account_id) l ON l.account_id=b.account_id WHERE b.kopeks<>COALESCE(l.amount,0)",
+            'invalid_reward_amounts'=>"SELECT COUNT(*) FROM numi_referral_rewards r JOIN numi_referral_first_orders x ON x.invitee_id=r.invitee_id WHERE r.reward_kopeks<>FLOOR(r.amount_kopeks*IF(x.order_id=r.order_id,20,10)/100)",
+            'pilot_grants'=>"SELECT COUNT(*) FROM numi_referral_pilot_grants",
+            'pilot_kopeks'=>"SELECT COALESCE(SUM(bonus_kopeks),0) FROM numi_referral_pilot_grants",
+            'nonowner_pilot_grants'=>"SELECT COUNT(*) FROM numi_referral_pilot_grants g JOIN numi_accounts a ON a.id=g.account_id WHERE a.email_verified_at IS NULL OR SHA2(LOWER(a.email),256)<>'f289c5906895cbbd1b42d74e4e2e07d531fc1af4e91bcf7e5700835856003d29'"
+          ];
+          foreach($queries as $key=>$sql)$out[$key]=(int)$db->query($sql)->fetchColumn();
+          $out['bonus_snapshot']=nrBonusSnapshot($db);
+          $db->rollBack();echo json_encode($out);
+          """%token
+          try:
+              f.storbinary('STOR '+root+'api/'+name,io.BytesIO(php.encode()))
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,headers={'X-Audit-Token':token})
+              print('LIVE_AUDIT',json.load(urllib.request.urlopen(req,timeout=30)))
+          finally:
+              f.delete(root+'api/'+name);f.quit()
+          PY
