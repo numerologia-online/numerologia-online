@@ -1,0 +1,97 @@
+name: Open referral program to all registered users
+on:
+  push:
+    branches: [feature/referral-bonuses-20261128]
+    paths: [.github/workflows/numi-referrals-all-users.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_referral_all
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check free account links, referral attribution and bonus accounting
+        env:
+          NUMI_TEST_MYSQL_DSN: mysql:host=127.0.0.1;port=3306;dbname=numi_referral_all;charset=utf8mb4
+          NUMI_TEST_MYSQL_USER: root
+          NUMI_TEST_MYSQL_PASSWORD: test
+        run: |
+          php -l account-service/private/referrals.php
+          node --check account-browser.js
+          php account-service/tests/referrals.php
+      - name: Publish to REG.RU and verify every account is eligible
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,secrets,re,hashlib,json,urllib.request
+          from pathlib import Path
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect('server172.hosting.reg.ru',21)
+          f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          private=home+'/private/numi-account-20261031/'
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,data):
+              temp=p+'.ref-'+secrets.token_hex(8);f.storbinary('STOR '+temp,io.BytesIO(data))
+              assert read(temp)==data;f.rename(temp,p);assert read(p)==data
+          def blob(data):return hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+          old_backend=read(private+'referrals.php');old_js=read(root+'account-browser.js');old_index=read(root+'index.html')
+          assert blob(old_backend)=='51b7be638c1435aa6f812265a19606029f2f5615','Backend changed'
+          assert blob(old_js)=='ee84fb4548ba83a53e13638c39d55de5c9b5cf3e','Cabinet changed'
+          new_index,count=re.subn(rb'(<script\s+[^>]*src=["\x27])(?:\./|/)?account-browser\.js(?:\?[^"\x27]*)?(["\x27])',rb'\1account-browser.js?v=referrals-all-users-20261130\2',old_index)
+          assert count==1
+          backup=home+'/site-safeguard-backups/referrals-all-'+secrets.token_hex(8)
+          f.mkd(backup)
+          for name,data in [('referrals.php',old_backend),('account-browser.js',old_js),('index.html',old_index)]:put(backup+'/'+name,data)
+          token=secrets.token_hex(32);probe='ref-all-'+secrets.token_hex(12)+'.php'
+          php="""<?php
+          header('Content-Type: application/json');header('Cache-Control: no-store');
+          if(!hash_equals('%s',$_SERVER['HTTP_X_VERIFY_TOKEN']??'')){http_response_code(404);exit;}
+          require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+          $db=naDB();
+          $total=(int)$db->query('SELECT COUNT(*) FROM numi_accounts')->fetchColumn();
+          $eligible=(int)$db->query('SELECT COUNT(*) FROM (SELECT id inviter_id FROM numi_accounts) b WHERE '.nrQualificationSql('b.inviter_id'))->fetchColumn();
+          $free=(int)$db->query("SELECT COUNT(*) FROM (SELECT a.id inviter_id FROM numi_accounts a WHERE NOT EXISTS (SELECT 1 FROM numi_orders o WHERE o.account_id=a.id AND o.status='paid' AND o.product_code='club_month')) b WHERE ".nrQualificationSql('b.inviter_id'))->fetchColumn();
+          if(!$total||$total!==$eligible||!nrEnabled()){http_response_code(500);exit;}
+          echo json_encode(['ok'=>true,'accounts'=>$total,'eligible'=>$eligible,'eligible_without_paid_club'=>$free]);
+          """%token
+          changed=False
+          try:
+              changed=True
+              put(private+'referrals.php',Path('account-service/private/referrals.php').read_bytes())
+              put(root+'account-browser.js',Path('account-browser.js').read_bytes())
+              put(root+'index.html',new_index)
+              put(root+'api/'+probe,php.encode())
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+probe,headers={'X-Verify-Token':token})
+              with urllib.request.urlopen(req,timeout=30) as response:result=json.load(response)
+              assert result.get('ok') is True
+              print('ALL_USERS_REFERRALS_PUBLISHED',json.dumps(result))
+          except BaseException:
+              if changed:
+                  put(private+'referrals.php',old_backend);put(root+'account-browser.js',old_js);put(root+'index.html',old_index)
+              raise
+          finally:
+              try:f.delete(root+'api/'+probe)
+              except ftplib.error_perm:pass
+              f.quit()
+          PY
