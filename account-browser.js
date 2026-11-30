@@ -1053,7 +1053,7 @@
       }
       if(!/^[a-f0-9]{24}$/.test(data.code))return;
       refInput.hidden=false;refLabel.hidden=false;refCopy.hidden=false;
-      refInput.value=location.origin+"/?ref="+data.code+"&account=1";
+      refInput.value="https://нумерология-онлайн.рф/r/"+btoa(String.fromCharCode(...data.code.match(/../g).map(pair=>parseInt(pair,16)))).replace(/\+/g,"-").replace(/\//g,"_");
       const rub=n=>(Number(n)/100).toLocaleString("ru-RU",{maximumFractionDigits:2});
       refSummary.replaceChildren();
       for(const [label,value] of [["Приглашено",data.invited],["Купили",data.buyers],["Ожидают начисления",rub(data.pending_kopeks)+" ₽"],["Начислено за покупки",rub(data.calculated_kopeks)+" ₽"]]){
