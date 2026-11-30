@@ -39,6 +39,17 @@ try{
     $moment=$body['moment']??null;
     if($moment!==null&&$moment!==''&&(!is_string($moment)||!preg_match('/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/D',$moment)))
         omReply(400,['ok'=>false,'error'=>'INVALID_MOMENT']);
+    // Work pilot: authenticated owner only. Never fall through to the legacy model.
+    if(($q['category']??null)==='work'){
+        if(!is_file(dirname(__DIR__,3).'/private/numi-account-20261031/intimacy-live.php'))
+            omReply(503,['ok'=>false,'error'=>'WORK_PROVIDER_NOT_READY']);
+        require_once dirname(__DIR__,3).'/private/numi-account-20261031/intimacy-live.php';
+        if(!function_exists('niCloudCall'))
+            omReply(503,['ok'=>false,'error'=>'WORK_PROVIDER_NOT_READY']);
+        // No model invocation until the work-specific prompt is approved.
+        omReply(409,['ok'=>false,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview',
+          'question_id'=>$id,'error'=>'WORK_PROMPT_NOT_READY']);
+    }
     if(($q['category']??null)==='love'&&($q['mode']??null)==='partner'){
         // Keep the existing owner and origin checks above. Only the Love category changes provider.
         if($moment!==null&&$moment!==''&&!omDate(substr($moment,0,10)))
