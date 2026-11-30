@@ -268,9 +268,9 @@
   const walletText=document.createElement("div");
   const walletCaption=document.createElement("small");walletCaption.className="numi-wallet-caption";walletCaption.textContent="Мой баланс";
   const walletAmount=document.createElement("strong");walletAmount.className="numi-wallet-total";walletAmount.textContent="0 ₽";
-  const walletBonus=document.createElement("small");walletBonus.hidden=true;
+  const walletBonus=document.createElement("div");walletBonus.hidden=true;
   walletBonus.className="numi-wallet-bonus-points";
-  walletBonus.style.cssText="display:block;font-size:13px;line-height:1.4;color:#6b796e;margin-top:8px";
+  walletBonus.style.cssText="font-size:13px;line-height:1.4;color:#6b796e;margin-top:8px";
   walletBonus.setAttribute("aria-label","Отдельный бонусный баланс");
   walletText.append(walletCaption,walletAmount,walletBonus);
   const topupToggle=document.createElement("button");topupToggle.type="button";
