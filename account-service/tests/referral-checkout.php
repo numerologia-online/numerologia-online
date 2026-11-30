@@ -54,14 +54,35 @@ try{
     expectReal(fn()=>naRealWalletBuy($db,$account,$good,$item,'ref-failed-generation-001',static fn()=>false,2000),'REAL_MATERIAL_NOT_READY');
     assertReal(nrRedemptionBalance($db,$id)===97000,'unavailable material does not consume bonus');
     $club=['product_code'=>'club_month','use_bonus'=>true,'expected_bonus_kopeks'=>49000];
+    // A previous saved card must not survive a manual bonus subscription.
+    $db->prepare("INSERT INTO numi_subscription_settings(account_id,product_code,auto_renew,payment_method_id,receipt_email)
+        VALUES(?,'club_month',1,'synthetic-previous-card','test@example.test')
+        ON DUPLICATE KEY UPDATE auto_renew=1,payment_method_id='synthetic-previous-card',cancelled_at=NULL")
+        ->execute([$id]);
+    $assertNoRenewalAfterExpiry=function(string $label)use($db,$id,$subConfig):void{
+        $periods=$db->prepare("SELECT id,expires_at FROM numi_entitlements WHERE account_id=? AND product_code='club_month'");
+        $periods->execute([$id]);$saved=$periods->fetchAll(PDO::FETCH_ASSOC);
+        $count=(int)$db->query("SELECT COUNT(*) FROM numi_orders WHERE provider='real_subscription'")->fetchColumn();
+        try{
+            $db->prepare("UPDATE numi_entitlements SET expires_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY) WHERE account_id=? AND product_code='club_month'")->execute([$id]);
+            assertReal(naLiveSubscriptionRenewIntent($db,$subConfig,$id,'club_month')===null,$label.' cannot initiate automatic renewal');
+            assertReal((int)$db->query("SELECT COUNT(*) FROM numi_orders WHERE provider='real_subscription'")->fetchColumn()===$count,$label.' creates no card-charge order');
+        }finally{
+            $restore=$db->prepare('UPDATE numi_entitlements SET expires_at=? WHERE id=?');
+            foreach($saved as $row)$restore->execute([$row['expires_at'],$row['id']]);
+        }
+    };
     $firstClub=naRealWalletBuy($db,$account,$good,$club,'ref-club-free-first-0001',$ready,49000);
     assertReal(naRealWalletHasAccess($db,$account,'club_month','club'),'bonus club grants access');
+    $assertNoRenewalAfterExpiry('fully bonus-paid Club');
     $before=new DateTimeImmutable($firstClub['expires_at']);
     $club['expected_bonus_kopeks']=48000;
     $nextClub=naRealWalletBuy($db,$account,$good,$club,'ref-club-mixed-next-0001',$ready,49000);
     assertReal(new DateTimeImmutable($nextClub['expires_at'])>$before&&$nextClub['price_kopeks']===1000,'renewal extends existing bonus period');
     $st=$db->prepare("SELECT auto_renew,payment_method_id FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month'");$st->execute([$id]);$settings=$st->fetch();
     assertReal((int)$settings['auto_renew']===0&&$settings['payment_method_id']===null,'bonus subscription no autocharge');
+    $assertNoRenewalAfterExpiry('mixed manual Club');
+    echo "BONUS_AND_MIXED_CLUB_NEVER_AUTOCHARGE_AFTER_EXPIRY_PASS\n";
     $item['expected_bonus_kopeks']=1000;
     expectReal(fn()=>naRealWalletBuy($db,$account,$good,$item,'ref-stale-quote-0001',$ready,1000),'REAL_PRICE_CHANGED');
     assertReal(nrRedemptionBalance($db,$id)===0,'no overspend');
