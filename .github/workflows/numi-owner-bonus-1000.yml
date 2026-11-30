@@ -1,0 +1,67 @@
+name: Grant owner 1000 bonus points once
+on:
+  push:
+    branches: [feature/referral-bonuses-20261128]
+    paths: [.github/workflows/numi-owner-bonus-1000.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  grant:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Credit verified owner bonus ledger only, with idempotency
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,secrets,json,urllib.request
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect('server172.hosting.reg.ru',21)
+          f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          token=secrets.token_hex(32);name='owner-grant-'+secrets.token_hex(12)+'.php'
+          php="""<?php
+          header('Content-Type: application/json');header('Cache-Control: no-store');
+          if($_SERVER['REQUEST_METHOD']!=='POST'||!hash_equals('%s',$_SERVER['HTTP_X_GRANT_TOKEN']??'')){http_response_code(404);exit;}
+          require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+          $db=naDB();
+          try {
+            $db->beginTransaction();
+            $q=$db->prepare("SELECT id FROM numi_accounts WHERE email_verified_at IS NOT NULL AND SHA2(LOWER(email),256)=? FOR UPDATE");
+            $q->execute(['f289c5906895cbbd1b42d74e4e2e07d531fc1af4e91bcf7e5700835856003d29']);
+            $owners=$q->fetchAll(PDO::FETCH_COLUMN);
+            if(count($owners)!==1||!nrOwnerPilotAllowed($db,$owners[0]))throw new RuntimeException('OWNER_NOT_VERIFIED');
+            $id=$owners[0];
+            $cash=$db->prepare("SELECT kopeks FROM numi_real_wallet_balances WHERE account_id=?");
+            $cash->execute([$id]);$beforeCash=$cash->fetchColumn();
+            $beforeBonus=nrRedemptionBalance($db,$id);
+            $q=$db->prepare("INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at) VALUES('owner-extra-1000-20261130-v1',?,100000,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE grant_key=grant_key");
+            $q->execute([$id]);$added=$q->rowCount()===1;
+            $q=$db->prepare("SELECT account_id,bonus_kopeks FROM numi_referral_pilot_grants WHERE grant_key='owner-extra-1000-20261130-v1'");
+            $q->execute();$grant=$q->fetch(PDO::FETCH_ASSOC);
+            if(!$grant||$grant['account_id']!==$id||(int)$grant['bonus_kopeks']!==100000)throw new RuntimeException('GRANT_CONFLICT');
+            $afterBonus=nrRedemptionBalance($db,$id);
+            $cash->execute([$id]);$afterCash=$cash->fetchColumn();
+            if($beforeCash!==$afterCash||$afterBonus-$beforeBonus!==($added?100000:0))throw new RuntimeException('BALANCE_CHECK_FAILED');
+            $db->commit();
+            echo json_encode(['ok'=>true,'newly_added'=>$added,'grant_points'=>1000,'available_points'=>max(0,$afterBonus)/100,'cash_unchanged'=>true]);
+          } catch(Throwable $e){
+            if($db->inTransaction())$db->rollBack();
+            http_response_code(500);echo json_encode(['ok'=>false,'error'=>$e->getMessage()]);
+          }
+          """%token
+          try:
+              f.storbinary('STOR '+root+'api/'+name,io.BytesIO(php.encode()))
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,data=b'{}',headers={'X-Grant-Token':token,'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as response:result=json.load(response)
+              assert result.get('ok') is True,result
+              print('OWNER_BONUS_GRANT',json.dumps(result,sort_keys=True))
+          finally:
+              f.delete(root+'api/'+name);f.quit()
+          PY
