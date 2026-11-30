@@ -75,3 +75,20 @@ test("Telegram signed data is verified by the server, not trusted locally",async
  assert.equal(calls[0].payload.init_data,"signed-test-fixture");
  assert.equal(calls.some(c=>c.action==="wallet_buy"),false);
 });
+
+test("one cash ruble plus 1000 points can buy Club with no cash payment",async()=>{
+ const {fn,calls}=mock(100);
+ const request=async(action,payload)=>action==="wallet_quote"?{...await fn(action,payload),bonus_available_kopeks:100000}:fn(action,payload);
+ const state=await mod.readClub(request);
+ assert.equal(state.bonusAvailable,49000);
+ assert.equal(state.missing,48900);
+ assert.equal(calls.some(c=>c.action==="wallet_buy"),false);
+ state.selectedBonus=state.bonusAvailable;
+ state.missing=Math.max(0,state.amount-state.selectedBonus-state.balance);
+ await mod.confirmClub(state,request);
+ const buy=calls.find(c=>c.action==="wallet_buy").payload;
+ assert.equal(buy.item.use_bonus,true);
+ assert.equal(buy.item.expected_bonus_kopeks,49000);
+ assert.equal(buy.expected_price_kopeks,49000);
+ assert.equal(state.amount-buy.item.expected_bonus_kopeks,0);
+});

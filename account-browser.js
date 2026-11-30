@@ -270,7 +270,7 @@
   const walletAmount=document.createElement("strong");walletAmount.className="numi-wallet-total";walletAmount.textContent="0 ₽";
   const walletBonus=document.createElement("div");walletBonus.hidden=true;
   walletBonus.className="numi-wallet-bonus-points";
-  walletBonus.style.cssText="font-size:13px;line-height:1.4;color:#6b796e;margin-top:8px";
+  walletBonus.style.cssText="font-size:16px;font-weight:700;line-height:1.4;color:#111;margin-top:8px";
   walletBonus.setAttribute("aria-label","Отдельный бонусный баланс");
   walletText.append(walletCaption,walletAmount,walletBonus);
   const topupToggle=document.createElement("button");topupToggle.type="button";
@@ -722,7 +722,7 @@
       if(subscriptionBusy||!current)return;
       subscriptionBusy=true;subscriptionMessage("Проверяем цену и баланс…");
       try{
-        const module=await import("/wallet-client.js?v=referrals-20261130");
+        const module=await import("/wallet-client.js?v=bonus-checkout-20261130");
         const host=document.createElement("div");
         subscriptionFeedback.replaceChildren(host);
         await module.showInlinePurchase({product_code:entry.code},host,async()=>{

@@ -107,7 +107,7 @@ function clubOffer(container,quote,item,onMaterial,onLoadError){
   const join=action(container,yesNoIncluded?"Подключить Клуб":"Вступить в клуб",async()=>{
     join.disabled=true;
     try{
-      const {openClubCheckout}=await import("/club-checkout.js?v=club-balance-20261126");
+      const {openClubCheckout}=await import("/club-checkout.js?v=bonus-checkout-20261130");
       await openClubCheckout();
     }catch(_){
       hint.textContent="Не удалось открыть подписку. Попробуйте ещё раз.";
@@ -138,7 +138,7 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   // Compatibility guard for cached clients: Yes/No has NO individual sales.
   if(item?.product_code==="yesno_question"){
     note(container,"Один ответ в день бесплатно. Все остальные доступны только в Клубе, без доплаты.");
-    action(container,"Подключить Клуб · 490 ₽/мес.",()=>import("/club-checkout.js?v=club-balance-20261126").then(m=>m.openClubCheckout()));
+    action(container,"Подключить Клуб · 490 ₽/мес.",()=>import("/club-checkout.js?v=bonus-checkout-20261130").then(m=>m.openClubCheckout()));
     return;
   }
   note(container,"Проверяем доступ и баланс…");

@@ -1,5 +1,5 @@
 /* One Club checkout for every section. Uses the existing verified account and wallet API. */
-import {walletRequest} from "/wallet-client.js?v=club-balance-20261126";
+import {walletRequest} from "/wallet-client.js?v=bonus-checkout-20261130";
 const PRODUCT=Object.freeze({product_code:"club_month"});
 const RETURN_KEY="numi-club-topup-return-v1";
 const ID=/^[a-f0-9-]{36}$/i;
@@ -87,7 +87,9 @@ function render(state){
   text(rub(state.amount)+" в месяц","ncc-price");showBalance(state.balance);
   if(state.bonusAvailable>0){
     const label=el("label");const check=el("input");check.type="checkbox";check.checked=Boolean(state.selectedBonus);
-    label.append(check,document.createTextNode(" Использовать "+rub(state.bonusAvailable)+" бонусов как скидку"));body.append(label);
+    label.style.cssText="display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;color:#111;margin:14px 0";
+    check.style.cssText="width:22px;height:22px;flex-shrink:0;accent-color:#176048";
+    label.append(check,document.createTextNode(" Использовать "+(state.bonusAvailable/100).toLocaleString("ru-RU")+" бонусных баллов"));body.append(label);
     check.addEventListener("change",()=>{state.selectedBonus=check.checked?state.bonusAvailable:0;state.missing=Math.max(0,state.amount-state.selectedBonus-state.balance);render(state);});
     text("Бонусы не выводятся. Скидка действует только на эту покупку.","ncc-muted");
   }
@@ -95,7 +97,7 @@ function render(state){
     text("Для подключения Клуба необходимо пополнить баланс ещё на "+rub(state.missing)+".");
     button("Пополнить баланс",()=>openTopup(state));return;
   }
-  text("На балансе достаточно средств для подключения Клуба.");
+  text(state.selectedBonus ? "Бонусами: "+(state.selectedBonus/100).toLocaleString("ru-RU")+" баллов. Деньгами: "+rub(state.amount-state.selectedBonus)+"." : "На балансе достаточно средств для подключения Клуба.");
   text("Оплата с баланса за один месяц. Автопродление не включается.","ncc-muted");
   button("Подключить Клуб за "+rub(state.amount-(state.selectedBonus||0))+(state.selectedBonus?" с учётом бонусов":""),async()=>{
     if(busy)return;busy=true;close.disabled=true;
