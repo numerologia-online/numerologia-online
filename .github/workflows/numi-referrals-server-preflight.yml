@@ -2,7 +2,7 @@ name: Referral server read-only preflight
 on:
   push:
     branches: [feature/referral-bonuses-20261128]
-    paths: [.github/workflows/numi-referrals-server-preflight.yml]
+    paths: [.github/workflows/numi-referrals-server-preflight.yml, scripts/referrals-server-preflight.py]
 permissions:
   contents: read
 jobs:

@@ -10,13 +10,13 @@ token=secrets.token_hex(32);name='referral-check-'+secrets.token_hex(12)+'.php'
 php="""<?php
 header('Content-Type: application/json');header('Cache-Control: no-store');
 if(!hash_equals('%s',$_SERVER['HTTP_X_CHECK_TOKEN']??'')){http_response_code(404);exit;}
-require %s;
+require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
 $db=naDB();
 $q=$db->query("SELECT COUNT(*) FROM numi_accounts WHERE email_verified_at IS NOT NULL AND SHA2(LOWER(email),256)='f289c5906895cbbd1b42d74e4e2e07d531fc1af4e91bcf7e5700835856003d29'");
 $out=['php'=>PHP_VERSION,'db_version'=>$db->getAttribute(PDO::ATTR_SERVER_VERSION),'confirmed_owner_count'=>(int)$q->fetchColumn(),'tables'=>[]];
 foreach(['numi_accounts','numi_orders','numi_entitlements','numi_real_wallet_spends','numi_referral_rewards'] as $table){$q=$db->query("SHOW TABLES LIKE '".$table."'");$out['tables'][$table]=(bool)$q->fetchColumn();}
 echo json_encode($out);
-"""%(token,json.dumps(private+'core.php'))
+"""%token
 try:
     f.storbinary('STOR '+root+'api/'+name,io.BytesIO(php.encode()))
     req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,headers={'X-Check-Token':token})
