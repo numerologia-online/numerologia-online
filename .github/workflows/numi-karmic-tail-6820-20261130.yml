@@ -26,21 +26,20 @@ jobs:
           python3 -u - <<'PY'
           import json,os,ssl,ftplib,socket,re,io,pathlib,subprocess
           code='18-9-9'
-          base='d30e5a82dc9aee8249df001350dda867de8fbd9c'
+          base='441a4542b217f854b5662682e00a64ddebe2a4fd'
           paths=['karmic-tails.md','pro/karmic-tail-deepening-b.json']
           def prior(p):return subprocess.check_output(['git','show',base+':'+p])
           before=[prior(p) for p in paths]
           source=[pathlib.Path(p).read_bytes() for p in paths]
           old_title='## 18-9-9 «Запретные знания и закрытость»'.encode()
           new_title='## 18-9-9 «Волшебник»'.encode()
-          assert before[0].count(old_title)==1
-          assert before[0].replace(old_title,new_title,1)==source[0]
+          assert before[0]==source[0] and source[0].count(new_title)==1
           old=json.loads(before[1]);new=json.loads(source[1])
           old_entry=old['entries'].pop(code);new_entry=new['entries'].pop(code)
-          reading=new_entry.pop('approvedReading')
-          assert old==new and old_entry==new_entry
+          reading=new_entry['approvedReading']
+          assert old==new and {k:v for k,v in old_entry.items() if k!='approvedReading'}=={k:v for k,v in new_entry.items() if k!='approvedReading'}
           assert len(reading)==5 and all(p['title'] and p['text'] for p in reading)
-          assert sum(len(p['text']) for p in reading)>6000
+          assert 6000<=sum(len(p['text'].replace('\n','')) for p in reading)<=7000
           host=os.environ['REG_FTP_HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -52,7 +51,7 @@ jobs:
           root=home+'/private/numi-life-sources-20261116/'
           targets=[root+'karmic-tails.md',root+'karmic-tail-deepening-b.json']
           backup=home+'/site-safeguard-backups'
-          tag='karma-1899-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          tag='karma-1899-short-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
           def read(p):
               b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
           def put(p,data):
@@ -66,7 +65,7 @@ jobs:
               assert live[0].count(old_title)==1 or live[0].count(new_title)==1
               updated_md=live[0].replace(old_title,new_title,1)
               live_json=json.loads(live[1]);entry=live_json['entries'][code]
-              assert entry==old_entry or entry==dict(old_entry,approvedReading=reading),'Existing entry differs'
+              assert entry==old_entry or entry==new_entry,'Existing entry differs'
               live_json['entries'][code]=dict(old_entry,approvedReading=reading)
               updated_json=(json.dumps(live_json,ensure_ascii=False,indent=2)+'\n').encode()
               assert {k:v for k,v in json.loads(live[1])['entries'].items() if k!=code}=={k:v for k,v in json.loads(updated_json)['entries'].items() if k!=code}
