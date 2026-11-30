@@ -2,7 +2,7 @@ name: Publish referral system to REG.RU
 on:
   push:
     branches: [feature/referral-bonuses-20261128]
-    paths: [.github/workflows/numi-referrals-release.yml]
+    paths: [.github/workflows/numi-referrals-release.yml, scripts/deploy-referrals.py]
 permissions:
   contents: read
 concurrency:
