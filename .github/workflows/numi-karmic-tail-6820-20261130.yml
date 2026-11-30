@@ -26,12 +26,12 @@ jobs:
           python3 -u - <<'PY'
           import json,os,ssl,ftplib,socket,re,io,pathlib,subprocess
           code='4-10-21'
-          base='c6fb637da82d8d5f0e6b32083c114f6c8d23128b'
+          base='1f5f65cc03766814ea509cb99e5b9ffa16f0b1c5'
           paths=['karmic-tails.md','pro/karmic-tail-deepening-a.json']
           def prior(p):return subprocess.check_output(['git','show',base+':'+p])
           before=[prior(p) for p in paths]
           source=[pathlib.Path(p).read_bytes() for p in paths]
-          old_title='## 4-10-21 «Власть обстоятельств»'.encode()
+          old_title='## 4-10-21 «Угнетённая душа»'.encode()
           new_title='## 4-10-21 «Угнетённая душа»'.encode()
           assert before[0].count(old_title)==1
           assert before[0].replace(old_title,new_title,1)==source[0]
