@@ -718,30 +718,15 @@
       if(subscriptionBusy||!current)return;
       subscriptionBusy=true;subscriptionMessage("Проверяем цену и баланс…");
       try{
-        const item={product_code:entry.code};
-        const quote=await request("wallet_quote",{item});
-        if(quote.test!==false||quote.kind!=="subscription"||quote.ready!==true)
-          throw new Error("Подписка сейчас недоступна для покупки.");
-        const required=Number(quote.price_kopeks);
-        const available=Number(quote.balance_kopeks);
-        if(!Number.isSafeInteger(required)||required<1||!Number.isSafeInteger(available))
-          throw new Error("Не удалось проверить сумму.");
-        if(available<required){
-          subscriptionMessage("Для продления нужно "+(required/100)+" ₽. Пополните баланс и затем нажмите «Продлить».");
-          showTopupPage();return;
-        }
-        const keyId="numi-subscription-renew-"+entry.code;
-        let key=sessionStorage.getItem(keyId);
-        if(!key||!/^[a-f0-9-]{36}$/i.test(key)){
-          key=crypto.randomUUID();sessionStorage.setItem(keyId,key);
-        }
-        const result=await request("wallet_buy",{item,request_key:key});
-        if(result.test!==false||!result.entitlement_id)
-          throw new Error("Сервер не подтвердил продление.");
-        sessionStorage.removeItem(keyId);
-        subscriptionMessage(entry.name+" оплачена. Срок доступа обновлён.");
-        await refreshWalletBadge();
-        window.dispatchEvent(new Event("numi:club-activated"));
+        const module=await import("/wallet-client.js?v=referrals-20261130");
+        const host=document.createElement("div");
+        subscriptionFeedback.replaceChildren(host);
+        await module.showInlinePurchase({product_code:entry.code},host,async()=>{
+          subscriptionMessage(entry.name+" оплачена. Срок доступа обновлён.");
+          await refreshWalletBadge();
+          void refreshReferral(true);
+          window.dispatchEvent(new Event("numi:club-activated"));
+        });
       }catch(error){
         subscriptionMessage(error?.message||"Не удалось продлить подписку. Деньги не списываем повторно.");
       }finally{subscriptionBusy=false;}
@@ -1013,7 +998,7 @@
   const bonusTitle=document.createElement("h3");bonusTitle.textContent="Бонусные рубли";
   const bonusBalance=document.createElement("p");
   const bonusNote=document.createElement("p");bonusNote.className="account-muted";bonusNote.textContent="Бонусные рубли не являются денежными средствами. Их нельзя вывести или перевести другому пользователю. Они предназначены только для покупок внутри сайта.";
-  const refNote=document.createElement("p");refNote.className="account-muted";refNote.textContent="Бонусные рубли учитываются отдельно от обычного баланса. В предварительном режиме списание ещё не подключено."; 
+  const refNote=document.createElement("p");refNote.className="account-muted";refNote.textContent="Бонусные рубли учитываются отдельно от обычного баланса. При покупке можно применить их как скидку до 100%."; 
   bonusPanel.append(bonusTitle,bonusBalance,bonusNote);
   const refTerms=document.createElement("p");refTerms.className="account-muted";refTerms.textContent="Персональная ссылка доступна после первой подтверждённой оплаты клуба деньгами. Продлевать клуб для начислений необязательно. При возврате единственной оплаченной подписки ссылка приостанавливается. За первую покупку каждой приглашённой подруги — 20%, за все последующие покупки — 10% от суммы, оплаченной обычными рублями. Учитываются подписки, большие разборы и отдельные платные вопросы. Начисления по приглашённым действуют без ограничения по сроку, пока действует программа. Бонусные рубли начисляются через 14 календарных дней после подтверждения оплаты.";
   referralPanel.append(refTitle,refTerms,refSummary,refInput,refCopy,refReload,refNote);

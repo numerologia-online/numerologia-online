@@ -157,7 +157,7 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
     return;
   }
   if(typeof quote.test!=="boolean"){unavailable("Покупка пока недоступна.");return;}
-  if(quote.owned===true&&quote.entitlement_id){
+  if(quote.kind!=="subscription"&&quote.owned===true&&quote.entitlement_id){
     try{const material=await walletMaterial(quote.entitlement_id);onMaterial(material,quote.entitlement_id);}
     catch(e){explain(container,e,onLoadError,"paid");}
     return;
@@ -169,19 +169,22 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   if(quote.ready!==true){unavailable("Этот ответ сейчас недоступен для покупки. Деньги не списаны.");return;}
   const amount=Number(quote.price_kopeks);
   if(!Number.isSafeInteger(amount)||amount<=0){unavailable("Не удалось проверить стоимость.");return;}
-  if(Number(quote.balance_kopeks)<amount){
-    note(container,"Недостаточно средств на балансе. Для ответа нужно "+rub(amount)+", сейчас на балансе "+rub(quote.balance_kopeks)+".");
-    action(container,"Пополнить баланс",openWalletTopup);
-    clubOffer(container,quote,item,onMaterial,onLoadError);
-    return;
-  }
+  const availableBonus=quote.test===false?Math.min(amount,Math.max(0,Number(quote.bonus_available_kopeks)||0)):0;
+  let selectedBonus=0;
   const regular=Number(quote.regular_price_kopeks);
   const isClubDeal=quote.club_active===true&&regular>amount;
   container.replaceChildren(el("p",isClubDeal
     ? "Ваша цена по клубу: "+rub(amount)+" (обычно "+rub(regular)+")."
     : "Стоимость ответа: "+rub(amount)+"."));
   const buyButton=action(container,(quote.kind==="subscription"?"Подключить подписку за "+rub(amount):"Списать "+rub(amount)+" и открыть ответ"),async function(){
+    if(Number(quote.balance_kopeks)<amount-selectedBonus){
+      note(container,"Недостаточно средств. К оплате "+rub(amount-selectedBonus)+".");
+      action(container,"Пополнить баланс",openWalletTopup);
+      action(container,"Вернуться к покупке",()=>showInlinePurchase(item,container,onMaterial,onLoadError));
+      return;
+    }
     this.disabled=true;
+    const purchaseItem=selectedBonus>0?{...item,use_bonus:true,expected_bonus_kopeks:selectedBonus}:item;
     const id=keyFor(item);
     const previousKey=pending.get(id);
     let key=previousKey;
@@ -190,7 +193,7 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
     let purchaseReturned=false;
     let paymentConfirmed=false;
     try{
-      const result=await walletRequest("wallet_buy",{item,request_key:key,expected_price_kopeks:amount});
+      const result=await walletRequest("wallet_buy",{item:purchaseItem,request_key:key,expected_price_kopeks:amount});
       purchaseReturned=true;
       if(result.test!==quote.test||!result.entitlement_id)throw new Error("INVALID_PURCHASE_RESULT");
       paymentConfirmed=true;
@@ -218,6 +221,19 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
       }
     }
   });
+  if(availableBonus>0){
+    const label=el("label","");
+    const checkbox=document.createElement("input");checkbox.type="checkbox";
+    label.append(checkbox,document.createTextNode(" Использовать "+rub(availableBonus)+" бонусов как скидку"));
+    container.insertBefore(label,buyButton);
+    const update=()=>{
+      selectedBonus=checkbox.checked?availableBonus:0;
+      const cash=amount-selectedBonus;
+      buyButton.textContent=cash===0?"Получить за бонусы":(quote.kind==="subscription"?"Подключить за ":"Списать ")+rub(cash)+(selectedBonus?" с учётом бонусов":"");
+    };
+    checkbox.addEventListener("change",update);
+    container.append(el("p","Бонусы не выводятся. Автопродление ими не оплачивается."));
+  }
   clubOffer(container,quote,item,onMaterial,onLoadError);
 }
 export function renderInlineMaterial(container,material){

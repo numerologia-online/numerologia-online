@@ -32,15 +32,15 @@ export async function readClub(request=walletRequest){
   if(!integer(available))throw Error("WALLET_UNAVAILABLE");
   if(quote.club_active===true)return {accountId,balance:available,active:true,expires,test:wallet.test};
   if(quote.ready!==true||!integer(amount)||amount===0)throw Error("QUOTE_UNAVAILABLE");
-  return {accountId,balance:available,amount,missing:Math.max(0,amount-available),active:false,test:wallet.test};
+  return {accountId,balance:available,amount,bonusAvailable:quote.test===false?Math.min(amount,Math.max(0,Number(quote.bonus_available_kopeks)||0)):0,missing:Math.max(0,amount-available),active:false,test:wallet.test};
 }
 export async function confirmClub(state,request=walletRequest){
-  if(!state||state.active||state.missing!==0||!integer(state.amount)||state.amount===0||state.balance<state.amount)throw Error("NOT_CONFIRMED");
+  if(!state||state.active||state.missing!==0||!integer(state.amount)||state.amount===0||state.balance<state.amount-(state.selectedBonus||0))throw Error("NOT_CONFIRMED");
   const session=await request("session");
   if(session.authenticated!==true||String(session.account?.id)!==state.accountId)throw Error("ACCOUNT_CHANGED");
   const {key,value}=purchaseKey(state.accountId);
   try{
-    const result=await request("wallet_buy",{item:PRODUCT,request_key:value,expected_price_kopeks:state.amount});
+    const result=await request("wallet_buy",{item:state.selectedBonus>0?{...PRODUCT,use_bonus:true,expected_bonus_kopeks:state.selectedBonus}:PRODUCT,request_key:value,expected_price_kopeks:state.amount});
     if(result.test!==state.test||!result.entitlement_id)throw Error("PURCHASE_UNCONFIRMED");
     clearKey(key);
     return result;
@@ -85,13 +85,19 @@ function render(state){
     button("Готово",()=>modal.close());return;
   }
   text(rub(state.amount)+" в месяц","ncc-price");showBalance(state.balance);
+  if(state.bonusAvailable>0){
+    const label=el("label");const check=el("input");check.type="checkbox";check.checked=Boolean(state.selectedBonus);
+    label.append(check,document.createTextNode(" Использовать "+rub(state.bonusAvailable)+" бонусов как скидку"));body.append(label);
+    check.addEventListener("change",()=>{state.selectedBonus=check.checked?state.bonusAvailable:0;state.missing=Math.max(0,state.amount-state.selectedBonus-state.balance);render(state);});
+    text("Бонусы не выводятся. Скидка действует только на эту покупку.","ncc-muted");
+  }
   if(state.missing>0){
     text("Для подключения Клуба необходимо пополнить баланс ещё на "+rub(state.missing)+".");
     button("Пополнить баланс",()=>openTopup(state));return;
   }
   text("На балансе достаточно средств для подключения Клуба.");
   text("Оплата с баланса за один месяц. Автопродление не включается.","ncc-muted");
-  button("Подключить Клуб за "+rub(state.amount),async()=>{
+  button("Подключить Клуб за "+rub(state.amount-(state.selectedBonus||0))+(state.selectedBonus?" с учётом бонусов":""),async()=>{
     if(busy)return;busy=true;close.disabled=true;
     const token=version;body.replaceChildren(el("p","Подключаем Клуб…"));
     try{

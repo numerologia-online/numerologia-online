@@ -41,3 +41,9 @@ jobs:
           test ! -f account-service/private/referrals-preview.enabled
       - name: Referral MySQL fixtures only
         run: php account-service/tests/referrals.php
+      - name: Full wallet regression and referral checkout integration
+        run: |
+          mysql -h127.0.0.1 -uroot -ptest -e 'CREATE DATABASE numi_checkout_test'
+          NUMI_TEST_MYSQL_DSN='mysql:host=127.0.0.1;port=3306;dbname=numi_checkout_test;charset=utf8mb4' php account-service/tests/referral-checkout.php
+          node --test tests/club-checkout.test.mjs
+          node --check wallet-client.js

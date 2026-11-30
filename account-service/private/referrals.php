@@ -68,6 +68,7 @@ function nrMerge(PDO $db,string $from,string $to): void {
     if($from===$to)return;
     if(!$db->inTransaction())throw new RuntimeException('REF_MERGE_TRANSACTION_REQUIRED');
     $db->prepare('UPDATE numi_referral_codes SET owner_id=? WHERE owner_id=?')->execute([$to,$from]);
+    $db->prepare('UPDATE numi_referral_pilot_grants SET account_id=? WHERE account_id=?')->execute([$to,$from]);
     $db->prepare('UPDATE numi_referral_redemptions SET account_id=? WHERE account_id=?')->execute([$to,$from]);
     $db->prepare("UPDATE numi_referral_bindings SET state='review' WHERE invitee_id IN (?,?)")->execute([$from,$to]);
     $db->prepare('UPDATE numi_referral_bindings SET inviter_id=? WHERE inviter_id=?')->execute([$to,$from]);
@@ -115,7 +116,8 @@ function nrAccrue(PDO $db,?string $inviter=null): int {
 }
 function nrMine(PDO $db,string $owner): array {
     $code=nrIssue($db,$owner);
-    if($code===null)return ['enabled'=>true,'preview'=>true,'eligible'=>false,'code'=>null,'spendable_kopeks'=>0];
+    if($code===null)return ['enabled'=>true,'preview'=>!nrDiscountsEnabled(),'eligible'=>false,'code'=>null,'spendable_kopeks'=>0];
+    if(nrOwnerPilotAllowed($db,$owner))nrOwnerPilotGrant($db,$owner);
     nrAccrue($db,$owner);
     $q=$db->prepare("SELECT COUNT(*) FROM numi_referral_bindings WHERE inviter_id=? AND state='active'");
     $q->execute([$owner]);$invited=(int)$q->fetchColumn();
@@ -129,9 +131,9 @@ function nrMine(PDO $db,string $owner): array {
         AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB'
         AND o.provider IN ('real_wallet','real_subscription') AND o.amount_kopeks=r.amount_kopeks");
     $q->execute([$owner]);$row=$q->fetch(PDO::FETCH_ASSOC);
-    return ['enabled'=>true,'preview'=>true,'eligible'=>true,'code'=>$code,'invited'=>$invited,
+    return ['enabled'=>true,'preview'=>!nrDiscountsEnabled(),'eligible'=>true,'code'=>$code,'invited'=>$invited,
         'buyers'=>(int)$row['buyers'],'pending_kopeks'=>(int)$row['pending'],
-        'calculated_kopeks'=>(int)$row['calculated'],'spendable_kopeks'=>0];
+        'calculated_kopeks'=>(int)$row['calculated'],'spendable_kopeks'=>nrDiscountsEnabled()?max(0,nrRedemptionBalance($db,$owner)):0];
 }
 function nrWorkerPreview(PDO $db): array {
     if(!nrEnabled())return ['enabled'=>false];
@@ -159,7 +161,7 @@ function nrOwnerReport(PDO $db,string $start,string $end): array {
           AND o.currency='RUB' AND o.provider IN ('real_wallet','real_subscription')
           AND o.amount_kopeks=r.amount_kopeks");
     $q->execute([$start,$end]);$row=$q->fetch(PDO::FETCH_ASSOC);
-    return ['preview'=>true,'invited'=>$invited,'buyers'=>(int)$row['buyers'],
+    return ['preview'=>!nrDiscountsEnabled(),'invited'=>$invited,'buyers'=>(int)$row['buyers'],
         'orders'=>(int)$row['orders'],'cash_order_kopeks'=>(int)$row['cash_order_kopeks'],
         'reward_kopeks'=>(int)$row['reward_kopeks'],'pending_kopeks'=>(int)$row['pending_kopeks'],
         'spent_kopeks'=>null,'bonus_only_orders'=>null,'mixed_orders'=>null];

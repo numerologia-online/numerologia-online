@@ -35,7 +35,7 @@ function naSubscriptionSettled(PDO $db,array $checkout,array $order,array $payme
 }
 function naSubscriptionList(PDO $db,array $account,array $config): array {
     $live=function_exists('naLiveWalletModeSelected')&&naLiveWalletModeSelected();
-    $providerOnly=$live?" AND o.provider IN ('real_wallet','real_subscription')":"";
+    $providerOnly=$live?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
     $q=$db->prepare("SELECT e.product_code,MAX(e.expires_at) AS expires_at
         FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
         WHERE e.account_id=? AND e.product_code IN ('club_month','school_week')
@@ -401,7 +401,7 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code=? AND e.status='active'
                     AND o.status='paid' AND o.verified_at IS NOT NULL
-                    AND o.provider IN ('real_wallet','real_subscription')");
+                    AND o.provider IN ('real_wallet','real_subscription','referral_bonus')");
             $period->execute([$accountId,$code]);
             $oldUntil=$period->fetchColumn();
             $start=new DateTimeImmutable('now',new DateTimeZone('UTC'));
@@ -478,7 +478,7 @@ function naLiveSubscriptionRenewIntent(PDO $db,array $config,string $accountId,s
             JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
             WHERE e.account_id=? AND e.product_code=? AND e.status='active'
               AND o.status='paid' AND o.verified_at IS NOT NULL
-              AND o.provider IN ('real_wallet','real_subscription')");
+              AND o.provider IN ('real_wallet','real_subscription','referral_bonus')");
         $q->execute([$accountId,$code]);$expires=$q->fetchColumn();
         if(!is_string($expires) || $expires===''){
             // Without a verified original paid period, refuse a charge.
@@ -554,7 +554,7 @@ function naLiveSubscriptionTick(PDO $db,array $config,?callable $testTransport=n
             FROM numi_entitlements e
             JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
             WHERE e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL
-              AND o.provider IN ('real_wallet','real_subscription')
+              AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
               AND e.product_code='club_month'
             GROUP BY e.account_id,e.product_code
         ) period ON period.account_id=s.account_id AND period.product_code=s.product_code

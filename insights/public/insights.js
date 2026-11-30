@@ -116,7 +116,7 @@
   function renderReferralOwner(r){
     const panel=$('referral-owner-panel');if(!panel)return;
     panel.hidden=!r;if(!r)return;
-    $('referral-owner-note').textContent=r.unavailable?'Реферальные данные временно недоступны.':'Предварительный расчёт по подтверждённым заказам за выбранный период.';
+    $('referral-owner-note').textContent=r.unavailable?'Реферальные данные временно недоступны.':'Начисления и скидки по подтверждённым заказам за выбранный период.';
     const asMoney=v=>v==null?'—':money.format(v/100);
     $('ref-invited').textContent=r.invited==null?'—':number.format(r.invited);
     $('ref-buyers').textContent=r.buyers==null?'—':number.format(r.buyers);
@@ -133,6 +133,7 @@
     $('ref-suspended').textContent=asMoney(r.suspended_balance_kopeks);
     $('ref-deficit').textContent=asMoney(r.deficit_kopeks);
     $('ref-reversed').textContent=asMoney(r.reversed_source_cohort_kopeks);
+    $('ref-pilot').textContent=asMoney(r.pilot_granted_kopeks);
     $('ref-spent-note').textContent=r.redemption_connected?'':'Списание пока не подключено';
   }
   async function refresh(){

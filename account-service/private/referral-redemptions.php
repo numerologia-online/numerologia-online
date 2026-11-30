@@ -138,7 +138,7 @@ function nrOwnerBonusReport(PDO $db,string $start,string $end): array {
       'spent_kopeks'=>$split['bonus_kopeks'],'bonus_only_orders'=>$split['bonus_only_orders'],
       'mixed_orders'=>$split['mixed_orders'],'mixed_cash_kopeks'=>$split['cash_kopeks'],
       'reversed_source_cohort_kopeks'=>$reversed,'redemption_rows'=>$split['rows'],
-      'redemption_connected'=>false
+      'redemption_connected'=>nrDiscountsEnabled()
     ]);
 }
 
@@ -164,4 +164,23 @@ function nrOwnerPilotGrant(PDO $db,string $account): int {
         if($amount!==10000)throw new RuntimeException('REF_PILOT_GRANT_CONFLICT');
         $db->commit();return $amount;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
+
+/** Separate kill switch: earned balances remain readable with discounts off. */
+function nrDiscountsEnabled(): bool {
+    return nrEnabled()&&is_file(__DIR__.'/referrals-discounts.enabled');
+}
+function nrAvailable(PDO $db,string $account): int {
+    if(!nrDiscountsEnabled()||!nrQualified($db,$account))return 0;
+    return max(0,nrRedemptionBalance($db,$account));
+}
+/** Browser confirms the exact discount. Never silently increase the cash debit. */
+function nrCheckoutSplit(PDO $db,string $account,array $input,int $gross): array {
+    if(($input['use_bonus']??false)!==true)return nrRedemptionSplit($gross,0,false);
+    if(!nrDiscountsEnabled())throw new RuntimeException('REAL_PRICE_CHANGED');
+    $bonus=$input['expected_bonus_kopeks']??null;
+    if(!is_int($bonus)||$bonus<=0||$bonus>$gross)throw new InvalidArgumentException('REF_BAD_SPLIT');
+    if(!in_array($input['product_code']??'',NR_PRODUCTS,true)||nrAvailable($db,$account)<$bonus)
+        throw new RuntimeException('REAL_PRICE_CHANGED');
+    return ['gross_kopeks'=>$gross,'cash_kopeks'=>$gross-$bonus,'bonus_kopeks'=>$bonus];
 }

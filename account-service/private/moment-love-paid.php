@@ -117,7 +117,7 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
             $q=$db->prepare("SELECT e.id FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code='moment_question' AND e.resource_id=? AND e.status='active'
                   AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP()) AND o.status='paid'
-                  AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription') LIMIT 1");
+                  AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus') LIMIT 1");
             $q->execute([$account['id'],$resource]);$id=$q->fetchColumn();
             if(!$id)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
             return ['already_purchased'=>true,'entitlement_id'=>$id,'balance_kopeks'=>naRealWalletBalance($db,$account['id']),
@@ -126,7 +126,8 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
         if($old)throw new RuntimeException('REAL_MATERIAL_NOT_READY'); // Do not reopen a revoked prior entitlement.
         naRealWalletAssertOpen($db,$account['id']);
         if($price>$confirmed)throw new RuntimeException('REAL_PRICE_CHANGED');
-        if(naRealWalletBalance($db,$account['id'])<$price)throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
+        $split=nrCheckoutSplit($db,(string)$account['id'],$input,$price);
+        if(naRealWalletBalance($db,$account['id'])<$split['cash_kopeks'])throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
         // If generation or durable cache write fails, the debit function is never reached.
         try{momPaidEnsure($resource,$generate);$material=momPaidMaterial($resource);}
         catch(Throwable $e){

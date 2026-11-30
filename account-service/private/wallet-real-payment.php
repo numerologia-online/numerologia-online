@@ -403,7 +403,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code='club_month'
                   AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
-                  AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')");
+                  AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus')");
             $q->execute([$account['id']]);
             $result['club_expires_at']=$q->fetchColumn()?:null;
             $periods=$db->prepare("SELECT e.product_code,MAX(e.expires_at) AS expires_at
@@ -411,7 +411,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code IN ('club_month','school_week')
                   AND e.status='active' AND o.status='paid'
-                  AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')
+                  AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
                 GROUP BY e.product_code");
             $periods->execute([$account['id']]);
             $byPeriod=[];
@@ -556,7 +556,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                     JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                     WHERE e.account_id=? AND e.product_code=? AND e.resource_id=?
                       AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
-                      AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')
+                      AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
                     ORDER BY o.created_at DESC LIMIT 1");
                 $q->execute([$account['id'],$data['product_code'],$data['resource_id']]);
                 $ownedRow=$q->fetch(PDO::FETCH_ASSOC);
@@ -663,12 +663,14 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             $resolved=naCatalogResolve($input,naRealWalletHasAccess($db,$account,'club_month','club'));
             $confirmed=$body['expected_price_kopeks']??$resolved['price_kopeks'];
             if(!is_int($confirmed)||$confirmed<1)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+            $split=nrCheckoutSplit($db,(string)$account['id'],$input,(int)$resolved['price_kopeks']);
+            $cashRequired=$split['cash_kopeks'];
             $isRedFlag=($resolved['product_code']??null)==='redflag_question';
             $already=$isRedFlag&&naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id']);
             if(!$already&&$resolved['price_kopeks']>$confirmed)throw new RuntimeException('REAL_PRICE_CHANGED');
             if($isRedFlag&&!$already){
                 if($resolved['availability']!=='FULFILLMENT_NOT_CONNECTED'||!$ready($resolved))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-                if(naRealWalletBalance($db,$account['id'])<(int)$resolved['price_kopeks'])throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
+                if(naRealWalletBalance($db,$account['id'])<$cashRequired)throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
             }
             try{
             if($isRedFlag&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',(string)$resolved['resource_id'])&&!$already){
@@ -690,7 +692,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!nfEngineInstalled()||!nfSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         nfEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -703,7 +705,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!nlEngineInstalled()||!nlSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         nlEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -716,7 +718,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!niEngineInstalled()||!niSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         niEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -729,7 +731,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!nvEngineInstalled()||!nvSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         nvEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -742,7 +744,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!lvlEngineInstalled()||!lvlSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         lvlEnsurePaidResource((string)$resolved['resource_id']);
                     }

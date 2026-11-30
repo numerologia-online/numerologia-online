@@ -6,7 +6,7 @@ declare(strict_types=1);
  * No password secrets, session bearer values or personal records in source control.
  * Payments are never accepted or marked paid from this endpoint.
  */
-require_once __DIR__.'/referrals.php';
+require_once __DIR__.'/referral-redemptions.php';
 
 const NUMI_ACCOUNT_COOKIE = '__Host-numi_session';
 const NUMI_ACCOUNT_ORIGIN = 'https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai';
@@ -586,7 +586,7 @@ function naHideSaved(PDO $db,array $body): never {
     naEnsureSavedHidden($db);
     $db->beginTransaction();
     try {
-        $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription')":"";
+        $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
         $stmt=$db->prepare("SELECT e.id FROM numi_entitlements e
             JOIN numi_orders o ON o.id=e.order_id
             WHERE e.id=? AND e.account_id=? AND e.status='active'
@@ -649,7 +649,7 @@ function naGiftClubExpiry(PDO $db,string $accountId): ?string {
 function naCatalogHasAccess(PDO $db, ?array $account, string $code, string $resource): bool {
     if ($account===null) return false;
     if($code==='club_month'&&$resource==='club'&&naGiftClubExpiry($db,(string)$account['id'])!==null)return true;
-    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription')":"";
+    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
     $stmt=$db->prepare("SELECT 1 FROM numi_entitlements e
         INNER JOIN numi_orders o ON o.id=e.order_id
         WHERE e.account_id=? AND e.product_code=? AND e.resource_id=?
@@ -807,7 +807,7 @@ function naPurchases(PDO $db): never {
             ];
         }
     }
-    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription')":"";
+    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
     $stmt=$db->prepare("SELECT e.id AS entitlement_id,e.product_code,e.resource_id,e.expires_at,e.created_at
         FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id
         LEFT JOIN numi_saved_hidden h ON h.entitlement_id=e.id
