@@ -17,7 +17,7 @@ test("Классическая школа изолирована от 22 эне�
   const hub=await source("pro/schools/index.html");
   const entry=await source("pro/schools/classic/index.html");
   const lesson=await source("pro/schools/classic/lesson/index.html");
-  assert.ok(hub.includes('href="pro/schools/classic/"'));
+  assert.match(hub, /hidden data-school-owner-link href="\/pro\/schools\/classic\/"/);
   assert.ok(entry.includes('<base href="../../../">'));
   assert.ok(lesson.includes('<base href="../../../../">'));
   assert.ok(entry.includes("classic-number-grid"));
@@ -59,25 +59,35 @@ test("Русские и латинские имена, кириллица с Ё 
  assert.ok(c.analyzeName("123").error);
 });
 
-test("Каждый урок существует отдельно, крупные SVG-иллюстрации не требуют CDN",async()=>{
- const manifest=JSON.parse(await source("pro/schools/classic/manifest.json"));
- const dashboard=await source("pro/schools/classic/classic.js");
- const reader=await source("pro/schools/classic/lesson/lesson.js");
- const css=await source("pro/schools/classic/classic.css");
- assert.equal(manifest.schema,"classic-school-curriculum-v1");
- assert.equal(manifest.lessons.length,12);
- assert.ok(dashboard.includes('fetch("pro/schools/classic/manifest.json?v=1")'));
- assert.ok(reader.includes('fetch(manifest[activeIndex].file+"?v=1")'));
- assert.ok(reader.includes('document.createElementNS(ns,tag)'));
- assert.ok(css.includes("@media(max-width:600px)"));
- assert.ok(!css.includes("url(http"));
- for(const lesson of manifest.lessons){
-   const data=JSON.parse(await source(lesson.file));
-   assert.equal(data.id,lesson.id);
-   assert.equal(data.title,lesson.title);
-   assert.ok(data.sections.length>=3,data.id);
-   assert.ok(data.quiz.options.length>=3,data.id);
-   assert.ok(data.quiz.correct>=0&&data.quiz.correct<data.quiz.options.length,data.id);
-   assert.ok(data.sections.every(s=>s.text?.length>=35),data.id);
- }
+test("Двенадцать уроков сохраняют старые адреса и учебные материалы", async () => {
+  const catalog = JSON.parse(await source("pro/schools/classic/manifest.json"));
+  const ids = ["hello", "reduce", "masters", "path", "birthday", "alphabet", "expression", "soul", "personality", "year", "month", "final"];
+  assert.equal(catalog.schema, "classic-school-curriculum-v1");
+  assert.equal(catalog.guide, undefined, "The teaching articles are in the protected edition");
+  assert.deepEqual(catalog.lessons.map(item => item.id), ids);
+  assert.equal(new Set(catalog.lessons.map(item => item.stage)).size, 5);
+  for (const [i, item] of catalog.lessons.entries()) {
+    assert.equal(item.index, i + 1);
+    assert.ok(item.title && item.lead && item.opening, item.id);
+    assert.ok(item.minutes > 0, item.id);
+    assert.equal(item.file, `pro/schools/classic/lessons/${item.id}.json`);
+    assert.equal(item.workbook, undefined, "The public catalog contains only the outline");
+    const data = JSON.parse(await source(item.file));
+    assert.equal(data.id, item.id);
+    assert.ok(data.sections.length >= 3 && data.sections.every(s => s.text?.length >= 35), item.id);
+    assert.ok(data.quizzes.length >= 4 && data.quizzes.every(q => q.options.length >= 3 && q.correct >= 0 && q.correct < q.options.length && q.why), item.id);
+  }
+});
+
+test("Обе страницы загружают модули с существующих защищённых адресов", async () => {
+  const allowed = new Set(JSON.parse(await source("server/school-access/private/allowlist.json")));
+  for (const path of ["pro/schools/classic/index.html", "pro/schools/classic/lesson/index.html"]) {
+    const html = await source(path);
+    assert.ok(allowed.has(path));
+    assert.match(html, /name="robots" content="noindex,nofollow"/);
+    for (const [, target] of html.matchAll(/(?:href|src)="(pro\/schools\/classic\/[^"?]+)\?v=/g)) {
+      assert.ok(allowed.has(target), target);
+      assert.ok((await source(target)).length, target);
+    }
+  }
 });

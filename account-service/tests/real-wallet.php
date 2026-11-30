@@ -268,5 +268,65 @@ $db->beginTransaction();
 expectReal(fn()=>naRealWalletMergeAccounts($db,$accountB,$accountC),'REAL_ALREADY_MERGED');
 $db->rollBack();
 expectReal(fn()=>naRealWalletRefund(),'REAL_REFUNDS_REQUIRE_FISCAL_REVIEW');
+
+// Moment sale tests use synthetic texts only, no real provider or hosting calls.
+require_once __DIR__.'/../private/moment-love-paid.php';
+require_once __DIR__.'/../private/fulfillment.php';
+$momentMarker=__DIR__.'/../private/moment-love-sales-enabled';
+$momentConfig=__DIR__.'/../private/intimacy-live-config.php';
+if(is_file($momentMarker)||is_file($momentConfig))throw new RuntimeException('ISOLATED_TEST_ONLY');
+$momentInput=['product_code'=>'moment_question','question_id'=>'love-001','birth_date'=>'1988-02-14',
+  'other_date'=>'1985-10-31','question_date'=>(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d')];
+assertReal(naCatalogResolve($momentInput,false)['availability']==='NOT_LAUNCHED','default closed');
+file_put_contents($momentMarker,'love25-v1');
+file_put_contents($momentConfig,'<?php return [];');
+try{
+  $momentTop=naRealWalletTopupIntent($db,$accC,$good,1000,'moment-test-credit-0001','moment@example.test');
+  $q->execute([$momentTop['topup_id']]);$momentRow=$q->fetch();
+  $momentPay=$pay;$momentPay['id']='live-payment-moment-fixture';$momentPay['amount']['value']='1000.00';
+  $momentPay['metadata']['numi_real_wallet_topup']=$momentTop['topup_id'];
+  naRealWalletAttachVerifiedProvider($db,$momentRow,$momentPay,$good);
+  $q->execute([$momentTop['topup_id']]);$momentRow=$q->fetch();
+  assertReal(naRealWalletApplyVerifiedPayment($db,$momentRow,$momentPay,$good)==='credited','moment isolated funds');
+  foreach(momPaidQuestions() as $id=>$title){
+    $item=array_replace($momentInput,['question_id'=>$id]);
+    $r=naRealWalletQuote($db,$accC,$item,'momPaidReady');
+    assertReal($r['ready']&&$r['price_kopeks']===10000,'regular price '.$id);
+  }
+  foreach(['love-026','men-001','money-001'] as $id)
+    expectReal(fn()=>naCatalogResolve(array_replace($momentInput,['question_id'=>$id]),false),'INVALID_QUESTION_SUBJECT');
+  $balance=naRealWalletBalance($db,$accountC);
+  $fake=static fn()=>str_repeat('Синтетический ответ для проверки сохранения. ',8);
+  expectReal(fn()=>momPaidPurchase($db,$accC,$good,$momentInput,'moment-failed-fixture-001',10000,
+    static fn()=>throw new RuntimeException('synthetic provider failure')),'REAL_MATERIAL_NOT_READY');
+  assertReal(naRealWalletBalance($db,$accountC)===$balance,'generation error no debit');
+  $first=momPaidPurchase($db,$accC,$good,$momentInput,'moment-buy-fixture-0001',10000,$fake);
+  assertReal($first['price_kopeks']===10000&&$first['balance_kopeks']===$balance-10000,'regular charged exactly 100');
+  $again=momPaidPurchase($db,$accC,$good,$momentInput,'moment-buy-fixture-0002',10000,
+    static fn()=>throw new RuntimeException('must not regenerate'));
+  assertReal($again['already_purchased']&&$again['entitlement_id']===$first['entitlement_id']&&$again['balance_kopeks']===$first['balance_kopeks'],'reopen no debit');
+  $resource=naCatalogResolve($momentInput,false)['resource_id'];
+  assertReal(momPaidMaterial($resource)===$first['material'],'saved answer immutable');
+  assertReal(naMaterialEntitlement($db,$accA,$first['entitlement_id'])===null,'foreign account cannot read purchase');
+  $other=array_replace($momentInput,['other_date'=>'1985-11-01']);
+  assertReal(naCatalogResolve($other,false)['resource_id']!==$resource,'both dates identify answer');
+  naRealWalletBuy($db,$accC,$good,['product_code'=>'club_month'],'moment-club-fixture-0001',$ready);
+  $quote=naRealWalletQuote($db,$accC,$other,'momPaidReady');
+  assertReal($quote['club_active']&&$quote['price_kopeks']===4900,'active club 49');
+  $clubAnswer=momPaidPurchase($db,$accC,$good,$other,'moment-club-buy-fixture-01',4900,$fake);
+  assertReal($clubAnswer['price_kopeks']===4900,'member debit 49');
+  $order=$db->prepare("SELECT amount_kopeks FROM numi_orders WHERE account_id=? AND product_code='moment_question' ORDER BY amount_kopeks");
+  $order->execute([$accountC]);assertReal(array_map('intval',$order->fetchAll(PDO::FETCH_COLUMN))===[4900,10000],'DB order amounts exact');
+  naRealWalletInvariant($db,$accountC);
+  unlink($momentMarker);
+  assertReal(!naRealWalletQuote($db,$accC,$other,'momPaidReady')['ready'],'kill switch blocks new sale');
+  assertReal(momPaidMaterial($resource)===$first['material'],'kill switch preserves purchased answer');
+}finally{
+  if(is_file($momentMarker))unlink($momentMarker);
+  if(is_file($momentConfig))unlink($momentConfig);
+}
+echo "MOMENT_LOVE25_PAYMENT_FIXTURES_PASS\n";
+
+if(getenv('NUMI_MOMENT_FIXTURE_ONLY')==='1')return; // Focused fixture run, not the full subscription suite.
 require __DIR__.'/real-wallet-payment.php';
 echo "REAL_WALLET_ISOLATION_SETTLEMENT_CLUB_REFUND_TESTS_PASS\n";

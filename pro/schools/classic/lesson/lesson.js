@@ -1,227 +1,313 @@
-import {numberMeaning,lifePath,parseClassicDate,analyzeName,personalYear} from "../classic-core.js?v=1";
-const $=id=>document.getElementById(id);
-const make=(tag,cls,text)=>{
- const el=document.createElement(tag);
- if(cls)el.className=cls;
- if(text!==undefined)el.textContent=String(text);
- return el;
-};
-const ns="http://www.w3.org/2000/svg";
-const S=(tag,attrs={})=>{
- const el=document.createElementNS(ns,tag);
- for(const [k,v]of Object.entries(attrs))el.setAttribute(k,String(v));
- return el;
-};
-const progressKey="numerologia-online-classic-progress-v1";
-const id=new URLSearchParams(location.search).get("id")||"hello";
-let manifest=[],activeIndex=-1;
-function readProgress(){
- try{const saved=JSON.parse(localStorage.getItem(progressKey)||"[]");return new Set(Array.isArray(saved)?saved:[])}
- catch{return new Set()}
+import { alphabets, letterValue } from '../classic-core.js?v=20261129b';
+import { byId, button, complete, courseURL, draftKey, el, lessonURL, link, loadBook, mountGuide, minutes, readJSON, readProgress, readValue, writeValue } from '../classic.js?v=20261129c';
+
+const steps = ['Правило', 'Пример', 'Практика'];
+const body = byId('lesson-body');
+const nav = byId('step-nav');
+let lessons, lesson, unit, position, draft, guide;
+const readingKey = 'numerologia-online-classic-final-reading-1';
+let loadSerial = 0;
+let storageMode = 'local';
+function restore(unit, fresh) {
+  let stored;
+  try { stored = fresh ? null : JSON.parse(readValue(draftKey(lesson.id))); } catch { /* An older or interrupted draft can be restarted. */ }
+  const inRange = (value, max) => Number.isInteger(value) && value >= 0 && value < max;
+  return {
+    step: inRange(stored?.step, steps.length) ? stored.step : 0,
+    question: inRange(stored?.question, unit.exercises.length) ? stored.question : 0,
+    answer: typeof stored?.answer === 'string' ? stored.answer : '',
+    solved: stored?.solved === true,
+    writing: Boolean(unit.writing && stored?.writing),
+    compared: Boolean(unit.writing && stored?.compared),
+    finished: stored?.finished === true && readProgress().has(lesson.id)
+  };
 }
-function visual(data){
- const stage=data.id;
- const root=$("classic-lesson-visual");
- root.replaceChildren();
- const svg=S("svg",{viewBox:"0 0 720 220",role:"img"});
- const label=(x,y,text,size=18,color="#385477")=>{
-   const el=S("text",{x,y,"text-anchor":"middle","dominant-baseline":"middle","font-size":size,"font-family":"system-ui","font-weight":750,fill:color});
-   el.textContent=String(text);svg.append(el);
- };
- const rect=(x,y,w,h,color,rx=18)=>svg.append(S("rect",{x,y,width:w,height:h,rx,fill:color}));
- const circle=(x,y,r,color)=>svg.append(S("circle",{cx:x,cy:y,r,fill:color}));
- const bubble=(x,y,n,background,labelText)=>{
-   circle(x,y,34,background);label(x,y+1,n,27);
-   if(labelText)label(x,y+54,labelText,13,"#73808e");
- };
- if(stage==="hello"){
-   for(let i=1;i<=9;i++){
-     const x=46+(i-1)*78;circle(x,79,31,["#e4efff","#ffe9e5","#fff0d5","#e5f2e9","#ede8ff"][i%5]);
-     label(x,80,i,33);label(x,151,numberMeaning[i].name,11,"#647487");
-   }
- }else if(stage==="masters"){
-   bubble(136,89,11,"#fce7e3","вдохновение");bubble(360,89,22,"#dff0eb","большое дело");bubble(584,89,33,"#ede8fa","наставничество");
- }else if(stage==="alphabet"||stage==="expression"||stage==="soul"||stage==="personality"){
-   const name=analyzeName("АННА");
-   const chars=name.letters;
-   chars.forEach(({letter,number,vowel},i)=>{
-     const x=120+i*135;
-     rect(x-54,38,108,99,vowel?"#fcebd7":"#e9f0fb",19);
-     label(x,70,letter,30);label(x,113,number,28);
-   });
-   label(360,185,stage==="soul"?"Гласные: 1 + 1 = 2":stage==="personality"?"Согласные: 6 + 6 = 12 → 3":"Все буквы: 1 + 6 + 6 + 1 = 14 → 5",16);
- }else if(stage==="reduce"){
-   rect(60,39,140,108,"#e4eefb");rect(290,39,140,108,"#fff0d7");rect(520,39,140,108,"#e5f3ea");
-   label(130,94,"38",48);label(360,94,"3 + 8",34);label(590,94,"11",48);
-   label(245,94,"→",31);label(475,94,"→",31);
-   label(590,181,"мастер-число",14,"#64778a");
- }else if(stage==="path"||stage==="birthday"){
-   const result=lifePath({day:14,month:7,year:1990});
-   const data=stage==="birthday"?[14,5]:[result.parts.month,result.parts.day,result.parts.year,result.value];
-   data.forEach((v,i)=>{
-     const x=data.length===2?220+i*270:90+i*175;
-     bubble(x,90,v,["#e4eeff","#fce8df","#e8f3e9","#f8eacd"][i],stage==="birthday"?["день рождения","корень"][i]:["месяц","день","год","путь"][i]);
-     if(i)data.length===2?label(355,90,"→",27):label(x-87,90,"+",23);
-   });
- }else if(stage==="year"||stage==="month"){
-   const cells=stage==="year"?[7,5,1,4]:[4,10,14,5];
-   cells.forEach((v,i)=>{
-     const x=90+i*175;
-     bubble(x,90,v,["#e4eeff","#fce8df","#e8f3e9","#f8eacd"][i],stage==="year"?["месяц","день","2026","год"][i]:["личный год","октябрь","сумма","месяц"][i]);
-     if(i)label(x-87,90,i===3?"→":"+",23);
-   });
- }else{
-   const ordered=[1,2,3,4,5,6,7,8,9];
-   ordered.forEach((n,i)=>{
-     const x=43+i*79;
-     circle(x,85,29,["#e4edff","#ffe6e1","#e5f4ec"][i%3]);
-     label(x,85,n,26);
-   });
-   label(360,181,"Изучаем числа и говорим человеческим языком",16);
- }
- root.append(svg);
+function save() { writeValue(draftKey(lesson.id), JSON.stringify(draft)); }
+function focusPanel() {
+  const target = body.querySelector('h2');
+  if (target) { target.tabIndex = -1; target.focus({preventScroll: true}); }
+  const top = nav.hidden ? body : nav;
+  if (top.getBoundingClientRect().top < 0) top.scrollIntoView({block: 'start'});
 }
-function quiz(data){
- const panel=$("classic-lesson-quiz");panel.replaceChildren();
- panel.append(make("h2","","Проверьте себя"));
- const questions=Array.isArray(data.quizzes)&&data.quizzes.length?data.quizzes:[data.quiz];
- const intro=make("p","classic-quiz-intro","Ответьте на все вопросы ("+questions.length+"). После правильных ответов откроется следующий урок.");
- panel.append(intro);
- const form=make("form");form.noValidate=true;
- questions.forEach((question,i)=>{
-   const field=make("fieldset","classic-quiz-question");
-   field.append(make("legend","",(i+1)+". "+question.question));
-   question.options.forEach((choice,j)=>{
-     const label=make("label","classic-choice");
-     const radio=make("input");
-     radio.type="radio";radio.name="classic-answer-"+i;radio.value=String(j);
-     label.append(radio,make("span","",choice));field.append(label);
-   });
-   form.append(field);
- });
- const submit=make("button","classic-quiz-check","Проверить ответы");submit.type="submit";
- const feedback=make("p","classic-quiz-feedback");feedback.setAttribute("role","status");feedback.setAttribute("aria-live","polite");
- const review=make("div","classic-quiz-review");review.hidden=true;
- form.append(submit,feedback,review);
- form.addEventListener("submit",event=>{
-   event.preventDefault();
-   const answers=questions.map((_,i)=>form.querySelector('input[name="classic-answer-'+i+'"]:checked'));
-   if(answers.some(x=>!x)){feedback.textContent="Ответьте на все вопросы.";return}
-   const correct=answers.filter((a,i)=>Number(a.value)===questions[i].correct).length;
-   if(correct===questions.length){
-     try{
-       const done=readProgress();done.add(data.id);
-       localStorage.setItem(progressKey,JSON.stringify([...done]));
-       feedback.textContent="Отлично! "+correct+" из "+questions.length+". Урок пройден, следующий открыт.";
-       submit.textContent="✓ Урок пройден";
-       review.replaceChildren();review.hidden=true;navigation();
-     }catch{
-       feedback.textContent="Все ответы верны, но сохранение прогресса в браузере недоступно. Разрешите сохранение данных для перехода к следующему уроку.";
-     }
-   }else{
-     feedback.textContent="Правильно "+correct+" из "+questions.length+". Разберите ошибки и попробуйте снова.";
-     review.replaceChildren();
-     questions.forEach((q,i)=>{
-       if(Number(answers[i].value)===q.correct)return;
-       const row=make("p","classic-quiz-review-item");
-       row.append(make("strong","","Вопрос "+(i+1)+": "),document.createTextNode(q.why));
-       review.append(row);
-     });
-     review.hidden=false;
-   }
- });
- panel.append(form);
+function changeStep(index) {
+  draft.step = index; draft.finished = false; save(); renderStep(); focusPanel();
 }
-function linkToRequired(lesson){
- const link=make("a","","Открыть нужный урок →");
- link.href="pro/schools/classic/lesson/?id="+encodeURIComponent(lesson.id);
- return link;
+function sectionTitle(title) { return el('h2', 'sheet-title', title); }
+function appendActions(panel, title, action) {
+  const actions = el('div', 'actions');
+  actions.append(button(title, 'button primary', action));
+  panel.append(actions);
 }
-function navigation(){
- const nav=$("classic-lesson-navigation");
- nav.replaceChildren();
- const link=(href,title)=>{
-   const a=make("a","",title);a.href=href;return a;
- };
- const prev=manifest[activeIndex-1],next=manifest[activeIndex+1];
- if(prev)nav.append(link("pro/schools/classic/lesson/?id="+prev.id,"← Предыдущий"));
- nav.append(link("pro/schools/classic/","Все уроки"));
- if(next&&readProgress().has(id))nav.append(link("pro/schools/classic/lesson/?id="+next.id,"Следующий урок →"));
- else if(next){
-   const locked=make("span","classic-lesson-locked-next","🔒 Следующий урок");
-   locked.setAttribute("aria-disabled","true");nav.append(locked);
- }
+function rulePanel(panel) {
+  panel.append(sectionTitle(unit.rule), el('p', '', unit.text));
+  appendActions(panel, 'Посмотреть пример →', () => changeStep(1));
 }
-function render(data){
- document.title=data.title+" | Классическая нумерология";
- $("classic-lesson-count").textContent="УРОК "+(activeIndex+1)+" ИЗ "+manifest.length+" · "+data.stage;
- $("classic-lesson-title").textContent=data.title;
- $("classic-lesson-lead").textContent=data.lead;
- const article=$("classic-lesson-article");article.replaceChildren();
- data.sections.forEach(section=>{
-   const box=make("section","classic-lesson-section");
-   box.append(make("h2","",section.heading),make("p","",section.text));
-   if(section.example)box.append(make("p","classic-example",section.example));
-   article.append(box);
- });
- if(data.practice){
-   const details=make("details","classic-practice");
-   details.append(make("summary","","Практика в тетради"));
-   details.append(make("p","",data.practice));
-   const notes=make("textarea","classic-practice-notes");
-   notes.rows=5;notes.maxLength=8000;notes.placeholder="Мои расчёты, вопросы и выводы...";
-   notes.setAttribute("aria-label","Учебные заметки");
-   const key="numerologia-online-classic-notes-"+data.id;
-   try{notes.value=localStorage.getItem(key)||""}catch{}
-   const note=make("p","classic-practice-save","Черновик хранится только в этом браузере. Не записывайте личные данные клиентов.");
-   notes.addEventListener("input",()=>{
-     try{localStorage.setItem(key,notes.value);note.textContent="Черновик сохранён в этом браузере."}
-     catch{note.textContent="Не удалось сохранить. Скопируйте текст перед выходом."}
-   });
-   details.append(notes,note);
-   if(Array.isArray(data.rubric)&&data.rubric.length){
-     const check=make("details","classic-practice-checklist");
-     check.append(make("summary","","Критерии самопроверки"));
-     data.rubric.forEach(row=>{
-       const label=make("label","classic-practice-check");
-       const input=make("input");input.type="checkbox";
-       label.append(input,make("span","",row));check.append(label);
-     });
-     details.append(check);
-   }
-   article.append(details);
- }
- visual(data);quiz(data);navigation();
+function examplePanel(panel) {
+  panel.append(sectionTitle(unit.subject));
+  const rows = el('dl', 'worked');
+  for (const [label, value] of unit.rows) {
+    const row = el('div'); row.append(el('dt', '', label), el('dd', '', value)); rows.append(row);
+  }
+  panel.append(rows, el('p', '', unit.takeaway));
+  appendActions(panel, 'Попробовать самостоятельно →', () => changeStep(2));
 }
-async function start(){
- try{
-   const response=await fetch("pro/schools/classic/manifest.json?v=2");
-   if(!response.ok)throw Error("Manifest unavailable");
-   const data=await response.json();
-   if(data.schema!=="classic-school-curriculum-v1"||!Array.isArray(data.lessons))throw Error("Invalid lessons index");
-   manifest=data.lessons;
-   activeIndex=manifest.findIndex(item=>item.id===id);
-   if(activeIndex<0)throw Error("Unknown lesson id");
-   const blocked=manifest.slice(0,activeIndex).find(item=>!readProgress().has(item.id));
-   if(blocked){
-     $("classic-lesson-title").textContent="Этот урок пока закрыт";
-     $("classic-lesson-lead").textContent="Чтобы пройти программу последовательно, сначала выполните задания предыдущих уроков.";
-     const msg=$("classic-lesson-error");msg.hidden=false;
-     msg.textContent="🔒 Сначала пройдите урок «"+blocked.title+"».";
-     const nav=$("classic-lesson-navigation");nav.replaceChildren();
-     nav.append(linkToRequired(blocked));
-     return;
-   }
-   const r=await fetch(manifest[activeIndex].file+"?v=3");
-   if(!r.ok)throw Error("Lesson unavailable");
-   const lesson=await r.json();
-   if(lesson.id!==id||!lesson.sections?.length||!lesson.quiz||!Array.isArray(lesson.quizzes)||lesson.quizzes.length<4)throw Error("Lesson invalid");
-   render(lesson);
- }catch(error){
-   console.warn("Классический урок:",error);
-   $("classic-lesson-title").textContent="Урок временно недоступен";
-   const msg=$("classic-lesson-error");msg.hidden=false;
-   msg.textContent="Не удалось открыть урок. Проверьте интернет и попробуйте снова.";
- }
+function answerFields(form, question, answer, onEdit) {
+  const field = el('fieldset', 'field');
+  field.append(el('legend', '', question.prompt));
+  let controls;
+  if (question.options) {
+    const list = el('div', 'choices');
+    controls = question.options.map((option, index) => {
+      const label = el('label', 'choice');
+      const input = el('input'); input.type = 'radio'; input.name = 'answer'; input.value = String(index); input.checked = answer === input.value;
+      input.addEventListener('change', () => onEdit(input.value));
+      label.append(input, el('span', '', option)); list.append(label); return input;
+    });
+    field.append(list);
+  } else {
+    const label = el('label', 'input-label', 'Ваш ответ');
+    const input = el('input'); input.type = 'text'; input.name = 'answer'; input.inputMode = 'numeric'; input.maxLength = 6; input.autocomplete = 'off'; input.placeholder = 'Введите число'; input.value = answer;
+    input.addEventListener('input', () => onEdit(input.value));
+    label.append(input); field.append(label); controls = [input];
+  }
+  form.append(field);
+  return controls;
 }
+function practicePanel(panel) {
+  const question = unit.exercises[draft.question];
+  panel.append(sectionTitle(lesson.id === 'final' ? 'Самостоятельный разбор' : 'Проверьте себя'));
+  if (unit.exercises.length > 1) panel.append(el('p', 'practice-count', `Задание ${draft.question + 1} из ${unit.exercises.length}`));
+  const form = el('form'); form.noValidate = true;
+  const feedback = el('div', 'feedback'); feedback.setAttribute('role', 'status');
+  const controls = answerFields(form, question, draft.answer, value => {
+    draft.answer = value; draft.solved = false; save(); feedback.replaceChildren(); delete feedback.dataset.state;
+  });
+  const actions = el('div', 'actions');
+  const check = el('button', 'button primary', 'Проверить'); check.type = 'submit';
+  actions.append(check);
+  if (question.hint) actions.append(button('Подсказка', 'text-button', () => {
+    feedback.dataset.state = 'hint'; feedback.replaceChildren(el('strong', '', 'Подсказка'), question.hint);
+  }));
+  form.append(feedback, actions); panel.append(form);
+  const last = draft.question === unit.exercises.length - 1;
+  function showRight() {
+    for (const control of controls) control.disabled = true;
+    feedback.dataset.state = 'correct'; feedback.replaceChildren(el('strong', '', 'Верно!'), question.why);
+    const next = button('Следующее задание →', 'button primary', () => {
+      draft.question++; draft.solved = false; draft.answer = '';
+      save(); renderStep(); focusPanel();
+    });
+    actions.replaceChildren(next);
+    return next;
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (draft.solved) return;
+    const value = draft.answer.trim();
+    if (value === '' || (!question.options && !/^\d+$/.test(value))) {
+      feedback.dataset.state = 'retry'; feedback.textContent = question.options ? 'Выберите один ответ.' : 'Введите ответ цифрами.';
+      controls[0].focus(); return;
+    }
+    if (Number(value) === question.answer) {
+      draft.solved = true;
+      if (last) {
+        if (unit.writing) { draft.writing = true; } else { storageMode = complete(lesson.id); draft.finished = true; }
+        save(); renderStep(); focusPanel();
+      } else { save(); showRight().focus({preventScroll: true}); }
+    } else {
+      const message = question.options ? question.feedback[Number(value)] : question.mistakes?.[value] || question.hint;
+      feedback.dataset.state = 'retry'; feedback.replaceChildren(el('strong', '', 'Попробуйте ещё раз'), message);
+    }
+  });
+  if (draft.solved) showRight();
+}
+function writingPanel(panel) {
+  const task = unit.writing;
+  panel.append(sectionTitle('Напишите Вере'), el('p', '', task.prompt));
+  const label = el('label', 'writing-area', 'Ваш разбор');
+  const input = el('textarea'); input.rows = 5; input.maxLength = 8000; input.value = readValue(readingKey) || ''; label.append(input); panel.append(label);
+  const note = el('small', 'hint', 'Черновик сохраняется в этом браузере.'); panel.append(note);
+  const example = el('section', 'final-model'); example.hidden = !draft.compared;
+  const criteria = el('ul'); for (const line of task.criteria) criteria.append(el('li', '', line));
+  example.append(el('h3', '', 'Один из возможных ответов'), el('p', '', task.model), el('h3', '', 'Сверьте свой текст'), criteria);
+  const actions = el('div', 'actions'); const feedback = el('p', 'feedback'); feedback.setAttribute('role', 'status');
+  const action = button('', 'button primary', () => {
+    if (!input.value.trim()) { feedback.textContent = 'Запишите свой вариант ответа Вере. Его можно будет поправить после сравнения.'; input.focus(); return; }
+    if (!draft.compared) {
+      draft.compared = true; save(); example.hidden = false; action.textContent = 'Сохранить и завершить курс';
+      const title = example.querySelector('h3'); title.tabIndex = -1; title.focus();
+    } else {
+      storageMode = complete(lesson.id); draft.finished = true; save(); renderStep(); focusPanel();
+    }
+  });
+  action.textContent = draft.compared ? 'Сохранить и завершить курс' : 'Сверить с примером';
+  input.addEventListener('input', () => {
+    feedback.replaceChildren(); const mode = writeValue(readingKey, input.value);
+    note.textContent = mode === 'local' ? 'Черновик сохранён в этом браузере.' : mode === 'session' ? 'Черновик сохранён в этой вкладке.' : 'Браузер не сохраняет черновики. Скопируйте свой текст перед выходом.';
+  });
+  actions.append(action); panel.append(example, feedback, actions);
+}
+function finishPanel() {
+  nav.hidden = true;
+  const next = lessons[position + 1];
+  const panel = el('section', 'finish');
+  panel.append(el('p', 'overline', next ? `Урок ${position + 1} из ${lessons.length}` : `${lessons.length} из ${lessons.length} уроков`), el('h2', '', next ? 'Урок пройден' : 'Вы прошли курс!'));
+  if (next) {
+    const explanation = el('p', 'finish-reason'); explanation.append(el('strong', '', 'Верно! '), unit.exercises[unit.exercises.length - 1].why);
+    panel.append(explanation, el('p', '', `Следующий урок: «${next.title}».`));
+  } else if (unit.writing) {
+    const written = readValue(readingKey);
+    if (written) panel.append(el('h3', '', 'Ваш разбор'), el('p', 'saved-reading', written));
+    panel.append(button(written ? 'Редактировать разбор' : 'Написать свой разбор', 'text-button', () => {
+      draft.finished = false; draft.writing = true; draft.step = 2; draft.compared = Boolean(written); save(); renderStep(); focusPanel();
+    }));
+  }
+  if (storageMode !== 'local') panel.append(el('p', 'hint', storageMode === 'session' ? 'Этот браузер сохраняет прогресс только в текущей вкладке.' : 'Хранилище браузера отключено. Продолжайте в этой вкладке, пока она открыта.'));
+  const actions = el('div', 'actions');
+  if (next) {
+    const forward = link('Следующий урок →', lessonURL(next.id), 'button primary');
+    if (storageMode === 'memory') forward.addEventListener('click', event => { event.preventDefault(); history.pushState(null, '', forward.href); start(); window.scrollTo(0, 0); });
+    actions.append(forward, link('К программе', courseURL, 'text-button'));
+  } else actions.append(link('Вернуться к программе', courseURL, 'button primary'));
+  panel.append(actions, button('Пройти урок ещё раз', 'text-button', () => { draft = restore(unit, true); save(); renderStep(); focusPanel(); }));
+  body.replaceChildren(panel);
+}
+function renderStep() {
+  if (draft.finished) { finishPanel(); return; }
+  nav.hidden = false; nav.replaceChildren();
+  steps.forEach((label, index) => {
+    const control = button('', index < draft.step ? 'past' : '', () => changeStep(index));
+    const digit = el('span', '', String(index + 1)); digit.setAttribute('aria-hidden', 'true');
+    control.append(digit, label); control.setAttribute('aria-label', `Шаг ${index + 1}. ${label}`);
+    if (index === draft.step) control.setAttribute('aria-current', 'step');
+    nav.append(control);
+  });
+  const panel = el('section', 'sheet');
+  [rulePanel, examplePanel, draft.writing && unit.writing ? writingPanel : practicePanel][draft.step](panel);
+  body.replaceChildren(panel);
+}
+function extra(title) {
+  const box = el('details', 'extra'), content = el('div', 'extra-body');
+  box.append(el('summary', '', title), content); byId('extras').append(box);
+  return content;
+}
+function reference() {
+  if (['alphabet', 'expression', 'soul', 'personality', 'final'].includes(lesson.id)) {
+    const content = extra('Шпаргалка по буквам');
+    for (const [lang, letters] of Object.entries(alphabets)) {
+      const table = el('table', 'letter-table');
+      table.append(el('caption', '', lang === 'ru' ? 'Кириллица с буквой Ё' : 'Латиница'));
+      const head = table.createTHead().insertRow();
+      for (let i = 1; i <= 9; i++) { const th = el('th', '', i); th.scope = 'col'; head.append(th); }
+      let row; const rows = table.createTBody();
+      for (const letter of letters) { if (letterValue(letter, lang) === 1) row = rows.insertRow(); row.insertCell().textContent = letter; }
+      content.append(table);
+    }
+  }
+  if (guide && unit.referenceNumbers?.length) {
+    const panel = extra('Справочник чисел · ' + unit.referenceNumbers.join(', '));
+    const disclosure = panel.parentElement;
+    function showGuide() {
+      if (!disclosure.open) return;
+      mountGuide(panel, guide, String(unit.referenceNumbers[0]));
+      disclosure.removeEventListener('toggle', showGuide);
+    }
+    disclosure.addEventListener('toggle', showGuide);
+  }
+}
+function morePractice() {
+  const content = extra('Ещё вопросы по теме');
+  let index = 0;
+  function draw() {
+    const q = lesson.quizzes[index];
+    const form = el('form'); form.noValidate = true;
+    const feedback = el('div', 'feedback'); feedback.setAttribute('role', 'status');
+    let selected = '';
+    const controls = answerFields(form, {prompt: q.question, options: q.options}, '', value => { selected = value; feedback.replaceChildren(); });
+    const actions = el('div', 'actions'); const check = el('button', 'button primary', 'Проверить ответ'); check.type = 'submit'; actions.append(check);
+    form.append(feedback, actions);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const right = selected !== '' && Number(selected) === q.correct;
+      feedback.dataset.state = right ? 'correct' : 'retry';
+      feedback.textContent = selected === '' ? 'Выберите один ответ.' : (right ? 'Верно! ' : 'Попробуйте ещё раз. ') + q.why;
+      if (!right) return;
+      controls.forEach(input => { input.disabled = true; });
+      const again = index < lesson.quizzes.length - 1;
+      const next = button(again ? 'Дальше →' : 'Повторить вопросы', 'text-button', () => { index = again ? index + 1 : 0; draw(); content.querySelector('input')?.focus(); });
+      actions.replaceChildren(next); next.focus({preventScroll: true});
+    });
+    content.replaceChildren(el('p', 'practice-count', `Вопрос ${index + 1} из ${lesson.quizzes.length}`), form);
+  }
+  draw();
+}
+function extras() {
+  byId('extras').replaceChildren();
+  reference();
+  const notes = extra(lesson.id === 'final' ? 'Тетрадь для своего разбора' : 'Тетрадь урока');
+  notes.append(el('p', '', lesson.practice));
+  const key = 'numerologia-online-classic-notes-' + lesson.id;
+  const field = el('textarea'); field.maxLength = 8000; field.rows = 4; field.value = readValue(key) || ''; field.setAttribute('aria-label', 'Мои расчёты и заметки'); field.placeholder = 'Мои расчёты и заметки';
+  const status = el('small', '', 'Черновик хранится в этом браузере.');
+  field.addEventListener('input', () => {
+    const mode = writeValue(key, field.value); status.textContent = mode === 'local' ? 'Черновик сохранён в этом браузере.' : mode === 'session' ? 'Черновик сохранён в этой вкладке.' : 'Перед выходом скопируйте текст: браузер не сохраняет черновики.';
+  });
+  notes.append(field, status);
+  if (lesson.rubric?.length) {
+    notes.append(el('h3', '', 'Самопроверка'));
+    lesson.rubric.forEach((text, i) => {
+      const label = el('label', 'rubric'), input = el('input'); input.type = 'checkbox';
+      const itemKey = `${key}-rubric-${i}`; input.checked = readValue(itemKey) === '1'; input.addEventListener('change', () => writeValue(itemKey, input.checked ? '1' : '0'));
+      label.append(input, text); notes.append(label);
+    });
+  }
+  if (lesson.quizzes?.length) morePractice();
+  const referenceNotes = extra('Подробный конспект');
+  for (const section of lesson.sections) {
+    referenceNotes.append(el('h3', '', section.heading), el('p', '', section.text));
+    if (section.example) referenceNotes.append(el('p', 'hint', section.example));
+  }
+}
+function notice(title, message, action) {
+  byId('lesson-title').textContent = title;
+  byId('lesson-meta').textContent = 'Классическая нумерология';
+  document.title = `${title} | Классическая нумерология`;
+  nav.hidden = true; byId('extras').replaceChildren();
+  const panel = el('div', 'sheet'); panel.append(el('p', '', message));
+  const actions = el('div', 'actions'); actions.append(action); panel.append(actions); body.replaceChildren(panel);
+}
+async function start() {
+  const serial = ++loadSerial, params = new URLSearchParams(location.search), id = params.get('id') || 'hello';
+  body.setAttribute('aria-busy', 'true');
+  try {
+    const book = await loadBook();
+    if (serial !== loadSerial) return;
+    lessons = book.lessons; guide = book.guide; position = lessons.findIndex(item => item.id === id);
+    if (position < 0) { notice('Такого урока нет', 'Выберите тему в программе курса.', link('К программе', courseURL, 'button primary')); return; }
+    const passed = readProgress();
+    const missing = lessons.slice(0, position).find(item => !passed.has(item.id));
+    if (missing && !passed.has(id)) { notice('Урок откроется чуть позже', `Сначала пройдите урок «${missing.title}».`, link('Перейти к уроку', lessonURL(missing.id), 'button primary')); return; }
+    const item = lessons[position];
+    const data = await readJSON(item.file + '?v=20261129b');
+    if (serial !== loadSerial) return;
+    if (data.id !== id || !item.workbook?.exercises?.length) throw new Error('Неполные материалы');
+    lesson = data; unit = item.workbook;
+    const review = params.get('review') === '1';
+    draft = restore(unit, review);
+    const openReading = unit.writing && passed.has(id) && params.get('reading') === '1';
+    if (openReading) {
+      draft.step = 2;
+      draft.writing = true;
+      draft.finished = false;
+    }
+    if (review || openReading) history.replaceState(history.state, '', lessonURL(id));
+    save(); document.title = `${item.title} | Классическая нумерология`;
+    byId('lesson-meta').textContent = `Урок ${position + 1} из ${lessons.length} · ${minutes(item.minutes)}`;
+    byId('lesson-title').textContent = item.title;
+    extras(); renderStep();
+  } catch {
+    if (serial === loadSerial) notice('Урок пока не загрузился', 'Проверьте подключение и попробуйте ещё раз.', button('Повторить загрузку', 'button primary', start));
+  } finally { if (serial === loadSerial) body.setAttribute('aria-busy', 'false'); }
+}
+window.addEventListener('popstate', start);
 start();

@@ -1,0 +1,15 @@
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+const core='data:text/javascript;base64,'+Buffer.from(readFileSync('numerology-core.js')).toString('base64');
+const compat='data:text/javascript;base64,'+Buffer.from(readFileSync('compatibility-engine.js','utf8').replace('./numerology-core.js?v=1',core)).toString('base64');
+const {calculateMatrix}=await import(core);
+const {calculateCompatibility}=await import(compat);
+const w={day:14,month:2,year:1988},m={day:31,month:10,year:1985};
+const p=JSON.parse(execFileSync('php',['account-service/tests/moment-love001.php'],{encoding:'utf8'}));
+const selected=d=>{const x=calculateMatrix(d);return {'день_рождения':x.left,'месяц_рождения':x.top,'год_рождения':x.right,'центр':x.center,'точка_любви':x.channels.lovePoint};};
+assert.deepEqual(p['матрица_мужчины_22'],selected(m));
+assert.deepEqual(p['матрица_женщины_22'],selected(w));
+const c=Object.fromEntries(calculateCompatibility(w,m).map(x=>[x.key,x.energy]));
+assert.deepEqual(p['совместимость_22'],{'суть_пары':c.pairEssence,'притяжение':c.attraction,'эмоциональное_взаимодействие':c.emotions,'конфликты':c.conflict,'эмоциональные_качели':c.swings});
+console.log('PASS: existing matrix and compatibility parity, birthday and month changes, distinct birth years');

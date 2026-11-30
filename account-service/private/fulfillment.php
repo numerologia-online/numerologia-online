@@ -62,6 +62,10 @@ function naRedFlagPaidStatus(mixed $status): bool {
     return in_array($status,['ready','complete'],true);
 }
 function naMaterialBuild(string $code,string $resource,?string $root=null): array {
+    if($code==='moment_question'&&str_starts_with($resource,'moment:love-')){
+        require_once __DIR__.'/moment-love-paid.php';
+        return momPaidMaterial($resource);
+    }
     if($root===null&&$code==='redflag_question'&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',$resource)===1){
         require_once __DIR__.'/money-editor-live.php';
         $edited=meMaterial($resource);

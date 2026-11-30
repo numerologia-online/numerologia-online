@@ -1,0 +1,95 @@
+name: Publish Moment category design only
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/numi-moment-category-depth-20261129.yml'
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate frontend
+        run: |
+          node --check moment/moment.js
+          node -e "const c=require('./moment/questions.json');if(c.categories.length!==12||c.questions.length!==300)process.exit(1)"
+          git diff --name-only d280a7a20b3b75c39e33931dc0196f9543babd4d HEAD
+      - name: Backup and publish only three frontend files
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,time,subprocess,json,urllib.request
+          from pathlib import Path
+          ftp=None
+          def connect():
+              global ftp
+              if ftp:
+                  try: ftp.close()
+                  except Exception: pass
+              ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=25)
+              ftp.connect('server172.hosting.reg.ru',21)
+              ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+              ftp.prot_p()
+          def retry(fn):
+              for n in range(3):
+                  try:
+                      if ftp is None:connect()
+                      return fn()
+                  except (TimeoutError,OSError,EOFError,ftplib.error_temp) as e:
+                      print('RECONNECT',n+1,type(e).__name__,flush=True)
+                      if n==2:raise
+                      connect()
+          connect()
+          home=ftp.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          files=['moment/moment.css','moment/moment.js','moment/index.html']
+          origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          nonce=str(time.time_ns())
+          def read(path):
+              def action():
+                  b=io.BytesIO()
+                  ftp.retrbinary('RETR '+path,b.write)
+                  return b.getvalue()
+              return retry(action)
+          def put(path,data):
+              retry(lambda:ftp.storbinary('STOR '+path,io.BytesIO(data)))
+              assert read(path)==data,'STAGE_READBACK'
+          def http(path):
+              req=urllib.request.Request(origin+'/'+path+'?verify='+nonce,headers={'Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=25) as r:return r.read()
+          assert json.loads(http('moment/sales-status.php'))=={'ok':True,'love':True},'SALES_NOT_OPEN'
+          old={p:subprocess.check_output(['git','show','d280a7a20b3b75c39e33931dc0196f9543babd4d:'+p]) for p in files}
+          new={p:Path(p).read_bytes() for p in files}
+          for p in files:
+              assert read(root+p)==old[p],'LIVE_DRIFT_'+p
+          backup=home+'/site-safeguard-backups/moment-category-depth-'+nonce
+          retry(lambda:ftp.mkd(backup))
+          def staged(p,suffix):return backup+'/'+p.replace('/','__')+suffix
+          for p in files:
+              put(staged(p,'.bak'),old[p]);put(staged(p,'.ready'),new[p])
+          for p in files:
+              def install():
+                  current=read(root+p)
+                  if current==new[p]:return
+                  assert current==old[p],'CONCURRENT_CHANGE_'+p
+                  assert read(staged(p,'.ready'))==new[p]
+                  ftp.rename(staged(p,'.ready'),root+p)
+              retry(install)
+              assert read(root+p)==new[p],'LIVE_READBACK_'+p
+              assert http(p)==new[p],'HTTP_READBACK_'+p
+              print('DESIGN_PUBLISHED',p,flush=True)
+          assert json.loads(http('moment/sales-status.php'))=={'ok':True,'love':True},'SALES_GATE_CHANGED'
+          print('MOMENT_CATEGORY_DEPTH_LIVE; sales gate still true',flush=True)
+          ftp.close()
+          PY

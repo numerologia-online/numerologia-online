@@ -45,6 +45,7 @@ export const personalDay = (birth, year, month, day) => reduceClassic(personalMo
 
 const RU = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
 const EN = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export const alphabets = {ru: RU, en: EN};
 export const letterValue = (letter, alphabet) => {
   const chars = alphabet==="ru" ? RU : EN;
   const pos = chars.indexOf(String(letter).toUpperCase());

@@ -1,0 +1,13 @@
+{
+  "private_revision": "ec190c0ecf495e3bd4b6554b86624a707aa4fbfa",
+  "workbook_sha256": "32c80796b271d42c6d035264a3e93002af1248a2d84c61cef1c44f330c88cb2f",
+  "previous_sha256": {
+    "pro/schools/classic/manifest.json": "32c80796b271d42c6d035264a3e93002af1248a2d84c61cef1c44f330c88cb2f",
+    "pro/schools/classic/classic-core.js": "3669b994fe67ae713962da12d563a1eaac9905abd2183ceffbeb0b6828690b23",
+    "pro/schools/classic/classic.js": "deff0535e494077238e23dce98c37541871ea04ec29ee82c55a693af6bea2efb",
+    "pro/schools/classic/lesson/lesson.js": "4f892563d6b870ab0ae92c00078116d4108110e2e1d6eea3c84f241dc8405d7a",
+    "pro/schools/classic/classic.css": "892f1bcbd6216143492df172319436ca9c633490793219d56bf89ff51b306bcc",
+    "pro/schools/classic/lesson/index.html": "589cead5d5ce8a1df9204260c1014728e1c79419a9e1b83bb649c9e744e1742b",
+    "pro/schools/classic/index.html": "11300edd00d9b7ab5bb0f78eba049b20c3bb2676f12371fa01fb0e3e851aee2a"
+  }
+}

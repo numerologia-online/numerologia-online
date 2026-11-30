@@ -56,11 +56,28 @@
     submit.textContent = "Получаем ответ…";
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(uncensoredMode ? "/api/numi-yesno-uncensored.php" : "/api/numi-yesno-answer.php", {method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:selectedQuestion.id,time:value}),cache:"no-store", signal:controller.signal});
+      const payload = {question:selectedQuestion.id,time:value};
+      if (uncensoredMode) {
+        let signed = window.Telegram?.WebApp?.initData;
+        if (!signed) {
+          try { signed = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData"); } catch (_) {}
+        }
+        if (typeof signed === "string" && signed.length > 0 && signed.length <= 6000) payload.init_data = signed;
+      }
+      const response = await fetch(uncensoredMode ? "/api/numi-yesno-uncensored.php" : "/api/numi-yesno-answer.php", {method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store", signal:controller.signal});
       const data = await response.json();
       if (id !== answerRequest) return;
-      if (uncensoredMode && data.error === "UNCENSORED_OWNER_ONLY") {
-        timeResult.textContent = "Режим без цензуры 18+ пока закрыт. Готовим ответы для участников Клуба.";
+      if (uncensoredMode && (data.error === "AGE_REQUIRED" || data.error === "AGE_RESTRICTED")) {
+        timeResult.textContent = data.error === "AGE_REQUIRED"
+          ? "Для режима без цензуры 18+ укажите дату рождения в личном кабинете."
+          : "Режим без цензуры доступен только с 18 лет.";
+        if (data.error === "AGE_REQUIRED") {
+          const link = document.createElement("a");
+          link.href = "/?account=1";
+          link.className = "yn-subscription-link";
+          link.textContent = "Открыть личный кабинет";
+          timeResult.append(link);
+        }
         return;
       }
       if (uncensoredMode && data.error === "UNCENSORED_NOT_READY") {
@@ -77,10 +94,10 @@
           heading.textContent="Остались вопросы?";
           heading.style.cssText="font:500 24px/1.2 Georgia,serif;color:#173e31;margin:0 0 10px";
           const intro=document.createElement("p");
-          intro.textContent="Сегодня вы уже получили свой бесплатный ответ.";
+          intro.textContent="Сегодня вы уже получили свой бесплатный ответ. Дневной лимит общий для обычных ответов и режима без цензуры.";
           intro.style.cssText="margin:0 0 10px";
           const invite=document.createElement("p");
-          invite.textContent="Станьте членом Клуба и получайте ответы на любые вопросы «Да / Нет» каждый день без ограничений.";
+          invite.textContent="Станьте членом Клуба и получайте ответы на любые вопросы «Да / Нет» каждый день без ограничений, включая режим без цензуры (18+).";
           invite.style.cssText="margin:0";
           timeResult.replaceChildren(heading,intro,invite);
         }

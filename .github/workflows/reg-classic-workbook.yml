@@ -1,0 +1,29 @@
+name: Publish protected classical numerology workbook
+on:
+  push:
+    branches: [main]
+    paths: ['.github/classic-workbook-release.json']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-school-owner-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check school formulas, navigation and account access
+        run: |
+          node --check pro/schools/classic/classic.js
+          node --check pro/schools/classic/lesson/lesson.js
+          node --test tests/classic-school.test.mjs
+          php tests/school-access.php
+      - name: Install and read back only the classical school owner snapshots
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: python3 -u .github/scripts/reg-classic-workbook.py

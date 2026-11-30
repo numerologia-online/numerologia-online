@@ -500,6 +500,10 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             require_once __DIR__.'/fulfillment.php';
             $ready=static function(array $item):bool{
                 if(($item['kind']??null)==='subscription')return true;
+                if(($item['product_code']??null)==='moment_question'){
+                    require_once __DIR__.'/moment-love-paid.php';
+                    return momPaidReady($item);
+                }
                 if(($item['product_code']??null)==='redflag_question'&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',(string)($item['resource_id']??''))){
                     require_once __DIR__.'/money-editor-live.php';
                     return meReady((string)$item['resource_id']);
@@ -597,6 +601,14 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             $input=$body['item']??null;
             if(!is_array($input))throw new InvalidArgumentException('INVALID_ITEM');
             $key=naWalletKey($body['request_key']??null);
+            if(($input['product_code']??null)==='moment_question'){
+                require_once __DIR__.'/moment-love-paid.php';
+                $confirmed=$body['expected_price_kopeks']??null;
+                if(!is_int($confirmed)||$confirmed<1)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+                if(function_exists('set_time_limit'))@set_time_limit(125);
+                $result=momPaidPurchase($db,$account,$config,$input,$key,$confirmed);
+                naReply(200,array_merge(['ok'=>true,'test'=>false],$result));
+            }
             require_once __DIR__.'/fulfillment.php';
             $ready=static function(array $item):bool{
                 if(($item['kind']??null)==='subscription')return true;

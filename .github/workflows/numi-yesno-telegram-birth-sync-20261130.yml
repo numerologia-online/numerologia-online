@@ -1,0 +1,131 @@
+name: Repair saved Telegram birth date lookup in uncensored Yes/No
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/numi-yesno-telegram-birth-sync-20261130.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate and publish only the three Yes/No files
+        env:
+          REG_FTP_HOST: ${{ secrets.REG_FTP_HOST }}
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,socket,re,io,os,pathlib,tempfile,subprocess,json,time
+          import urllib.request,urllib.error
+          base='aa97dc2271d3be7a0c86f0701434d8154e871931'
+          api='yesno-service/public/numi-yesno-uncensored.php'
+          js='moment/yes-no/yes-no.js'
+          html='moment/yes-no/index.html'
+          version='telegram-birth-sync-20261130'
+          def source(p):return pathlib.Path(p).read_bytes()
+          def prior(p):return subprocess.check_output(['git','show',base+':'+p])
+          a,j,h=map(source,(api,js,html))
+          for marker in (b'AGE_REQUIRED',b'AGE_RESTRICTED',b'naByIdentity',b'naTelegramUser',b'LOGIN_REQUIRED',b'DAILY_LIMIT_REACHED',b'numi_yesno_daily_uses',b'naCatalogHasAccess'):
+              assert marker in a
+          assert b'$born>$today' in a
+          subprocess.run(['php','-l',api],check=True)
+          subprocess.run(['node','--check',js],check=True)
+          old_js=prior(js)
+          old_line=next(l for l in old_js.splitlines() if b'const response = await fetch(uncensoredMode' in l)
+          start=j.index(b'      const payload = {question:selectedQuestion.id,time:value};')
+          end=j.index(b'\n      const data = await response.json();',start)
+          new_segment=j[start:end]
+          assert old_js.replace(old_line,new_segment,1)==j
+          host=os.environ['REG_FTP_HOST'].strip()
+          socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20)
+          ftp.connect(ptr,21)
+          ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+          ftp.prot_p();ftp.set_pasv(True)
+          home=ftp.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          backup=home+'/site-safeguard-backups'
+          targets=[root+'api/numi-yesno-uncensored.php',root+js,root+html]
+          runid=os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          def read(p):
+              b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,data):
+              ftp.storbinary('STOR '+p,io.BytesIO(data))
+              assert read(p)==data
+          def replace(p,data,n):
+              tmp=backup+'/telegram-birth-'+runid+'-'+str(n)+'.tmp'
+              put(tmp,data)
+              ftp.rename(tmp,p)
+              assert read(p)==data
+          origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          def check_anonymous():
+              for endpoint in ('numi-yesno-answer.php','numi-yesno-uncensored.php'):
+                  req=urllib.request.Request(origin+'/api/'+endpoint,data=b'{"question":"yn-man-001","time":"12:30"}',headers={'Content-Type':'application/json','User-Agent':'Mozilla/5.0'})
+                  try:
+                      urllib.request.urlopen(req,timeout=15)
+                      raise RuntimeError('Anonymous answer unexpectedly allowed')
+                  except urllib.error.HTTPError as error:
+                      assert error.code==401 and json.load(error).get('error')=='LOGIN_REQUIRED'
+          try:
+              old=[read(p) for p in targets]
+              assert old[0] in (prior(api),a),'Live endpoint differs; no change'
+              if new_segment in old[1]:
+                  new_live_js=old[1]
+              else:
+                  assert old[1].count(old_line)==1,'Live JS differs; no change'
+                  new_live_js=old[1].replace(old_line,new_segment,1)
+              assert b'id="yn-uncensored"' in old[2] and b'18+' in old[2]
+              new_live_html,n=re.subn(rb'\./yes-no\.js\?v=[a-zA-Z0-9_-]+',b'./yes-no.js?v='+version.encode(),old[2])
+              assert n==1
+              with tempfile.TemporaryDirectory() as d:
+                  p=pathlib.Path(d)/'yes-no.js'
+                  p.write_bytes(new_live_js)
+                  subprocess.run(['node','--check',str(p)],check=True)
+              standard=read(root+'api/numi-yesno-answer.php')
+              bank_path=home+'/private/numi-yesno-v1/uncensored/answer-bank.json'
+              bank=read(bank_path)
+              check_anonymous()
+              try:ftp.mkd(backup)
+              except ftplib.error_perm:pass
+              for n,blob in enumerate(old):
+                  p=backup+'/telegram-birth-'+runid+'-'+str(n)+'.bak'
+                  put(p,blob);ftp.sendcmd('SITE CHMOD 600 '+p)
+              desired=[a,new_live_js,new_live_html]
+              touched=[]
+              try:
+                  for n,(p,blob) in enumerate(zip(targets,desired)):
+                      assert read(p)==old[n],'Live file changed concurrently'
+                      if old[n]==blob:continue
+                      touched.append(n);replace(p,blob,n)
+                  assert all(read(p)==blob for p,blob in zip(targets,desired))
+                  assert read(root+'api/numi-yesno-answer.php')==standard
+                  assert read(bank_path)==bank
+                  for attempt in range(3):
+                      try:
+                          req=urllib.request.Request(origin+'/moment/yes-no/?verify='+runid+'-'+str(attempt),headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0'})
+                          with urllib.request.urlopen(req,timeout=15) as res:assert version.encode() in res.read()
+                          req=urllib.request.Request(origin+'/moment/yes-no/yes-no.js?v='+version,headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0'})
+                          with urllib.request.urlopen(req,timeout=15) as res:assert new_segment in res.read()
+                          check_anonymous()
+                          break
+                      except Exception:
+                          if attempt==2:raise
+                          time.sleep(2)
+                  print('VERIFIED: same-account Telegram birth lookup published, age validation remains, bank and standard endpoint unchanged, anonymous access denied')
+              except BaseException:
+                  for n in reversed(touched):replace(targets[n],old[n],n)
+                  raise
+          finally:ftp.quit()
+          PY

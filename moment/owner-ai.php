@@ -39,6 +39,19 @@ try{
     $moment=$body['moment']??null;
     if($moment!==null&&$moment!==''&&(!is_string($moment)||!preg_match('/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/D',$moment)))
         omReply(400,['ok'=>false,'error'=>'INVALID_MOMENT']);
+    if(($q['category']??null)==='love'&&($q['mode']??null)==='partner'){
+        // Keep the existing owner and origin checks above. Only the Love category changes provider.
+        if($moment!==null&&$moment!==''&&!omDate(substr($moment,0,10)))
+            omReply(400,['ok'=>false,'error'=>'INVALID_MOMENT']);
+        $asOf=$moment!==null&&$moment!==''?substr($moment,0,10):(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
+        if($birth>$asOf||$other>$asOf)omReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
+        if(function_exists('set_time_limit'))@set_time_limit(125);
+        require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-love001.php';
+        $answer=momLoveGenerate($birth,$other,$asOf,$id,(string)$q['title']);
+        header('X-Numi-Moment-AI: gemini');
+        omReply(200,['ok'=>true,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview',
+          'question_id'=>$id,'question'=>$q['title'],'answer'=>$answer]);
+    }
     $configPath=dirname(__DIR__,3).'/private/numi-moment-groq/config.local.php';
     if(!is_file($configPath))omReply(503,['ok'=>false,'error'=>'GROQ_CONFIG_NOT_READY']);
     $config=require $configPath;$key=is_array($config)?($config['groq_api_key']??null):null;

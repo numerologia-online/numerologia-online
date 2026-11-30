@@ -7,7 +7,7 @@
   const resultsTitle=$("results-title"), resultsMsg=$("results-message");
   const showMore=$("show-more"), showAll=$("show-all");
   const catalogStatus=$("moment-catalog-status"), catalogRetry=$("moment-catalog-retry");
-  let catalog=null, active=null, visibleCount=25, ownerMode=false;
+  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false, salesChecked=false;
   const panel=$("questions-panel"), explore=grid.parentElement;
   // The 25 "Любовь и чувства" answers expand inside the catalogue for the verified owner.
   // The public purchase gate and all other questions remain unchanged.
@@ -75,6 +75,20 @@
     if(value!==undefined)el.textContent=value;
     return el;
   };
+  function updateTopicLabels(){
+    for(const group of grid.querySelectorAll('.moment-topic-group')){
+      const available=group.dataset.category==='love'&&loveSales;
+      const pending=group.dataset.category==='love'&&!salesChecked;
+      group.classList.toggle('is-available',available);
+      group.classList.toggle('is-unavailable',!available&&!pending);
+      const state=group.querySelector('.category-state');
+      const button=group.querySelector('.category');
+      if(!state||!button)continue;
+      state.textContent=available?'Доступно':pending?'Проверяем':'В разработке';
+      const cat=catalog.categories.find(c=>c.id===group.dataset.category);
+      button.setAttribute('aria-label',cat.title+', '+cat.count+' вопросов, '+state.textContent);
+    }
+  }
   function renderCategories(){
     // Keep one panel and its original date inputs when switching topics.
     explore.append(panel);
@@ -88,13 +102,16 @@
       button.setAttribute("aria-expanded",String(expanded));
       button.setAttribute("aria-label",cat.title+", "+cat.count+" вопросов");
       if(expanded)button.setAttribute("aria-controls",panel.id);
-      button.append(elem("span","category-icon",cat.icon),elem("strong","category-title",cat.title),elem("span","category-count",String(cat.count)));
+      const meta=elem('span','category-meta');
+      meta.append(elem('span','category-count',String(cat.count)),elem('span','category-state'));
+      button.append(elem("span","category-icon",cat.icon),elem("strong","category-title",cat.title),meta);
       button.addEventListener("click",()=>selectTopic(expanded?null:cat.id,true));
       group.append(button);
       if(expanded)group.append(panel);
       grid.append(group);
     });
     panel.hidden=!active;
+    updateTopicLabels();
   }
   function selectTopic(id,fromClick=false){
     if(id!==null&&!catalog.categories.some(cat=>cat.id===id))return;
@@ -137,50 +154,47 @@
       window.location.assign(url);
     }
   }
-  function addLoveAnswerActions(container,q,answer,self,other){
+  function addLoveAnswerActions(container,q,answer,self,other,entitlement=null){
     const report='✨ 300 вопросов о жизни\nВопрос: '+q.title+'\nВаша дата рождения: '+self+
       '\nДата рождения мужчины: '+other+'\n\n'+answer+
       '\n\n✨ Нумерология онлайн\n🌐 '+siteLink+'\n🤖 '+botLink;
     const controls=elem('div','moment-answer-actions');
-    const save=elem('button','moment-answer-action moment-answer-save','❤️ Сохранить в Telegram');
-    const share=elem('button','moment-answer-action moment-answer-share','💌 Поделиться');
+    const save=elem('button','moment-answer-action moment-answer-save');
+    const saveTitle=elem('strong','moment-save-title','Сохранить в боте Telegram');
+    const saveHint=elem('span','moment-save-hint','Чтобы не потерять ответ');
+    save.append(saveTitle,saveHint);
+    const share=elem('button','moment-answer-action moment-answer-share');
+    const envelope=elem('span','moment-share-envelope','💌');
+    envelope.setAttribute('aria-hidden','true');
+    share.append(envelope,elem('span','','Отправить подружке'));
     save.type=share.type='button';
     const notice=elem('p','moment-answer-action-feedback');
     notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');notice.hidden=true;
     controls.append(save,share,notice);
     container.append(controls);
-    let ticketLink=null;
     save.addEventListener('click',async()=>{
-      if(ticketLink){openTelegramLink(ticketLink);return;}
-      if(report.length>3800){
-        notice.textContent='Ответ слишком длинный для сохранения одним сообщением Telegram.';
-        notice.hidden=false;return;
-      }
-      save.disabled=true;
-      notice.hidden=false;notice.textContent='Готовлю сохранение в Telegram…';
-      const controller=new AbortController();
-      const timer=window.setTimeout(()=>controller.abort(),14000);
+      if(report.length>3800){notice.textContent='Ответ слишком длинный для одного сообщения.';notice.hidden=false;return;}
+      save.disabled=true;notice.hidden=false;notice.textContent='Сохраняю в Telegram…';
       try{
-        // Reuse the same saving-ticket flow as "Мужчина или Red Flag".
-        const response=await fetch('/api/redflag-save.php',{
-          method:'POST',mode:'cors',cache:'no-store',
+        const response=await fetch(entitlement?'./paid-save.php':'./owner-save.php',{
+          method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({action:'create',text:report}),
-          signal:controller.signal
+          body:JSON.stringify(entitlement?{entitlement_id:entitlement}:{question_id:q.id,text:report})
         });
         const data=await response.json();
-        if(!response.ok||data?.ok!==true||!/^r_[A-Za-z0-9_-]{32}$/.test(data?.ticket||'')){
-          throw new Error('TICKET_UNAVAILABLE');
+        if(!response.ok||data?.ok!==true){
+          if(data?.error==='TELEGRAM_NOT_LINKED'){
+            notice.textContent='Привяжи Telegram в личном кабинете или выбери «Отправить».';
+          }else if(data?.error==='TELEGRAM_SEND_FAILED'){
+            notice.textContent='Бот не смог отправить сообщение. Открой бота, нажми «Начать» и повтори.';
+          }else notice.textContent='Не удалось сохранить. Попробуй ещё раз.';
+          return;
         }
-        ticketLink=botLink+'?start='+encodeURIComponent(data.ticket);
-        save.textContent='🤖 Открыть бота с ответом';
-        notice.textContent='Ссылка готова. В боте нажми «Начать», чтобы сохранить ответ.';
-        openTelegramLink(ticketLink);
-      }catch(_){
-        notice.textContent='Не получилось подготовить ссылку. Попробуй ещё раз.';
-      }finally{
-        window.clearTimeout(timer);save.disabled=false;
-      }
+        notice.textContent='Ответ сохранён в Telegram.';
+        saveTitle.textContent='✓ Сохранено в боте Telegram';
+        saveHint.textContent='Ответ уже в твоём Telegram';
+      }catch(_){notice.textContent='Не удалось сохранить. Попробуй ещё раз.';}
+      finally{save.disabled=false;}
     });
     share.addEventListener('click',async()=>{
       if(navigator.share){
@@ -214,7 +228,27 @@
     body.hidden=false;
     body.replaceChildren();
     const self=pairSelf.value,other=pairOther.value;
-    const key=q.id+'|'+self+'|'+other;
+    const moment=localQuestionMoment();
+    const key=q.id+'|'+self+'|'+other+'|'+moment.slice(0,10);
+    if(!ownerMode){
+      const requestId=++loveRequestVersion;
+      const slot=elem('div','moment-paid-purchase');
+      body.append(slot);
+      const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),other_date:isoDate(other),question_date:moment.slice(0,10)};
+      try{
+        const {showInlinePurchase}=await import('/wallet-client.js');
+        if(requestId!==loveRequestVersion||openLoveId!==q.id||!slot.isConnected)return;
+        await showInlinePurchase(itemForSale,slot,(material,entitlement)=>{
+          if(requestId!==loveRequestVersion||openLoveId!==q.id||!slot.isConnected)return;
+          if(!entitlement){slot.replaceChildren(elem('p','moment-answer-error','Обнови страницу для проверки владельца.'));return;}
+          const answer=material.sections.flatMap(s=>s.paragraphs||[]).join('\n\n');
+          if(!answer.trim()){slot.replaceChildren(elem('p','moment-answer-error','Ответ сохранён. Открой его в личном кабинете.'));return;}
+          body.replaceChildren(elem('div','moment-answer-text',answer));
+          addLoveAnswerActions(body,q,answer,self,other,entitlement);
+        });
+      }catch(_){if(requestId===loveRequestVersion&&slot.isConnected)slot.replaceChildren(elem('p','moment-answer-error','Не удалось открыть покупку. Попробуй ещё раз.'));}
+      return;
+    }
     const cached=loveAnswers.get(key);
     if(cached){
       body.append(elem('div','moment-answer-text',cached));
@@ -230,7 +264,7 @@
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         body:JSON.stringify({
           question_id:q.id,birth_date:isoDate(self),other_date:isoDate(other),
-          moment:localQuestionMoment()
+          moment:moment
         })
       });
       const data=await response.json();
@@ -273,7 +307,7 @@
         elem("span","question-name",q.title),
         elem("span","moment-question-chevron","›")
       );
-      if(ownerMode && q.category==='love' && q.mode==='partner'){
+      if((ownerMode||loveSales) && q.category==='love' && q.mode==='partner'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');
         body.hidden=true;
@@ -321,6 +355,22 @@
     if(typeof dialog.showModal==="function")dialog.showModal();
     else alert("Вопрос в разработке. Покупка пока недоступна.");
   }
+  async function verifySales(){
+    try{
+      const response=await fetch('./sales-status.php',{cache:'no-store',credentials:'same-origin'});
+      const status=await response.json();
+      loveSales=response.ok&&status?.ok===true&&status?.love===true;
+    }catch(_){loveSales=false;}
+    finally{
+      salesChecked=true;
+      const note=document.querySelector('.moment-preview-status');
+      if(note)note.textContent=loveSales?'Цена за ответ. Любовь и чувства: 25 вопросов доступны.':'Цена за ответ. Доступность разделов уточняется.';
+      if(catalog){
+        updateTopicLabels();
+        if(active==='love'&&!panel.hidden&&!ownerMode)renderQuestions();
+      }
+    }
+  }
   async function verifyOwner(){
     try{
       const response=await fetch("./owner-ai.php",{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
@@ -356,6 +406,7 @@
       catalog=data;
       renderCategories();
       void verifyOwner();
+      void verifySales();
       if(catalogStatus)catalogStatus.hidden=true;
       const topic=new URLSearchParams(location.search).get("category");
       if(topic&&data.categories.some(c=>c.id===topic)){

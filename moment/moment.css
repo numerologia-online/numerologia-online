@@ -430,3 +430,63 @@ body.moment-book-page{background:#edf2e9;color:#173e31}
 .moment-book-page .explore .moment-static-topic ol{margin:0;padding:4px 12px 8px 32px;background:#fff}
 .moment-book-page .explore .moment-static-topic li{font:500 15px/1.4 system-ui,sans-serif;color:#173e31;border-color:#e4e9df}
 @media(max-width:350px){.moment-book-page .shell{width:calc(100% - 22px)}.moment-book-page .explore button.category .category-title{font-size:14px}.moment-book-page .moment-pair-grid{grid-template-columns:1fr}}
+
+/* Love 25 editorial refresh: compact dates, stronger emerald and gold hierarchy. */
+.moment-book-page main{background:linear-gradient(180deg,#f7f2e6 0,#e1ecdf 430px,#edf3e9 100%)}
+.moment-book-page .moment-topic-group{border-color:#b4c6b5;border-radius:12px}
+.moment-book-page .explore button.category.active{background:#236044;color:#fff}
+.moment-book-page .explore button.category.active .category-title,.moment-book-page .explore button.category.active .category-count{color:#fff}
+.moment-book-page .explore button.category.active .category-icon,.moment-book-page .explore button.category.active::after{color:#f5d894}
+.moment-book-page .moment-pair-dates{padding:10px 11px;margin:2px 0 11px;background:#edf5ed;border-color:#bad1bc;border-radius:10px}
+.moment-book-page .moment-pair-intro{margin-bottom:8px;gap:2px}
+.moment-book-page .moment-pair-intro strong{font:650 16px/1.2 system-ui,sans-serif}
+.moment-book-page .moment-pair-intro span{font-size:11px;color:#52745f}
+.moment-book-page .moment-pair-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:9px}
+.moment-book-page .moment-pair-grid label{display:grid;grid-template-rows:16px 42px;gap:3px;white-space:nowrap;font-size:12px;line-height:16px}
+.moment-book-page .moment-pair-grid input{height:42px;min-height:42px;padding:7px 8px;border-color:#adc5b1;font-size:16px}
+.moment-book-page .moment-pair-change{margin-top:7px;font-size:12px;color:#80602e}
+.moment-book-page .explore .question-list{gap:4px}
+.moment-book-page .explore .question-entry.moment-soon-question{padding:9px 8px;border:1px solid #dfe7d9;border-radius:8px;min-height:45px}
+.moment-book-page .explore .moment-inline-item.is-open>.question-entry{background:#164a34;border:1px solid #164a34;border-radius:9px}
+.moment-book-page .explore .moment-inline-item.is-open .question-name{font:650 16px/1.35 system-ui,sans-serif;color:white}
+.moment-book-page .explore .moment-inline-item.is-open .question-index,.moment-book-page .explore .moment-inline-item.is-open .moment-question-chevron{color:#f1ce7f}
+.moment-book-page .explore .moment-inline-answer{margin:5px 0 7px;padding:13px 12px;border:1px solid #c8ae77;border-radius:10px;background:#fffefa}
+.moment-book-page .moment-answer-text{font:400 15px/1.52 system-ui,sans-serif;white-space:pre-wrap}
+.moment-book-page .moment-answer-actions{display:grid;grid-template-columns:1.35fr 1fr;margin-top:12px;padding-top:10px;gap:7px}
+.moment-book-page .moment-answer-action-feedback{grid-column:1/-1}
+.moment-book-page .moment-answer-action{font-size:12px;padding:8px 5px}
+.moment-book-page .moment-answer-share{border-color:#c8ae77;background:#fff7e6;color:#64491c}
+@media(max-width:350px){.moment-book-page .moment-pair-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.moment-book-page .moment-pair-grid input{font-size:14px}}
+
+/* Category depth and availability: scoped to the Moment catalogue. */
+.moment-book-page .explore .category-grid,.moment-book-page #category-grid>.moment-static-catalog{gap:7px}
+.moment-book-page .moment-topic-group,.moment-book-page .explore .moment-static-topic{border:1px solid #aebfad;border-radius:12px;background:#fff;box-shadow:0 3px 8px #183e3112}
+.moment-book-page .explore button.category,.moment-book-page .explore .moment-static-topic summary{min-height:53px;padding:9px 11px;background:linear-gradient(145deg,#e1eadc 0%,#cbdcc9 100%);box-shadow:inset 0 1px 0 #ffffffa6;gap:8px;grid-template-columns:23px minmax(0,1fr) auto 14px;transition:background .2s,box-shadow .2s}
+.moment-book-page .explore button.category:hover,.moment-book-page .explore button.category:focus-visible{background:linear-gradient(145deg,#e6eee0,#c6d9c6);box-shadow:inset 0 1px 0 #fff}
+.moment-book-page .explore .category-meta{grid-column:3;grid-row:1;display:grid;justify-items:end;gap:4px;white-space:nowrap;line-height:1.15}
+.moment-book-page .explore .category-meta .category-count{grid-column:auto;grid-row:auto}
+.moment-book-page .explore .category-state{display:flex;align-items:center;gap:4px;color:#46634e;font:600 10px/1.2 system-ui,sans-serif}
+.moment-book-page .explore .is-unavailable .category-state::before{content:"";display:inline-block;width:7px;height:6px;border:1px solid currentColor;border-radius:1px;box-shadow:0 -4px 0 -2px currentColor;position:relative}
+.moment-book-page .explore .is-available>.category,.moment-book-page .explore .is-available>.category:hover,.moment-book-page .explore .is-available>.category:focus-visible,.moment-book-page .explore .is-available>.category.active{background:linear-gradient(145deg,#39775a 0%,#20543c 56%,#143f2c 100%);box-shadow:inset 0 1px 0 #ffffff38,inset 0 -2px 0 #0b2b2638;color:#fff}
+.moment-book-page .explore .is-available{border-color:#38684c;box-shadow:0 4px 10px #173e312c}
+.moment-book-page .explore .is-available>.category .category-title,.moment-book-page .explore .is-available>.category .category-count{color:#fff}
+.moment-book-page .explore .is-available>.category .category-icon,.moment-book-page .explore .is-available>.category::after,.moment-book-page .explore .is-available .category-state{color:#f7d99a}
+.moment-book-page .explore .is-available .category-state::before{content:"✓";font-size:11px}
+.moment-book-page .explore .is-unavailable>.category.active,.moment-book-page .explore .moment-static-topic[open] summary{background:linear-gradient(145deg,#b9cfb8,#a3bda5);color:#173e31}
+.moment-book-page .explore .is-unavailable>.category.active .category-title,.moment-book-page .explore .is-unavailable>.category.active .category-count{color:#173e31}
+.moment-book-page .explore .is-unavailable>.category.active .category-icon,.moment-book-page .explore .is-unavailable>.category.active::after{color:#87632e}
+.moment-book-page .explore button.category::after{transition:transform .23s ease}
+.moment-book-page .explore .moment-topic-group.is-open>.questions-panel:not([hidden]),.moment-book-page .explore .moment-static-topic[open]>ol{animation:momentReveal .28s ease-out both}
+.moment-book-page .explore .moment-inline-item.is-open>.moment-inline-answer:not([hidden]),.moment-book-page .moment-answer-text{animation:momentReveal .24s ease-out both}
+@keyframes momentReveal{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:350px){.moment-book-page .explore button.category{padding:9px 8px;gap:6px}.moment-book-page .explore .category-state{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.moment-book-page .explore button.category,.moment-book-page .explore button.category::after{transition:none}.moment-book-page .explore .moment-topic-group.is-open>.questions-panel:not([hidden]),.moment-book-page .explore .moment-static-topic[open]>ol,.moment-book-page .explore .moment-inline-item.is-open>.moment-inline-answer:not([hidden]),.moment-book-page .moment-answer-text{animation:none}}
+
+/* Stacked, touch-friendly actions beneath each finished answer. */
+.moment-book-page .moment-answer-actions{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:15px;padding-top:12px}
+.moment-book-page .moment-answer-action{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 10px;font:650 14px/1.35 system-ui,sans-serif;border-radius:10px}
+.moment-book-page .moment-answer-save{flex-direction:column;gap:3px;min-height:66px;padding:14px 10px;background:linear-gradient(145deg,#347256,#194532);box-shadow:inset 0 1px 0 #ffffff35,0 3px 7px #183e3124}
+.moment-book-page .moment-save-title{font:650 14px/1.3 system-ui,sans-serif}
+.moment-book-page .moment-save-hint{font:400 12px/1.3 system-ui,sans-serif;color:#e3efe3}
+.moment-book-page .moment-answer-share{background:linear-gradient(145deg,#fffdf5,#f7edda);box-shadow:inset 0 1px 0 #fff;min-height:50px}
+.moment-book-page .moment-share-envelope{font-size:19px;line-height:1}
