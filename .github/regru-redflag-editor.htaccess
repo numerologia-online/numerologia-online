@@ -1,0 +1,5 @@
+# BEGIN NUMI RED FLAG EDITOR DATA
+<FilesMatch "(?i)^(?:(?:infidelity|intimacy|sexuality)-knowledge-v1\.json|intimacy-knowledge-prompt-v1\.md|catalog\.json|care-or-control\.json|unified-question-answers-v1\.json)$">
+    Require all denied
+</FilesMatch>
+# END NUMI RED FLAG EDITOR DATA
