@@ -26,7 +26,7 @@ def write(path,data):
     f.rename(temp,path)
     if read(path)!=data:raise RuntimeError('READBACK_MISMATCH')
 mapping={private+n:root/'account-service'/('referrals-schema.sql' if n=='referrals-schema.sql' else 'private/'+n) for n in private_files}
-mapping.update({site+target:root+source for source,target in public_files.items()})
+mapping.update({site+target:root/source for source,target in public_files.items()})
 # The checkout is not activated if any server file differs from the known baseline.
 known={'core.php':'b9aa628bf845bf132510ff82eb5970623ad5d1da6949b2185f925edad2cbfac6','wallet-real.php':'f18a0702e13b75456187efbd080fba6f13e7ad76d5f6e9228e499dbfb955a6f1','wallet-real-payment.php':'0b3b52e4cf4330a289d4992fd7ef8e7b4cb32cb3ba4a38b4eef8e3274757ca5a','fulfillment.php':'163e1ff1a9fea091c0b217bb601a08c5103fa98a27e17cd4411a0c268f35ad88','moment-love-paid.php':'8bff19a4916867819913bab24572cad1d4d6e1b9384236b8d887f8f4fafb2717'}
 original={path:read(path) for path in mapping}
