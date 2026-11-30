@@ -26,15 +26,14 @@ jobs:
           python3 -u - <<'PY'
           import json,os,ssl,ftplib,socket,re,io,pathlib,subprocess
           code='3-19-22'
-          base='ca5d2d88781b9c2ad6aea8a2f087352599b3a0bf'
+          base='ee665ce70b3b139425df98b4234f651ee0130d6a'
           paths=['karmic-tails.md','pro/karmic-tail-deepening-a.json']
           def prior(p):return subprocess.check_output(['git','show',base+':'+p])
           before=[prior(p) for p in paths]
           source=[pathlib.Path(p).read_bytes() for p in paths]
           old_title='## 3-19-22 «Свет без опоры»'.encode()
           new_title='## 3-19-22 «Нерождённое дитя»'.encode()
-          assert before[0].count(old_title)==1
-          assert before[0].replace(old_title,new_title,1)==source[0]
+          assert before[0]==source[0] and source[0].count(new_title)==1
           old=json.loads(before[1]);new=json.loads(source[1])
           old_entry=old['entries'].pop(code);new_entry=new['entries'].pop(code)
           reading=new_entry['approvedReading']
@@ -52,7 +51,7 @@ jobs:
           root=home+'/private/numi-life-sources-20261116/'
           targets=[root+'karmic-tails.md',root+'karmic-tail-deepening-a.json']
           backup=home+'/site-safeguard-backups'
-          tag='karma-31922-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          tag='karma-31922-revised-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
           def read(p):
               b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
           def put(p,data):
