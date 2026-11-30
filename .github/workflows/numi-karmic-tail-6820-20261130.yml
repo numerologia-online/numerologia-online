@@ -1,4 +1,4 @@
-name: Publish approved karmic tail 8-11-15 only
+name: Publish approved karmic tail 4-12-16 only
 on:
   push:
     branches: [main]
@@ -25,14 +25,14 @@ jobs:
         run: |
           python3 -u - <<'PY'
           import json,os,ssl,ftplib,socket,re,io,pathlib,subprocess
-          code='8-11-15'
-          base='bda9b7016d73d51bd974471da2bf4b177bc5ed99'
-          paths=['karmic-tails.md','pro/karmic-tail-deepening-b.json']
+          code='4-12-16'
+          base='203cfb56028039d7976ecf06c49da5a527f7fe97'
+          paths=['karmic-tails.md','pro/karmic-tail-deepening-a.json']
           def prior(p):return subprocess.check_output(['git','show',base+':'+p])
           before=[prior(p) for p in paths]
           source=[pathlib.Path(p).read_bytes() for p in paths]
-          old_title='## 8-11-15 «Сила и искушение»'.encode()
-          new_title='## 8-11-15 «Физическая агрессия»'.encode()
+          old_title='## 4-12-16 «Император»'.encode()
+          new_title='## 4-12-16 «Император»'.encode()
           assert before[0].count(old_title)==1
           assert before[0].replace(old_title,new_title,1)==source[0]
           old=json.loads(before[1]);new=json.loads(source[1])
@@ -50,9 +50,9 @@ jobs:
           ftp.connect(ptr,21);ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);ftp.prot_p();ftp.set_pasv(True)
           home=ftp.pwd().rstrip('/')
           root=home+'/private/numi-life-sources-20261116/'
-          targets=[root+'karmic-tails.md',root+'karmic-tail-deepening-b.json']
+          targets=[root+'karmic-tails.md',root+'karmic-tail-deepening-a.json']
           backup=home+'/site-safeguard-backups'
-          tag='karma-81115-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          tag='karma-41216-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
           def read(p):
               b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
           def put(p,data):
@@ -84,7 +84,7 @@ jobs:
                   assert all(read(p)==desired[i] for i,p in enumerate(targets))
                   assert json.loads(read(targets[1]))['entries'][code]['approvedReading']==reading
                   assert new_title in read(targets[0])
-                  print('VERIFIED: 8-11-15 title and five approved sections; all other entries unchanged; private sources only')
+                  print('VERIFIED: 4-12-16 title and five approved sections; all other entries unchanged; private sources only')
               except BaseException:
                   for i in reversed(touched):replace(targets[i],live[i],i)
                   raise
