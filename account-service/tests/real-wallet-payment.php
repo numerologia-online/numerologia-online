@@ -397,14 +397,10 @@ $wrongQuote=naRealWalletQuote($db,$licenseAccount,
     ['product_code'=>'life_full','birth_date'=>'1986-09-10'],$splitReady);
 assertReal($wrongQuote['owned']===false,
     'another birth date cannot inherit a purchased report');
-// A child report now requires a minor's date. Test both the age guard and scope.
-try {
-    naRealWalletQuote($db,$licenseAccount,
-        ['product_code'=>'child_full_v1','birth_date'=>'1986-09-09'],$splitReady);
-    throw new RuntimeException('Adult date unexpectedly accepted for child report');
-} catch(InvalidArgumentException $e) {
-    assertReal($e->getMessage()==='CHILD_AGE_REQUIRED','adult birth date rejected for child report');
-}
+// Preserve production policy: report type, not age, determines ownership.
+$adultChild=naRealWalletQuote($db,$licenseAccount,
+    ['product_code'=>'child_full_v1','birth_date'=>'1986-09-09'],$splitReady);
+assertReal(!$adultChild['owned'],'child report does not inherit life report for same date');
 $childBirth=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-8 years')->format('Y-m-d');
 $wrongKind=naRealWalletQuote($db,$licenseAccount,
     ['product_code'=>'child_full_v1','birth_date'=>$childBirth],$splitReady);
@@ -608,31 +604,9 @@ $count->execute([$subAccountId]);
 assertReal((int)$count->fetchColumn()===2,
     'initial membership plus single renewal yields exactly two entitlements');
 
-$school=naLiveSubscriptionStart($db,$subAccount,$subConfig,'school_week',
-    'school@example.test','recurring-school-start-001',$simulatedSend);
-$schoolPay=$school['payment_id'];
-$providerPayments[$schoolPay]['status']='succeeded';
-$providerPayments[$schoolPay]['paid']=true;
-$providerPayments[$schoolPay]['receipt_registration']='succeeded';
-$providerPayments[$schoolPay]['payment_method']=[
-    'type'=>'bank_card','saved'=>true,'id'=>'mock-school-card'];
-$schoolPaid=naLiveSubscriptionSync($db,$subConfig,$school['checkout_id'],$subAccountId,$simulatedRead);
-assertReal($schoolPaid['status']==='paid'&&$schoolPaid['auto_renew']===true
-    &&($providerRequests[2]['body']['amount']['value']??null)==='149.00',
-    'independent school subscription has weekly price and its own card');
-naRealWalletCancelSubscription($db,$subAccount,'school_week');
-$schoolAfter=$db->prepare("SELECT auto_renew,payment_method_id,cancelled_at
-    FROM numi_subscription_settings WHERE account_id=? AND product_code='school_week'");
-$schoolAfter->execute([$subAccountId]);$schoolPrefs=$schoolAfter->fetch(PDO::FETCH_ASSOC);
-$rows->execute([$subAccountId]);$clubAfter=$rows->fetch(PDO::FETCH_ASSOC);
-assertReal((int)$schoolPrefs['auto_renew']===0
-    &&$schoolPrefs['payment_method_id']===null
-    &&$schoolPrefs['cancelled_at']!==null
-    &&(int)$clubAfter['auto_renew']===1
-    &&naRealWalletHasAccess($db,$subAccount,'school_week','school'),
-    'cancel school unlinks its card but keeps paid access and independent club renewal');
-assertReal(naLiveSubscriptionRenewIntent($db,$subConfig,$subAccountId,'school_week')===null,
-    'canceled school never initiates a future charge');
+// School is closed in the current catalog. Never reopen it to satisfy old tests.
+expectReal(fn()=>naLiveSubscriptionStart($db,$subAccount,$subConfig,'school_week',
+    'school@example.test','recurring-school-start-001',$simulatedSend),'SUBSCRIPTION_PRODUCT_UNAVAILABLE');
 
 // Detect starvation: 20 valid future subscribers must not hide the 21st
 // already-expired subscriber from a bounded scheduled worker.
@@ -675,9 +649,9 @@ function subscriptionMockAccount(PDO $db,string $id,string $email): array {
     return ['id'=>$id];
 }
 $cancelling=subscriptionMockAccount($db,'00000000-0000-4000-8000-000000000108','cancel@example.test');
-$pendingCancel=naLiveSubscriptionStart($db,$cancelling,$subConfig,'school_week',
+$pendingCancel=naLiveSubscriptionStart($db,$cancelling,$subConfig,'club_month',
     'cancel@example.test','cancel-during-first-payment',$simulatedSend);
-naRealWalletCancelSubscription($db,$cancelling,'school_week');
+naRealWalletCancelSubscription($db,$cancelling,'club_month');
 $providerPayments[$pendingCancel['payment_id']]['status']='succeeded';
 $providerPayments[$pendingCancel['payment_id']]['paid']=true;
 $providerPayments[$pendingCancel['payment_id']]['receipt_registration']='succeeded';
@@ -686,11 +660,11 @@ $providerPayments[$pendingCancel['payment_id']]['payment_method']=[
 $cancelSettled=naLiveSubscriptionSync($db,$subConfig,$pendingCancel['checkout_id'],
     $cancelling['id'],$simulatedRead);
 assertReal($cancelSettled['status']==='paid'&&$cancelSettled['auto_renew']===false
-    &&naRealWalletHasAccess($db,$cancelling,'school_week','school')
-    &&naLiveSubscriptionRenewIntent($db,$subConfig,$cancelling['id'],'school_week')===null,
+    &&naRealWalletHasAccess($db,$cancelling,'club_month','club')
+    &&naLiveSubscriptionRenewIntent($db,$subConfig,$cancelling['id'],'club_month')===null,
     'cancel during pending first payment keeps paid access but cannot reactivate renewal');
 $cancelPref=$db->prepare("SELECT payment_method_id FROM numi_subscription_settings
-    WHERE account_id=? AND product_code='school_week'");
+    WHERE account_id=? AND product_code='club_month'");
 $cancelPref->execute([$cancelling['id']]);
 assertReal($cancelPref->fetchColumn()===null,
     'a cancellation during payment wins over later provider saved-card response');
@@ -707,7 +681,7 @@ assertReal($cancelledPayment['status']==='cancelled'
     'canceled initial payment never grants membership or future charges');
 
 $noSavedCard=subscriptionMockAccount($db,'00000000-0000-4000-8000-000000000110','nosave@example.test');
-$noSave=naLiveSubscriptionStart($db,$noSavedCard,$subConfig,'school_week',
+$noSave=naLiveSubscriptionStart($db,$noSavedCard,$subConfig,'club_month',
     'nosave@example.test','card-not-saved-case-001',$simulatedSend);
 $providerPayments[$noSave['payment_id']]['status']='succeeded';
 $providerPayments[$noSave['payment_id']]['paid']=true;
@@ -717,7 +691,7 @@ $providerPayments[$noSave['payment_id']]['payment_method']=[
 $noSaveResult=naLiveSubscriptionSync($db,$subConfig,$noSave['checkout_id'],
     $noSavedCard['id'],$simulatedRead);
 assertReal($noSaveResult['status']==='paid'&&$noSaveResult['auto_renew']===false
-    &&naRealWalletHasAccess($db,$noSavedCard,'school_week','school'),
+    &&naRealWalletHasAccess($db,$noSavedCard,'club_month','club'),
     'no saved provider card means paid access but no future renewal consent');
 
 $badProvider=subscriptionMockAccount($db,'00000000-0000-4000-8000-000000000111','badpay@example.test');

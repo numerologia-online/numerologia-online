@@ -1,5 +1,13 @@
 <?php
 declare(strict_types=1);
+if(($argv[1]??'')==='--concurrent'){
+    require __DIR__.'/../private/core.php';require __DIR__.'/../private/wallet-real.php';
+    $v=json_decode(base64_decode($argv[2]),true,32,JSON_THROW_ON_ERROR);
+    $db=new PDO(getenv('NUMI_TEST_MYSQL_DSN'),getenv('NUMI_TEST_MYSQL_USER'),getenv('NUMI_TEST_MYSQL_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+    try{$r=naRealWalletBuy($db,$v['account'],$v['config'],$v['item'],$v['key'],static fn()=>true,1000);echo json_encode(['ok'=>true,'id'=>$r['entitlement_id']]);}
+    catch(Throwable $e){echo json_encode(['error'=>$e->getMessage()]);}
+    exit;
+}
 // Disposable MySQL only. Reuse full existing money/subscription regression suite first.
 require __DIR__.'/real-wallet.php';
 require_once __DIR__.'/../private/fulfillment.php';
@@ -65,6 +73,31 @@ try{
     $db->prepare("UPDATE numi_orders o JOIN numi_entitlements e ON e.order_id=o.id SET o.status='refunded',e.status='revoked' WHERE e.id=?")->execute([$free['entitlement_id']]);
     $db->commit();
     assertReal(nrRedemptionBalance($db,$id)===2000&&!naRealWalletHasAccess($db,$account,'redflag_question',$resource),'refund returns bonus and revokes access');
+    // Two real PDO processes contend for the same locked account.
+    $race=function(array $items,array $keys)use($db,$id,$account,$good):array{
+        $db->beginTransaction();$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE')->execute([$id]);
+        $children=[];
+        foreach($items as $i=>$one){
+            $payload=base64_encode(json_encode(['account'=>$account,'config'=>$good,'item'=>$one,'key'=>$keys[$i]]));
+            $proc=proc_open([PHP_BINARY,__FILE__,'--concurrent',$payload],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+            if(!is_resource($proc))throw new RuntimeException('CONCURRENT_PROCESS_FAILED');
+            fclose($pipes[0]);$children[]=[$proc,$pipes];
+        }
+        usleep(250000);$db->commit();$out=[];
+        foreach($children as [$proc,$pipes]){
+            $out[]=json_decode(stream_get_contents($pipes[1]),true,32,JSON_THROW_ON_ERROR);
+            $err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
+            assertReal(proc_close($proc)===0&&$err==='','concurrent process clean');
+        }
+        return $out;
+    };
+    $item['birth_date']='1986-09-20';$item['expected_bonus_kopeks']=1000;
+    $same=$race([$item,$item],['ref-concurrent-same-0001','ref-concurrent-same-0001']);
+    assertReal(($same[0]['id']??null)!==null&&$same[0]['id']===($same[1]['id']??null)&&nrRedemptionBalance($db,$id)===1000,'concurrent same key debits once');
+    $second=$item;$second['birth_date']='1986-09-21';$third=$item;$third['birth_date']='1986-09-22';
+    $different=$race([$second,$third],['ref-concurrent-two-0001','ref-concurrent-two-0002']);
+    assertReal(count(array_filter($different,fn($r)=>($r['ok']??false)))===1&&nrRedemptionBalance($db,$id)===0,'concurrent different keys cannot overspend');
+    echo "REFERRAL_CONCURRENT_IDEMPOTENCY_AND_OVERSPEND_PASS\n";
     unlink($flags[1]);clearstatcache();
     assertReal(nrAvailable($db,$id)===0,'discount kill switch');
     assertReal(naRealWalletHasAccess($db,$account,'club_month','club'),'kill switch preserves existing subscription');
