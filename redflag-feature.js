@@ -299,6 +299,15 @@ const showError = (message) => {
   error.textContent = message;
   error.hidden = false;
   birthDateInput.setAttribute("aria-invalid", "true");
+  if (!parseRedFlagDate(birthDateInput.value)) {
+    // Focus without the browser's abrupt jump, then reveal the field and hint together.
+    birthDateInput.focus({ preventScroll: true });
+    form.style.scrollMarginTop = "24px";
+    form.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center"
+    });
+  }
 };
 
 const clearError = () => {
@@ -1308,7 +1317,6 @@ form.addEventListener("submit", async (event) => {
     showError(birthDateInput.value.trim()
       ? "Введите существующую дату в формате ДД.ММ.ГГГГ."
       : "Введите дату рождения мужчины.");
-    birthDateInput.focus();
     return;
   }
 
