@@ -1,4 +1,4 @@
-name: Publish approved karmic tail 6-8-20 only
+name: Publish approved karmic tail 9-18-9 only
 on:
   push:
     branches: [main]
@@ -25,14 +25,14 @@ jobs:
         run: |
           python3 -u - <<'PY'
           import json,os,ssl,ftplib,socket,re,io,pathlib,subprocess
-          code='6-8-20'
-          base='c3e75d804059f5b5b5e4a2c5765c5a79a7ab2bed'
+          code='9-18-9'
+          base='0081afdaf3a3f52d52c9eb4d63424dc7ba35bcd9'
           paths=['karmic-tails.md','pro/karmic-tail-deepening-b.json']
           def prior(p):return subprocess.check_output(['git','show',base+':'+p])
           before=[prior(p) for p in paths]
           source=[pathlib.Path(p).read_bytes() for p in paths]
-          old_title='## 6-8-20 «Семейный долг»'.encode()
-          new_title='## 6-8-20 «Позор рода»'.encode()
+          old_title='## 9-18-9 «Отшельник в тумане»'.encode()
+          new_title='## 9-18-9 «Магическая жертва»'.encode()
           assert before[0].count(old_title)==1
           assert before[0].replace(old_title,new_title,1)==source[0]
           old=json.loads(before[1]);new=json.loads(source[1])
@@ -52,7 +52,7 @@ jobs:
           root=home+'/private/numi-life-sources-20261116/'
           targets=[root+'karmic-tails.md',root+'karmic-tail-deepening-b.json']
           backup=home+'/site-safeguard-backups'
-          tag='karma-6820-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          tag='karma-9189-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
           def read(p):
               b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
           def put(p,data):
@@ -84,7 +84,7 @@ jobs:
                   assert all(read(p)==desired[i] for i,p in enumerate(targets))
                   assert json.loads(read(targets[1]))['entries'][code]['approvedReading']==reading
                   assert new_title in read(targets[0])
-                  print('VERIFIED: 6-8-20 title and five approved sections; all other entries unchanged; private sources only')
+                  print('VERIFIED: 9-18-9 title and five approved sections; all other entries unchanged; private sources only')
               except BaseException:
                   for i in reversed(touched):replace(targets[i],live[i],i)
                   raise
