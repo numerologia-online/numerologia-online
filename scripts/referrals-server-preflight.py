@@ -1,5 +1,5 @@
 """Authenticated read-only production capability probe. Always removes the probe."""
-import ftplib,ssl,os,io,secrets,json,urllib.request,hashlib
+import ftplib,ssl,os,io,secrets,json,urllib.request,hashlib,pathlib
 f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=25)
 f.connect('server172.hosting.reg.ru',21)
 f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
@@ -21,8 +21,12 @@ try:
     f.storbinary('STOR '+root+'api/'+name,io.BytesIO(php.encode()))
     req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,headers={'X-Check-Token':token})
     print('SERVER_PREFLIGHT',json.load(urllib.request.urlopen(req,timeout=30)))
-    for path in ['core.php','wallet-real.php','wallet-real-payment.php','fulfillment.php','moment-love-paid.php']:
+    for path in ['core.php','wallet-real.php','wallet-real-payment.php','fulfillment.php','moment-love-paid.php','subscriptions.php','wallet-real-worker.php']:
         b=io.BytesIO();f.retrbinary('RETR '+private+path,b.write)
         print('LIVE_SHA256',path,hashlib.sha256(b.getvalue()).hexdigest())
+        target=pathlib.Path('live-code/account-service/private')/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(b.getvalue())
+    for path,remote in [('account-browser.js','account-browser.js'),('wallet-client.js','wallet-client.js'),('club-checkout.js','club-checkout.js'),('insights/public/numi-insights.php','api/numi-insights.php'),('insights/public/index.html','insights/index.html'),('insights/public/insights.js','insights/insights.js')]:
+        b=io.BytesIO();f.retrbinary('RETR '+root+remote,b.write)
+        target=pathlib.Path('live-code')/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(b.getvalue())
 finally:
     f.delete(root+'api/'+name);f.quit()
