@@ -1,0 +1,46 @@
+name: Refresh referral cabinet script immediately
+on:
+  push:
+    branches: [feature/referral-bonuses-20261128]
+    paths: [.github/workflows/numi-referrals-cabinet-refresh.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Update live cabinet script URL and verify uploaded bytes
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,re,secrets,urllib.request
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect('server172.hosting.reg.ru',21)
+          f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          def read(path):
+              b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+          def put(path,data):
+              f.storbinary('STOR '+path,io.BytesIO(data))
+              assert read(path)==data,'Readback failed'
+          source=read(root+'account-browser.js')
+          assert b'referral_status' in source and b'referralPanel' in source,'Referral cabinet absent'
+          old=read(root+'index.html')
+          new,count=re.subn(rb'(<script\s+[^>]*src=["\x27])(?:\./|/)?account-browser\.js(?:\?[^"\x27]*)?(["\x27])',rb'\1account-browser.js?v=referrals-live-20261130-1602\2',old)
+          assert count==1,'Expected one cabinet script'
+          backup=home+'/site-safeguard-backups/referral-cabinet-'+secrets.token_hex(8)
+          f.mkd(backup);put(backup+'/index.html',old)
+          try:
+              put(root+'index.html',new)
+              print('CABINET_SCRIPT_URL_UPDATED referral code present, exact index readback verified')
+          except BaseException:
+              put(root+'index.html',old);raise
+          finally:f.quit()
+          PY
