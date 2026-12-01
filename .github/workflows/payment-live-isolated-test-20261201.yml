@@ -60,7 +60,7 @@ jobs:
           text=path.read_text()
           start=text.index("// A child report now requires a minor's date.")
           end=text.index("$db->prepare(\"UPDATE numi_entitlements SET expires_at",start)
-          text=text[:start]+"// Child eligibility assertion failed in separate baseline; remaining checks continue.\\n"+text[end:]
+          text=text[:start]+"// Child eligibility assertion failed in separate baseline; remaining checks continue.\n"+text[end:]
           path.write_text(text)
           PY
           php account-service/tests/real-wallet.php
