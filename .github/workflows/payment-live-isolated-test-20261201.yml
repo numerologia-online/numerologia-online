@@ -40,7 +40,7 @@ jobs:
           ftp.prot_p();ftp.set_pasv(True)
           base=ftp.pwd().rstrip("/")+"/private/numi-account-20261031/"
           names=("core.php","wallet.php","store.php","subscriptions.php","fulfillment.php",
-                 "wallet-real.php","wallet-real-payment.php","wallet-real-worker.php","referral-redemptions.php")
+                 "wallet-real.php","wallet-real-payment.php","wallet-real-worker.php","referral-redemptions.php","referrals.php")
           try:
             for name in names:
               out=io.BytesIO()
