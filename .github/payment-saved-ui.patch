@@ -75,13 +75,14 @@
        pay.disabled=walletMode===null;
        pay.textContent="Продолжить";
        if(refreshBalance)void refreshWalletBadge();
-@@ -789,6 +802,9 @@
+@@ -789,6 +802,10 @@
        if(typeof response.test!=="boolean")throw new Error("UNKNOWN_WALLET_MODE");
        walletMode=response.test?"test":"live";
        ownerSmartCheckout=walletMode==="live"&&response.owner_smart_checkout===true;
-+      savedMethodVersion=typeof response.saved_method_version==="string"&&topupIdValid(response.saved_method_version)?response.saved_method_version:null;
++      const nextSavedMethod=typeof response.saved_method_version==="string"&&topupIdValid(response.saved_method_version)?response.saved_method_version:null;
++      if(nextSavedMethod!==savedMethodVersion)savedInput.checked=false;
++      savedMethodVersion=nextSavedMethod;
 +      savedChoice.hidden=!ownerSmartCheckout||!savedMethodVersion;
-+      if(!savedMethodVersion)savedInput.checked=false;
        pay.disabled=topupSubmitting;
        methodGroup.hidden=walletMode!=="live"||ownerSmartCheckout;
        receiptLabel.hidden=walletMode!=="live";
