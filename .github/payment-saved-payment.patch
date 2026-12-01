@@ -1,0 +1,104 @@
+--- wallet-real-payment.php
++++ wallet-real-payment.php
+@@ -456,6 +456,11 @@
+             $result['receipt_email_suggestion']=$mail->fetchColumn()?:null;
+             $result['payment_methods']=['bank_card','sbp'];
+             $result['owner_smart_checkout']=true;
++            $savedMethod=$db->prepare("SELECT source_order_id FROM numi_subscription_settings
++                WHERE account_id=? AND product_code='wallet_saved_method'
++                AND payment_method_id IS NOT NULL AND cancelled_at IS NULL");
++            $savedMethod->execute([$account['id']]);
++            $result['saved_method_version']=$savedMethod->fetchColumn()?:null;
+             naReply(200,$result);
+         }
+         // Card subscription payments require separate, recorded consent.
+@@ -582,12 +587,25 @@
+             $smart=($body['owner_smart_checkout']??false)===true;
+             if($smart && $method!=='bank_card')
+                 throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
+-            if($smart)$key='smart-'.substr(hash('sha256',$key),0,58);
++            $savedVersion=$body['saved_method_version']??null;
++            $savedId=null;
++            if($savedVersion!==null){
++                if(!$smart || !is_string($savedVersion) || preg_match('/^[a-f0-9-]{36}$/iD',$savedVersion)!==1)
++                    throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
++                $lookup=$db->prepare("SELECT payment_method_id FROM numi_subscription_settings
++                    WHERE account_id=? AND product_code='wallet_saved_method'
++                    AND source_order_id=? AND cancelled_at IS NULL");
++                $lookup->execute([$account['id'],$savedVersion]);
++                $savedId=$lookup->fetchColumn();
++                if(!is_string($savedId) || preg_match('/^[A-Za-z0-9-]{1,191}$/D',$savedId)!==1)
++                    throw new RuntimeException('REAL_SAVED_METHOD_UNAVAILABLE');
++            }
++            if($smart)$key=($savedId===null?'smart-':'saved-').substr(hash('sha256',$key),0,58);
+             // Strictly fail before any payment initiation until legal fiscalization
+             // of a wallet topup is actually supported by the configured provider.
+             $email=naRealWalletReceiptEmail($body['receipt_email']??null);
+             $receipt=naRealReviewedTopupReceipt($db,$account,$rub*100,$email,$config);
+-            $payment=naRealWalletCreatePayment($db,$account,$config,$rub,$key,$method,$email,$receipt,null,$smart);
++            $payment=naRealWalletCreatePayment($db,$account,$config,$rub,$key,$method,$email,$receipt,null,$smart,$savedId);
+             naReply(200,array_merge(['ok'=>true,'test'=>false],$payment));
+         }
+         if($action==='wallet_sync'){
+@@ -768,7 +786,7 @@
+             'REAL_TOPUP_RECONCILIATION_REQUIRED','REAL_TOPUP_METHOD_CHANGED',
+             'REAL_ALREADY_PURCHASED','REAL_INSUFFICIENT_BALANCE','REAL_PRICE_CHANGED',
+             'REAL_MATERIAL_NOT_READY','REAL_WALLET_FROZEN',
+-            'REAL_RECURRING_NOT_APPROVED','REAL_SUBSCRIPTION_PENDING_REVIEW',
++            'REAL_SAVED_METHOD_UNAVAILABLE','REAL_RECURRING_NOT_APPROVED','REAL_SUBSCRIPTION_PENDING_REVIEW',
+             'REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED','REAL_SUBSCRIPTION_CONSENT_REVOKED',
+         ],true))naReply(409,['ok'=>false,'error'=>$e->getMessage()]);
+         throw $e;
+@@ -805,7 +823,7 @@
+         throw new RuntimeException('REAL_FISCAL_RECEIPT_NOT_REVIEWED');
+     return ['customer'=>['email'=>$verifiedEmail],'items'=>[$item]];
+ }
+-function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,array $receipt,bool $smart=false): array {
++function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,array $receipt,bool $smart=false,?string $savedMethodId=null): array {
+     $method=naRealPaymentMethod($method);
+     $kopeks=(int)($topup['kopeks']??0);
+     if ($kopeks<100||$kopeks>10000000)
+@@ -826,7 +844,15 @@
+         'metadata'=>['numi_real_wallet_topup'=>$id],
+         'receipt'=>naRealPaymentReceipt($receipt,$verifiedEmail,$kopeks),
+     ];
+-    if($smart)unset($payload['payment_method_data']);
++    if($smart){
++        unset($payload['payment_method_data']);
++        if($savedMethodId===null){
++            unset($payload['save_payment_method']);
++        }else{
++            $payload['payment_method_id']=$savedMethodId;
++            unset($payload['confirmation']);
++        }
++    }
+     return $payload;
+ }
+ function naRealPaymentConfirmationUrl(array $payment): ?string {
+@@ -885,7 +911,7 @@
+  */
+ function naRealWalletCreatePayment(
+     PDO $db,array $account,array $config,int $rub,string $requestKey,string $method,
+-    mixed $receiptEmail,array $reviewedServerReceipt,?callable $testTransport=null,bool $smart=false
++    mixed $receiptEmail,array $reviewedServerReceipt,?callable $testTransport=null,bool $smart=false,?string $savedMethodId=null
+ ): array {
+     naRealWalletRequireLive($config);
+     $method=naRealPaymentMethod($method);
+@@ -916,7 +942,7 @@
+         }
+         if ($topup['status']!=='pending')throw new RuntimeException('REAL_TOPUP_NOT_PENDING');
+         // Check receipt before registering the intended method: bad fiscal data must fail closed.
+-        $payload=naRealPaymentPayload($topup,$method,$email,$reviewedServerReceipt,$smart);
++        $payload=naRealPaymentPayload($topup,$method,$email,$reviewedServerReceipt,$smart,$savedMethodId);
+         if ($topup['provider_payment_id']) {
+             $db->commit();
+             return [
+@@ -948,7 +974,7 @@
+     if (!$smart && ($response['payment_method']['type']??$method)!==$method)
+         throw new RuntimeException('REAL_PROVIDER_METHOD_MISMATCH');
+     $url=naRealPaymentConfirmationUrl($response);
+-    if (($response['status']??null)==='pending' && $url===null)
++    if (($response['status']??null)==='pending' && $url===null && $savedMethodId===null)
+         throw new RuntimeException('REAL_PROVIDER_CONFIRMATION_MISSING');
+     naRealWalletAttachVerifiedProvider($db,$topup,$response,$config);
+     $db->prepare('UPDATE numi_real_wallet_topups SET confirmation_url=? WHERE id=? AND provider_payment_id=?')

@@ -1,0 +1,87 @@
+--- account-browser.js
++++ account-browser.js
+@@ -305,9 +305,14 @@
+   });
+   let walletMode=null;
+   let ownerSmartCheckout=false;
++  let savedMethodVersion=null;
++  const savedChoice=document.createElement("label");
++  savedChoice.hidden=true;
++  const savedInput=document.createElement("input");savedInput.type="checkbox";
++  savedChoice.append(savedInput,document.createTextNode(" Использовать сохранённый способ оплаты"));
+   let topupSubmitting=false;
+   const pay=document.createElement("button");pay.type="submit";pay.className="numi-wallet-main-button";pay.textContent="Продолжить";pay.disabled=true;
+-  walletForm.append(amountLabel,receiptLabel,methodGroup,pay);
++  walletForm.append(amountLabel,receiptLabel,methodGroup,savedChoice,pay);
+   const walletLinks=document.createElement("div");walletLinks.className="numi-wallet-links";
+   const ledgerToggle=document.createElement("button");ledgerToggle.type="button";ledgerToggle.className="numi-wallet-small";
+   ledgerToggle.textContent="История операций";
+@@ -472,7 +477,7 @@
+     return url.href;
+   }
+   function directIntent(amount,method,email){
+-    const keyName="numi-topup-request-"+walletMode+"-"+method+"-"+amount;
++    const keyName="numi-topup-request-"+walletMode+"-"+method+"-"+amount+(method==="saved"?"-"+savedMethodVersion:"");
+     const emailName=keyName+"-receipt";
+     let key=sessionStorage.getItem(keyName);
+     if(!topupIdValid(key)){
+@@ -485,8 +490,9 @@
+     }
+     const payload={amount_rub:amount,request_key:key};
+     if(walletMode==="live"){
+-      payload.payment_method=method==="smart"?"bank_card":method;
+-      if(method==="smart")payload.owner_smart_checkout=true;
++      payload.payment_method=(method==="smart"||method==="saved")?"bank_card":method;
++      if(method==="smart"||method==="saved")payload.owner_smart_checkout=true;
++      if(method==="saved")payload.saved_method_version=savedMethodVersion;
+       payload.receipt_email=email;
+     }
+     return {payload,keyName};
+@@ -503,12 +509,12 @@
+     const email=receiptInput.value.trim().toLowerCase();
+     if(walletMode==="live"&&(!email||!receiptInput.checkValidity()))return;
+     const accountId=current.id;
+-    const method=walletMode==="live"?(ownerSmartCheckout?"smart":methodRadios.find(input=>input.checked).value):"bank_card";
++    const method=walletMode==="live"?(ownerSmartCheckout?(savedInput.checked&&savedMethodVersion?"saved":"smart"):methodRadios.find(input=>input.checked).value):"bank_card";
+     const abort=new AbortController();
+     const timeout=setTimeout(()=>abort.abort(),28000);
+     topupSubmitting=true;
+     pay.disabled=true;
+-    amountInput.disabled=receiptInput.disabled=methodGroup.disabled=true;
++    amountInput.disabled=receiptInput.disabled=methodGroup.disabled=savedInput.disabled=true;
+     pay.textContent="Готовим оплату…";
+     walletPaymentNotice="";
+     topupMessage("");
+@@ -531,6 +537,13 @@
+         refreshBalance=status==="credited";
+         return;
+       }
++      if(method==="saved"&&!result.confirmation_url){
++        status=(await request("wallet_sync",{topup_id:record.id},abort.signal)).status;
++        walletTopupNotice(status);
++        if(status==="credited"||status==="canceled")clearTopup(accountId,record);
++        refreshBalance=status==="credited";
++        return;
++      }
+       if(dialog.open&&!topupPage.hidden)location.assign(directPaymentUrl(result.confirmation_url));
+     }catch(error){
+       if(current?.id===accountId)topupMessage(error?.name==="AbortError"?
+@@ -539,7 +552,7 @@
+     }finally{
+       clearTimeout(timeout);
+       topupSubmitting=false;
+-      amountInput.disabled=receiptInput.disabled=methodGroup.disabled=false;
++      amountInput.disabled=receiptInput.disabled=methodGroup.disabled=savedInput.disabled=false;
+       pay.disabled=walletMode===null;
+       pay.textContent="Продолжить";
+       if(refreshBalance)void refreshWalletBadge();
+@@ -789,6 +802,9 @@
+       if(typeof response.test!=="boolean")throw new Error("UNKNOWN_WALLET_MODE");
+       walletMode=response.test?"test":"live";
+       ownerSmartCheckout=walletMode==="live"&&response.owner_smart_checkout===true;
++      savedMethodVersion=typeof response.saved_method_version==="string"&&topupIdValid(response.saved_method_version)?response.saved_method_version:null;
++      savedChoice.hidden=!ownerSmartCheckout||!savedMethodVersion;
++      if(!savedMethodVersion)savedInput.checked=false;
+       pay.disabled=topupSubmitting;
+       methodGroup.hidden=walletMode!=="live"||ownerSmartCheckout;
+       receiptLabel.hidden=walletMode!=="live";
