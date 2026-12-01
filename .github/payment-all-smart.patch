@@ -1,0 +1,20 @@
+--- wallet-real-payment.php
++++ wallet-real-payment.php
+@@ -455,7 +455,7 @@
+             $mail->execute([$account['id']]);
+             $result['receipt_email_suggestion']=$mail->fetchColumn()?:null;
+             $result['payment_methods']=['bank_card','sbp'];
+-            $result['owner_smart_checkout']=function_exists('naTestOwner') && naTestOwner($account);
++            $result['owner_smart_checkout']=true;
+             naReply(200,$result);
+         }
+         // Card subscription payments require separate, recorded consent.
+@@ -580,8 +580,6 @@
+             $method=naRealPaymentMethod($body['payment_method']??null);
+             $key=naWalletKey($body['request_key']??null);
+             $smart=($body['owner_smart_checkout']??false)===true;
+-            if($smart && !(function_exists('naTestOwner') && naTestOwner($account)))
+-                throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
+             if($smart && $method!=='bank_card')
+                 throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
+             if($smart)$key='smart-'.substr(hash('sha256',$key),0,58);
