@@ -24,7 +24,7 @@ jobs:
           ftp.prot_p();ftp.set_pasv(True)
           base=ftp.pwd().rstrip("/")+"/private/numi-account-20261031/"
           try:
-            for name in ("wallet-real-payment.php","subscriptions.php","wallet-real.php"):
+            for name in ("wallet-real-payment.php","subscriptions.php","wallet-real.php","core.php"):
               out=io.BytesIO()
               ftp.retrbinary("RETR "+base+name,out.write)
               actual=out.getvalue().decode("utf-8").splitlines()
