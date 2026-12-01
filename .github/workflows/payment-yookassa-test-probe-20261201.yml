@@ -1,4 +1,4 @@
-name: Probe YooKassa test shop smart checkout
+name: Probe YooKassa test checkout with disabled merchant saving
 on:
   push:
     branches: [main]
@@ -21,7 +21,7 @@ jobs:
             print("TEST_CREDENTIAL_UNAVAILABLE"); raise SystemExit(2)
           credentials=base64.b64encode(("1521071:"+key).encode()).decode()
           data={"amount":{"value":"100.00","currency":"RUB"},
-                "capture":True,"confirmation":{"type":"redirect",
+                "capture":True,"save_payment_method":False,"confirmation":{"type":"redirect",
                 "return_url":"https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/"},
                 "description":"Тестовый платёж без списания"}
           req=urllib.request.Request("https://api.yookassa.ru/v3/payments",
