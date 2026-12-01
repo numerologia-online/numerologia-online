@@ -99,3 +99,5 @@ jobs:
             if missing or bad:raise RuntimeError("PRIVATE_PAID_MATERIALS_INCOMPLETE")
           finally:ftp.quit()
           PY
+
+# Read-only payment baseline check 2026-12-01
