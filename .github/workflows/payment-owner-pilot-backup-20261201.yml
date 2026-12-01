@@ -1,0 +1,49 @@
+name: Backup current payment files before owner pilot
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/payment-owner-pilot-backup-20261201.yml]
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Save and verify private backup
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os,ftplib,ssl,io,time,hashlib
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          ftp.connect("server172.hosting.reg.ru",21)
+          ftp.login(os.environ["REG_FTP_USER"],os.environ["REG_FTP_PASSWORD"])
+          ftp.prot_p();ftp.set_pasv(True)
+          home=ftp.pwd().rstrip("/")
+          private=home+"/private/numi-account-20261031"
+          public=home+"/www/xn--c1adkkdfjbp1a4l.online"
+          backups=home+"/site-safeguard-backups"
+          folder=backups+"/payment-owner-pilot-"+str(time.time_ns())
+          def read(path):
+            b=io.BytesIO()
+            ftp.retrbinary("RETR "+path,b.write)
+            return b.getvalue()
+          try:
+            ftp.mkd(folder)
+            files={"wallet-real-payment.php":private+"/wallet-real-payment.php",
+                   "wallet-real.php":private+"/wallet-real.php",
+                   "subscriptions.php":private+"/subscriptions.php",
+                   "core.php":private+"/core.php",
+                   "account-browser.js":public+"/account-browser.js",
+                   "index.html":public+"/index.html"}
+            for name,path in files.items():
+              source=read(path)
+              ftp.storbinary("STOR "+folder+"/"+name,io.BytesIO(source))
+              ftp.sendcmd("SITE CHMOD 600 "+folder+"/"+name)
+              if read(folder+"/"+name)!=source: raise RuntimeError("BACKUP_MISMATCH")
+              print("BACKUP_VERIFIED",name,hashlib.sha256(source).hexdigest())
+            print("BACKUP_CREATED",folder)
+          finally: ftp.quit()
+          PY
