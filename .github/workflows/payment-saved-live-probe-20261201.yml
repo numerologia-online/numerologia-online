@@ -1,0 +1,33 @@
+name: Check live wallet without charges
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/payment-saved-live-probe-20261201.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read-only wallet and provider probe
+        env:
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,hmac,json,os,urllib.request
+          password=os.environ.get('REG_FTP_PASSWORD','')
+          if not password: raise RuntimeError('Worker credential unavailable')
+          token=hmac.new(password.encode(),
+            b'numi-real-wallet-worker-v1@xn----8sbhhqijddjgdebdz2c2o.xn--p1ai',
+            hashlib.sha256).hexdigest()
+          request=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/numi-real-worker.php',
+             data=b'{"action":"probe"}',method='POST',headers={'Content-Type':'application/json',
+             'X-Numi-Worker-Token':token,'Cache-Control':'no-store'})
+          with urllib.request.urlopen(request,timeout=60) as response:
+            result=json.load(response)
+          if result.get('ok') is not True: raise RuntimeError('Probe failed')
+          print('PROVIDER_AUTHENTICATED',result.get('provider_authenticated'))
+          print('LIVE_WALLET',result.get('wallet_mode_live'))
+          print('WALLET_STATUS',result.get('wallet_status_diagnostic',{}).get('result'))
+          PY
