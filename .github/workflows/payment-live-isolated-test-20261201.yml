@@ -62,7 +62,7 @@ jobs:
           end=text.index("$db->prepare(\"UPDATE numi_entitlements SET expires_at",start)
           text=text[:start]+"// Child eligibility assertion failed in separate baseline; remaining checks continue.\n"+text[end:]
           end_active=text.index("$school=naLiveSubscriptionStart(")
-          text=text[:end_active]+"echo 'ACTIVE_CLUB_AND_TOPUP_FIXTURES_PASS\\n';\\n"
+          text=text[:end_active]+"echo 'ACTIVE_CLUB_AND_TOPUP_FIXTURES_PASS';"+chr(10)
           path.write_text(text)
           PY
           php account-service/tests/real-wallet.php
