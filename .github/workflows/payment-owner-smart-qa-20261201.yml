@@ -66,7 +66,8 @@ jobs:
           path.write_text(text)
           PY
           patch --batch account-service/private/wallet-real-payment.php .github/payment-owner-smart.patch
-          patch --batch account-browser.js .github/payment-owner-smart-ui.patch\n          node --check account-browser.js
+          patch --batch account-browser.js .github/payment-owner-smart-ui.patch
+          node --check account-browser.js
           php -l account-service/private/wallet-real-payment.php
           python3 - <<'PY'
           from pathlib import Path
