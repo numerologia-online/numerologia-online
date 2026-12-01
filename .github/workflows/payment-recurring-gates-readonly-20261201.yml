@@ -28,6 +28,6 @@ jobs:
           data=out.getvalue().decode()
           for name in ("recurring_merchant_approved","subscription_receipts_verified",
                        "live_recurring_enabled","offset_receipt_reviewed"):
-            match=re.search(r"['\"]"+name+r"['\"]\\s*=>\\s*(true|false)",data,re.I)
+            match=re.search(r"['\"]"+name+r"['\"]\s*=>\s*(true|false)",data,re.I)
             print(name,match.group(1).lower() if match else "not-explicitly-set")
           PY
