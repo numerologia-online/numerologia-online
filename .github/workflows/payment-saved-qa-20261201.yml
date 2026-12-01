@@ -115,6 +115,22 @@ jobs:
           assertReal($reuse['payment_method_id']==='saved-fixture-token' && !isset($reuse['confirmation'])
               && !isset($reuse['payment_method_data']) && $reuse['amount']['value']==='100.00',
               'repeat uses saved method with exact amount and receipt');
+          $reuseCalls=[];
+          $reuseMock=function(array $payload,string $idem)use(&$reuseCalls):array{
+              $reuseCalls[]=[$payload,$idem];
+              return ['id'=>'55555555-5555-4555-8555-555555555555','test'=>false,'status'=>'pending',
+                'paid'=>false,'amount'=>$payload['amount'],'recipient'=>['account_id'=>'1234567'],
+                'metadata'=>$payload['metadata'],'payment_method'=>['type'=>'bank_card']];
+          };
+          $repeat=naRealWalletCreatePayment($db,$payAccount,$good,100,'saved-customer-test-00001',
+              'bank_card','payment@example.test',$receipt(100),$reuseMock,true,'saved-fixture-token');
+          $repeatAgain=naRealWalletCreatePayment($db,$payAccount,$good,100,'saved-customer-test-00001',
+              'bank_card','payment@example.test',$receipt(100),$reuseMock,true,'saved-fixture-token');
+          assertReal(count($reuseCalls)===1 && $repeatAgain['reused']===true
+              && $repeat['confirmation_url']===null,'repeat checkout is idempotent while pending');
+          assertReal($reuseCalls[0][0]['payment_method_id']==='saved-fixture-token'
+              && !isset($reuseCalls[0][0]['confirmation']) && $reuseCalls[0][0]['amount']['value']==='100.00',
+              'repeat uses saved method and server-calculated amount');
           echo 'SAVED_METHODS_ISOLATION_PASS';
           echo 'OWNER_SMART_PAYMENT_MOCK_PASS';
           """
