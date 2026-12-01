@@ -24,11 +24,11 @@ jobs:
           ftp.prot_p();ftp.set_pasv(True)
           base=ftp.pwd().rstrip("/")+"/private/numi-account-20261031/"
           try:
-            for name in ("wallet-real-payment.php","subscriptions.php","wallet-real.php","core.php"):
+            for name in ("wallet-real-payment.php","subscriptions.php","wallet-real.php","core.php","account-browser.js"):
               out=io.BytesIO()
-              ftp.retrbinary("RETR "+base+name,out.write)
+              ftp.retrbinary("RETR "+(ftp.pwd().rstrip("/")+"/www/xn--c1adkkdfjbp1a4l.online/"+name if name=="account-browser.js" else base+name),out.write)
               actual=out.getvalue().decode("utf-8").splitlines()
-              expected=pathlib.Path("account-service/private/"+name).read_text().splitlines()
+              expected=pathlib.Path(name if name=="account-browser.js" else "account-service/private/"+name).read_text().splitlines()
               changes=list(difflib.unified_diff(expected,actual,fromfile="github/"+name,tofile="reg/"+name,n=3))
               print("DIFF_START",name)
               print("\\n".join(changes))
