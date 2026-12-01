@@ -31,6 +31,7 @@ jobs:
               ftp.connect('server172.hosting.reg.ru',21)
               ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
               ftp.prot_p()
+              ftp.voidcmd('TYPE I')
               home=ftp.pwd().rstrip('/')
               root=home+'/private/numi-account-20261031/'
               for name in ('core.php','fulfillment.php','moment-love001.php','intimacy-live.php'):
