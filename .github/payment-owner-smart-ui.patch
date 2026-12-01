@@ -1,0 +1,44 @@
+--- account-browser.js
++++ account-browser.js
+@@ -304,6 +304,7 @@
+     return input;
+   });
+   let walletMode=null;
++  let ownerSmartCheckout=false;
+   let topupSubmitting=false;
+   const pay=document.createElement("button");pay.type="submit";pay.className="numi-wallet-main-button";pay.textContent="Продолжить";pay.disabled=true;
+   walletForm.append(amountLabel,receiptLabel,methodGroup,pay);
+@@ -484,7 +485,8 @@
+     }
+     const payload={amount_rub:amount,request_key:key};
+     if(walletMode==="live"){
+-      payload.payment_method=method;
++      payload.payment_method=method==="smart"?"bank_card":method;
++      if(method==="smart")payload.owner_smart_checkout=true;
+       payload.receipt_email=email;
+     }
+     return {payload,keyName};
+@@ -501,7 +503,7 @@
+     const email=receiptInput.value.trim().toLowerCase();
+     if(walletMode==="live"&&(!email||!receiptInput.checkValidity()))return;
+     const accountId=current.id;
+-    const method=walletMode==="live"?methodRadios.find(input=>input.checked).value:"bank_card";
++    const method=walletMode==="live"?(ownerSmartCheckout?"smart":methodRadios.find(input=>input.checked).value):"bank_card";
+     const abort=new AbortController();
+     const timeout=setTimeout(()=>abort.abort(),28000);
+     topupSubmitting=true;
+@@ -786,11 +788,12 @@
+       const response=await request("wallet_status");
+       if(typeof response.test!=="boolean")throw new Error("UNKNOWN_WALLET_MODE");
+       walletMode=response.test?"test":"live";
++      ownerSmartCheckout=walletMode==="live"&&response.owner_smart_checkout===true;
+       pay.disabled=topupSubmitting;
+-      methodGroup.hidden=walletMode!=="live";
++      methodGroup.hidden=walletMode!=="live"||ownerSmartCheckout;
+       receiptLabel.hidden=walletMode!=="live";
+       receiptInput.required=walletMode==="live";
+-      testNote.textContent=walletMode==="test"?"Тестовый режим · без настоящих списаний":"Оплата через ЮKassa · картой или СБП";
++      testNote.textContent=walletMode==="test"?"Тестовый режим · без настоящих списаний":ownerSmartCheckout?"Способ оплаты можно выбрать на странице ЮKassa. Доступны карты Белкарт, АПРА, Корти Милли, Express Pay и карты «Мир» поддерживаемых банков.":"Оплата через ЮKassa · картой или СБП";
+       paymentHint.hidden=walletMode!=="live"||!telegramCheckout;
+       walletAmount.textContent=(Number(response.balance_kopeks)/100).toLocaleString("ru-RU")+" ₽";
+       topupCurrentAmount.textContent=walletAmount.textContent;

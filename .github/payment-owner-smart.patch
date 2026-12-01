@@ -1,0 +1,83 @@
+--- wallet-real-payment.php
++++ wallet-real-payment.php
+@@ -455,6 +455,7 @@
+             $mail->execute([$account['id']]);
+             $result['receipt_email_suggestion']=$mail->fetchColumn()?:null;
+             $result['payment_methods']=['bank_card','sbp'];
++            $result['owner_smart_checkout']=function_exists('naTestOwner') && naTestOwner($account);
+             naReply(200,$result);
+         }
+         // Card subscription payments require separate, recorded consent.
+@@ -578,11 +579,17 @@
+                 throw new InvalidArgumentException('INVALID_TOPUP_AMOUNT');
+             $method=naRealPaymentMethod($body['payment_method']??null);
+             $key=naWalletKey($body['request_key']??null);
++            $smart=($body['owner_smart_checkout']??false)===true;
++            if($smart && !(function_exists('naTestOwner') && naTestOwner($account)))
++                throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
++            if($smart && $method!=='bank_card')
++                throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
++            if($smart)$key='smart-'.substr(hash('sha256',$key),0,58);
+             // Strictly fail before any payment initiation until legal fiscalization
+             // of a wallet topup is actually supported by the configured provider.
+             $email=naRealWalletReceiptEmail($body['receipt_email']??null);
+             $receipt=naRealReviewedTopupReceipt($db,$account,$rub*100,$email,$config);
+-            $payment=naRealWalletCreatePayment($db,$account,$config,$rub,$key,$method,$email,$receipt);
++            $payment=naRealWalletCreatePayment($db,$account,$config,$rub,$key,$method,$email,$receipt,null,$smart);
+             naReply(200,array_merge(['ok'=>true,'test'=>false],$payment));
+         }
+         if($action==='wallet_sync'){
+@@ -800,7 +807,7 @@
+         throw new RuntimeException('REAL_FISCAL_RECEIPT_NOT_REVIEWED');
+     return ['customer'=>['email'=>$verifiedEmail],'items'=>[$item]];
+ }
+-function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,array $receipt): array {
++function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,array $receipt,bool $smart=false): array {
+     $method=naRealPaymentMethod($method);
+     $kopeks=(int)($topup['kopeks']??0);
+     if ($kopeks<100||$kopeks>10000000)
+@@ -808,7 +815,7 @@
+     $id=$topup['id']??null;
+     if (!is_string($id)||preg_match('/^[a-f0-9-]{36}$/iD',$id)!==1)
+         throw new InvalidArgumentException('INVALID_REAL_TOPUP_ID');
+-    return [
++    $payload=[
+         'amount'=>['value'=>naStoreAmount($kopeks),'currency'=>'RUB'],
+         'capture'=>true,
+         'payment_method_data'=>['type'=>$method],
+@@ -821,6 +828,8 @@
+         'metadata'=>['numi_real_wallet_topup'=>$id],
+         'receipt'=>naRealPaymentReceipt($receipt,$verifiedEmail,$kopeks),
+     ];
++    if($smart)unset($payload['payment_method_data']);
++    return $payload;
+ }
+ function naRealPaymentConfirmationUrl(array $payment): ?string {
+     if (($payment['confirmation']['type']??null)!=='redirect')return null;
+@@ -878,7 +887,7 @@
+  */
+ function naRealWalletCreatePayment(
+     PDO $db,array $account,array $config,int $rub,string $requestKey,string $method,
+-    mixed $receiptEmail,array $reviewedServerReceipt,?callable $testTransport=null
++    mixed $receiptEmail,array $reviewedServerReceipt,?callable $testTransport=null,bool $smart=false
+ ): array {
+     naRealWalletRequireLive($config);
+     $method=naRealPaymentMethod($method);
+@@ -909,7 +918,7 @@
+         }
+         if ($topup['status']!=='pending')throw new RuntimeException('REAL_TOPUP_NOT_PENDING');
+         // Check receipt before registering the intended method: bad fiscal data must fail closed.
+-        $payload=naRealPaymentPayload($topup,$method,$email,$reviewedServerReceipt);
++        $payload=naRealPaymentPayload($topup,$method,$email,$reviewedServerReceipt,$smart);
+         if ($topup['provider_payment_id']) {
+             $db->commit();
+             return [
+@@ -938,7 +947,7 @@
+     $response=naRealPaymentTransport(
+         $config,naRealPaymentIdempotenceKey($topupId),$payload,$testTransport);
+     naRealWalletPaymentVerify($response,$topup,$config);
+-    if (($response['payment_method']['type']??$method)!==$method)
++    if (!$smart && ($response['payment_method']['type']??$method)!==$method)
+         throw new RuntimeException('REAL_PROVIDER_METHOD_MISMATCH');
+     $url=naRealPaymentConfirmationUrl($response);
+     if (($response['status']??null)==='pending' && $url===null)
