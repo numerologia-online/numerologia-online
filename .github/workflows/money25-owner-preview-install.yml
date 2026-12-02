@@ -1,0 +1,109 @@
+name: Install isolated money owner preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/money25-owner-preview-install.yml'
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate isolated code and all question prompts
+        run: |
+          php -l drafts/moment-money25-owner-prompts.php
+          php -l drafts/money-owner-test.php
+          mkdir -p /tmp/money-owner-validation
+          cp drafts/moment-money25-owner-prompts.php /tmp/money-owner-validation/
+          cat > /tmp/money-owner-validation/moment-money001.php <<'PHP'
+          <?php
+          function momLoveDate($v) { if (!preg_match('/^\d{4}-\d{2}-\d{2}$/',$v)) throw new InvalidArgumentException(); return [2026,1,1]; }
+          function momMoney001Data($b,$d) { return ['личный_год_1_9'=>1,'дата_анализа'=>$d]; }
+          PHP
+          php -r '
+          require "/tmp/money-owner-validation/moment-money25-owner-prompts.php";
+          $q=momMoneyQuestionsDraft();
+          if(count($q)!==25) throw new Exception("COUNT");
+          foreach($q as $id=>$row){
+            $m=momMoneyDraftMessages($id,"1986-09-09",null,"2026-12-02");
+            $payload=json_decode($m[1]["content"],true,512,JSON_THROW_ON_ERROR);
+            if($payload["вопрос"]!==$row[0] || $payload["задача"]!==$row[1]) throw new Exception("MAP");
+          }
+          $m=momMoneyDraftMessages("money-001","1986-09-09","2026-12-15","2026-12-02");
+          $p=json_decode($m[1]["content"],true,512,JSON_THROW_ON_ERROR);
+          if($p["показатели"]["дата_анализа"]!=="2026-12-15")throw new Exception("DATE");
+          try {momMoneyDraftMessages("money-026","1986-09-09",null,"2026-12-02");throw new Exception("UNKNOWN_ACCEPTED");} catch(InvalidArgumentException $e){}
+          echo "OWNER_DRAFT_TESTS_OK\n";
+          '
+      - name: Install only new preview files with backup and readback
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib, io, os, ssl, time, urllib.request, urllib.error, json
+          from pathlib import Path
+          with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=35) as ftp:
+              ftp.connect('server172.hosting.reg.ru',21)
+              ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+              ftp.prot_p()
+              home=ftp.pwd().rstrip('/')
+              private=home+'/private/numi-account-20261031/'
+              web=home+'/www/xn--c1adkkdfjbp1a4l.online/moment/'
+              def read(p):
+                  b=io.BytesIO()
+                  ftp.retrbinary('RETR '+p,b.write)
+                  return b.getvalue()
+              def put(p,data):
+                  ftp.storbinary('STOR '+p,io.BytesIO(data))
+                  assert read(p)==data,'STAGE_READBACK_FAILED'
+              live_engine=read(private+'moment-money001.php')
+              assert b'function momMoney001Data(' in live_engine,'EXISTING_CALCULATION_NOT_COMPATIBLE'
+              transport=read(private+'intimacy-live.php')
+              assert b'function niCloudCall(' in transport and b'function niValidateGeneratedText(' in transport,'CLOUD_TRANSPORT_NOT_READY'
+              for n in ('core.php','fulfillment.php','moment-love001.php'):
+                  assert len(read(private+n))>0,'DEPENDENCY_NOT_READY'
+              items=[
+                (private+'moment-money25-owner-prompts.php',Path('drafts/moment-money25-owner-prompts.php').read_bytes()),
+                (web+'money-owner-test.php',Path('drafts/money-owner-test.php').read_bytes()),
+                (web+'money-owner-test.html',Path('drafts/money-owner-test.html').read_bytes())
+              ]
+              before={}
+              for remote,data in items:
+                  try: before[remote]=read(remote)
+                  except ftplib.error_perm as e:
+                      if not str(e).startswith('550'): raise
+                      before[remote]=None
+                  assert before[remote] in (None,data),'PREVIEW_FILE_ALREADY_DIFFERENT'
+              backup=home+'/site-safeguard-backups/money25-owner-'+str(time.time_ns())
+              ftp.mkd(backup)
+              for i,(remote,data) in enumerate(items):
+                  if before[remote] is not None: put(backup+'/'+str(i)+'.bak',before[remote])
+                  put(backup+'/'+str(i)+'.ready',data)
+              installed=[]
+              try:
+                  for i,(remote,data) in enumerate(items):
+                      if before[remote]==data: continue
+                      ftp.rename(backup+'/'+str(i)+'.ready',remote)
+                      installed.append(remote)
+                      assert read(remote)==data,'INSTALLED_READBACK_FAILED'
+                  origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+                  try:
+                      urllib.request.urlopen(origin+'/moment/money-owner-test.php',timeout=25)
+                      raise RuntimeError('OWNER_GATE_NOT_ENFORCED')
+                  except urllib.error.HTTPError as e:
+                      assert e.code==403 and json.loads(e.read()).get('error')=='OWNER_LOGIN_REQUIRED','OWNER_GATE_UNVERIFIED'
+              except BaseException:
+                  for remote in reversed(installed):
+                      if before[remote] is None: ftp.delete(remote)
+                  raise
+          print('OWNER_PREVIEW_INSTALLED_AND_PUBLIC_GATE_VERIFIED')
+          PY
