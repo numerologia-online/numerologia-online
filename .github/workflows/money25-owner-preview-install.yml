@@ -1,10 +1,6 @@
 name: Install isolated money owner preview
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/money25-owner-preview-install.yml'
 permissions:
   contents: read
 concurrency:
