@@ -1,0 +1,43 @@
+name: Money owner read-only audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/money-owner-readonly-audit-20261202.yml'
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect private installation without modifying files
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib, io, os, ssl
+          from pathlib import Path
+          with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=20) as ftp:
+              ftp.connect('server172.hosting.reg.ru', 21)
+              ftp.login(os.environ['REG_FTP_USER'], os.environ['REG_FTP_PASSWORD'])
+              ftp.prot_p()
+              print('FTP_LOGIN_OK', flush=True)
+              root=ftp.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              listing={n for n,_ in ftp.mlsd(root)}
+              print('PRIVATE_DIRECTORY_OK', flush=True)
+              for n in ('moment-money001.php','moment-love001.php','moment-love-paid.php','moment-love-paid-questions.json','fulfillment.php','core.php'):
+                  print('FILE_PRESENT',n,n in listing,flush=True)
+              print('TEMP_MONEY_STAGE_COUNT',sum(n.startswith('.money001-stage-') for n in listing),flush=True)
+              if 'moment-money001.php' in listing:
+                  b=io.BytesIO()
+                  ftp.retrbinary('RETR '+root+'moment-money001.php',b.write)
+                  print('MONEY_MATCHES_REPO_DRAFT',b.getvalue()==Path('drafts/moment-money001.php').read_bytes(),flush=True)
+          PY
