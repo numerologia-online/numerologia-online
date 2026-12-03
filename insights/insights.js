@@ -15,17 +15,33 @@
     }
     return result;
   }
-  const columns={interest:[['impressions','Показы'],['clicks','Нажатия'],['ctr','CTR'],['one_time_orders','Разовые оплаты'],['subscriptions','Подписки']],sales:[['offers','К покупке'],['orders','Оплаты'],['conversion','Конверсия']],club:[['checkout_club','Выбор клуба'],['subscriptions','Подписки'],['club_conversion','Конверсия']],sources:[['sessions','Сеансы'],['orders','Оплаты'],['revenue','Выручка, ₽']],days:[['sessions','Сеансы'],['clicks','Нажатия'],['orders','Оплаты']]};
-  const metrics={impressions:'Показы карточки',clicks:'Нажатия',opens:'Открытия',ctr:'CTR по сеансам',offers:'Открытия предложения',checkout_once:'Выбор разовой покупки',checkout_club:'Выбор подписки',orders:'Подтверждённые оплаты',subscriptions:'Из них подписки',revenue:'Выручка, ₽',conversion:'Заказы / сеансы строки',club_conversion:'Подписки / сеансы строки',subscription_revenue:'Выручка от подписок, ₽',sessions:'Сеансы',pages:'Открытия страниц',checkouts:'Выбор покупки'};
-  function oneTimeOrders(row){return Math.max(0,Number(row.orders||0)-Number(row.subscriptions||0));}
+  const columns={interest:[['impressions','Показы'],['clicks','Нажатия'],['ctr','CTR'],['one_time_orders','Разовые оплаты'],['subscriptions','Подписки']],sales:[['offers','К покупке'],['orders','Оплаты'],['conversion','Конверсия']],club:[['checkout_club','Выбор клуба'],['subscriptions','Подписки'],['club_conversion','Конверсия']],sources:[['pages','Посещения страниц'],['orders','Оплаты'],['revenue','Выручка, ₽']],days:[['sessions','Сеансы загрузки'],['clicks','Нажатия'],['orders','Оплаты']]};
+  const metrics={impressions:'Показы карточки',clicks:'Нажатия',opens:'Открытия',ctr:'CTR по сеансам',offers:'Открытия предложения',checkout_once:'Выбор разовой покупки',checkout_club:'Выбор подписки',orders:'Подтверждённые оплаты',subscriptions:'Из них подписки',revenue:'Выручка, ₽',conversion:'Заказы / сеансы строки',club_conversion:'Подписки / сеансы строки',subscription_revenue:'Выручка от подписок, ₽',sessions:'Сеансы загрузки',pages:'Посещения страниц',checkouts:'Выбор покупки'};
+  function oneTimeOrders(row){return row.orders===null||row.subscriptions===null?null:Math.max(0,Number(row.orders||0)-Number(row.subscriptions||0));}
+  function pageVisits(report){
+    if(!Array.isArray(report.sources)||!report.sources.every(r=>Number.isSafeInteger(r.pages)&&r.pages>=0))return null;
+    return report.sources.reduce((n,r)=>n+r.pages,0);
+  }
+  function honestSales(row,report,view){
+    const aggregate=report.attribution==='aggregate_product_only';
+    const itemUnknown=!['sources','days'].includes(view)&&aggregate&&row.item!=='-';
+    const sourceUnknown=view==='sources'&&row.source!=='unattributed'&&Number(report.totals?.unattributed)>0;
+    if(!itemUnknown&&!sourceUnknown)return row;
+    const r={...row,_sales_unavailable:true};
+    for(const k of ['orders','subscriptions','revenue','subscription_revenue','conversion','club_conversion']){
+      // A positive attributed count is real, but may be incomplete.
+      if(itemUnknown||r[k]==null||Number(r[k])===0)r[k]=null;
+    }
+    return r;
+  }
   function filteredRows(report,view,filters={}){
     let rows=(view==='sources'?report.sources:view==='days'?report.days:report.rows)||[];
     if(!['sources','days'].includes(view))rows=completeSections(rows);
-    rows=rows.map(r=>({...r,one_time_orders:oneTimeOrders(r),title:view==='sources'?(r.source==='unattributed'?'Без источника покупки':r.source==='direct'?'Прямой вход':r.source==='telegram'?'Telegram':r.source):view==='days'?r.day:title(r)}));
+    rows=rows.map(r=>honestSales(r,report,view)).map(r=>({...r,one_time_orders:oneTimeOrders(r),title:view==='sources'?(r.source==='unattributed'?'Без источника покупки':r.source==='direct'?'Прямой вход':r.source==='telegram'?'Telegram':r.source):view==='days'?r.day:title(r)}));
     const q=String(filters.search||'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
     if(!['sources','days'].includes(view))rows=rows.filter(r=>(!filters.section||filters.section==='all'||r.section===filters.section)&&(!filters.kind||filters.kind==='all'||kind(r)===filters.kind));
     if(q)rows=rows.filter(r=>(r.title+' '+(labels[r.section]||'')+' '+(r.campaign||'')).toLocaleLowerCase('ru').replace(/ё/g,'е').includes(q));
-    const key=filters.sort||(view==='sources'?'sessions':view==='days'?'day':'clicks');
+    const key=filters.sort||(view==='sources'?'pages':view==='days'?'day':'clicks');
     return rows.sort((a,b)=>{if(!['sources','days'].includes(view)&&(!filters.kind||filters.kind==='all')&&kind(a)!==kind(b)){const rank={section:0,question:1,category:2};return rank[kind(a)]-rank[kind(b)];}const x=a[key],y=b[key];if(x==null)return y==null?a.title.localeCompare(b.title,'ru'):1;if(y==null)return-1;return typeof x==='string'?String(y).localeCompare(x):Number(y)-Number(x)||a.title.localeCompare(b.title,'ru');});
   }
   function csv(rows){
@@ -34,12 +50,12 @@
     const escape=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
     return '\ufeff'+[names,...rows.map(r=>keys.map(k=>r[k]))].map(row=>row.map(escape).join(';')).join('\r\n');
   }
-  if(typeof module!=='undefined'&&module.exports)module.exports={filteredRows,csv,kind,pct,completeSections,oneTimeOrders};
+  if(typeof module!=='undefined'&&module.exports)module.exports={filteredRows,csv,kind,pct,completeSections,oneTimeOrders,pageVisits};
   if(typeof document==='undefined')return;
   const $=id=>document.getElementById(id);
   let report=null,view='interest',visible=50,rows=[],requestId=0,controller=null;
   const setStatus=(text,error=false)=>{$('status').textContent=text;$('status').classList.toggle('error',error);$('status').hidden=!text;};
-  const format=(key,value)=>['ctr','conversion','club_conversion'].includes(key)?pct(value):['revenue','subscription_revenue'].includes(key)?money.format(Number(value||0)):value===null||value===undefined?'—':number.format(Number(value));
+  const format=(key,value)=>value==null?'—':['ctr','conversion','club_conversion'].includes(key)?pct(value):['revenue','subscription_revenue'].includes(key)?money.format(Number(value)):number.format(Number(value));
   const dateISO=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
   async function api(url,options={}){
     const response=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});let data;
@@ -51,6 +67,7 @@
   function setDates(days){const end=new Date(),start=new Date(end);start.setUTCDate(start.getUTCDate()-days+1);$('date-from').value=dateISO(start);$('date-to').value=dateISO(end);document.querySelectorAll('[data-days]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.days)===days));}
   function detail(row){
     $('detail-title').textContent=title(row);$('detail-section').textContent=view==='sources'?(row.campaign==='-'?'Без рекламной метки':'Кампания '+row.campaign):labels[row.section]||'';
+    if(row._sales_unavailable)$('detail-section').textContent+=' · Данные о привязке покупок неполные; прочерк означает, что точное значение неизвестно.';
     const dl=$('detail-metrics');dl.replaceChildren();for(const [key,label] of Object.entries(metrics)){if(!(key in row))continue;const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=format(key,row[key]);div.append(dt,dd);dl.append(div);} $('row-dialog').showModal();
   }
   function render(){
@@ -72,8 +89,8 @@
   async function refresh(){
     const id=++requestId;controller?.abort();controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);$('refresh').disabled=true;setStatus('Обновляем показатели…');
     try{const data=await api('/api/numi-insights.php?from='+encodeURIComponent($('date-from').value)+'&to='+encodeURIComponent($('date-to').value),{signal:controller.signal});if(id!==requestId)return;report=data;dashboardVisible();
-      $('total-sessions').textContent=number.format(data.totals.sessions);$('total-clicks').textContent=number.format(data.rows.reduce((n,r)=>n+r.clicks,0));$('total-orders').textContent=number.format(data.totals.orders);$('total-club').textContent='из них подписок — '+number.format(data.totals.subscriptions);$('total-revenue').textContent=money.format(data.totals.revenue);
-      $('updated').textContent='Обновлено '+new Date(data.generated_at).toLocaleString('ru-RU',{timeZone:'Europe/Samara'})+' · Самара · Заказов без источника: '+data.totals.unattributed+'.';
+      $('total-sessions').textContent=format('pages',pageVisits(data));const pageLabel=$('total-sessions').previousElementSibling;if(pageLabel)pageLabel.textContent='Посещения страниц';$('total-clicks').textContent=number.format(data.rows.reduce((n,r)=>n+r.clicks,0));$('total-orders').textContent=number.format(data.totals.orders);$('total-club').textContent='из них подписок — '+number.format(data.totals.subscriptions);$('total-revenue').textContent=money.format(data.totals.revenue);
+      $('updated').textContent='Обновлено '+new Date(data.generated_at).toLocaleString('ru-RU',{timeZone:'Europe/Samara'})+' · Самара · Заказов без источника: '+data.totals.unattributed+'.'+(data.attribution==='aggregate_product_only'||Number(data.totals.unattributed)>0?' Прочерк в оплатах — нет точных данных о привязке.':'');
       setStatus('');render();
     }catch(e){if(id!==requestId)return;if(e.code==='OWNER_LOGIN_REQUIRED')loginVisible();setStatus(e.name==='AbortError'?'Сервер не ответил за 15 секунд. Можно повторить кнопкой «Обновить».':e.message,true);}
     finally{clearTimeout(timeout);if(id===requestId)$('refresh').disabled=false;}
@@ -82,7 +99,7 @@
   $('refresh').addEventListener('click',refresh);$('period-form').addEventListener('submit',event=>{event.preventDefault();document.querySelectorAll('[data-days]').forEach(b=>b.classList.remove('selected'));refresh();});
   document.querySelectorAll('[data-days]').forEach(b=>b.addEventListener('click',()=>{setDates(Number(b.dataset.days));refresh();}));
   for(const id of ['search','section','kind','sort'])$(id).addEventListener(id==='search'?'input':'change',()=>{visible=50;render();});
-  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;visible=50;document.querySelectorAll('[data-view]').forEach(t=>t.classList.toggle('selected',t===b));const key=({interest:'clicks',sales:'orders',club:'subscriptions',sources:'sessions',days:'day'})[view];if(![...$('sort').options].some(o=>o.value===key))$('sort').add(new Option(key==='day'?'Сначала новые даты':'Больше сеансов',key));$('sort').value=key;render();}));
+  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;visible=50;document.querySelectorAll('[data-view]').forEach(t=>t.classList.toggle('selected',t===b));const key=({interest:'clicks',sales:'orders',club:'subscriptions',sources:'pages',days:'day'})[view];if(![...$('sort').options].some(o=>o.value===key))$('sort').add(new Option(key==='day'?'Сначала новые даты':'Больше сеансов',key));$('sort').value=key;render();}));
   $('show-more').addEventListener('click',()=>{visible+=50;render();});
   $('export').addEventListener('click',()=>{if(!report)return;const blob=new Blob([csv(rows)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='numi-analytics-'+$('date-from').value+'-'+$('date-to').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
   $('link-form').addEventListener('submit',event=>{event.preventDefault();const tag=$('campaign').value.trim().toLowerCase();if(!/^[a-z0-9_.:-]{1,64}$/.test(tag))return;const url=new URL('/',location.origin);url.searchParams.set('utm_source','blogger');url.searchParams.set('utm_campaign',tag);$('generated-link').textContent=url.href;$('copy-link').hidden=false;});
