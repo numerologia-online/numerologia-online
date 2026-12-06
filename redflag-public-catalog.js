@@ -336,7 +336,7 @@ export const PUBLIC_QUESTIONS = {
   "intimacy": [
     {
       "id": "fire",
-      "title": "Сексуальный огонь или пять минут — и спасибо?",
+      "title": "Сексуальный огонь или пять минут и спасибо?",
       "priceRub": 10,
       "aspect": "intimacy",
       "variants": {
