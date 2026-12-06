@@ -353,14 +353,18 @@ const ensureAnswer = (question,state,options={}) => {
       if(confirmed){
         if(!state.answers.get(id)?.isDraft||options.forceNew)state.answers.delete(id);
       }else if(state.answers.get(id)?.isDraft)state.answers.delete(id);
+      // The wallet renders into the current answer element. Repaint BEFORE
+      // handing it that element; a later repaint would detach the purchase UI.
+      if(!state.expanded||state.activeQuestionId!==id)return;
+      renderCategories({type:"question",id});
       ensureAnswerResolved(question,state,options);
     }catch(_){
-      if(current())state.answerErrors.set(id,redFlagLoadErrorCopy(true).text);
-    }finally{
       if(current()){
-        intimacyRouteChecks.delete(state);
+        state.answerErrors.set(id,redFlagLoadErrorCopy(true).text);
         if(state.expanded&&state.activeQuestionId===id)renderCategories({type:"question",id});
       }
+    }finally{
+      if(current())intimacyRouteChecks.delete(state);
     }
   })();
 };
