@@ -1,0 +1,92 @@
+name: Publish refreshed Full Life position previews to REG.RU
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/numi-life-position-previews-release-20261207.yml
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate all 22 energies and 56 position contexts
+        run: |
+          set -euo pipefail
+          node --check pro/pro.js
+          node tests/full-life-position-previews.test.mjs
+          python3 - <<'PY'
+          import subprocess,pathlib
+          before='fb4bc62a00e4f58edab2eb15d619bdb0975d2045'
+          after='ce83de7dfc17f4ccc39ce8a7f0595bdf5d882db0'
+          files=subprocess.check_output(['git','diff','--name-only',before,after],text=True).splitlines()
+          assert set(files)=={'pro/pro.js','pro/index.html','tests/full-life-position-previews.test.mjs'}
+          for name in files:
+              assert pathlib.Path(name).read_bytes()==subprocess.check_output(['git','show',after+':'+name])
+          assert b'pro/pro.js?v=authored-previews-20261207' in pathlib.Path('pro/index.html').read_bytes()
+          print('SCOPE_VERIFIED full_banks_unchanged=true payment_access_calculations_unchanged=true')
+          PY
+      - name: Back up, publish and verify only the preview UI files
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ftplib,ssl,os,io,subprocess,hashlib,time,urllib.request
+          oldref='fb4bc62a00e4f58edab2eb15d619bdb0975d2045'
+          newref='ce83de7dfc17f4ccc39ce8a7f0595bdf5d882db0'
+          paths=['pro/pro.js','pro/index.html']
+          old={p:subprocess.check_output(['git','show',oldref+':'+p]) for p in paths}
+          new={p:subprocess.check_output(['git','show',newref+':'+p]) for p in paths}
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=35)
+          ftp.connect('server172.hosting.reg.ru',21)
+          ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+          ftp.prot_p();ftp.set_pasv(True)
+          home=ftp.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          def read(p):
+              buf=io.BytesIO();ftp.retrbinary('RETR '+p,buf.write);return buf.getvalue()
+          def write(p,v):
+              ftp.storbinary('STOR '+p,io.BytesIO(v))
+              if read(p)!=v:raise RuntimeError('FTP_READBACK_MISMATCH '+p)
+          existing={};touched=[]
+          try:
+              for p in paths:
+                  existing[p]=read(root+p)
+                  if existing[p] not in (old[p],new[p]):raise RuntimeError('LIVE_CONFLICT '+p+' sha256='+hashlib.sha256(existing[p]).hexdigest())
+              stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())
+              for p in paths:
+                  write(home+'/site-safeguard-backups/life-position-previews-'+stamp+'-'+p.replace('/','-')+'.bak',existing[p])
+              print('PREVIEW_BACKUPS_VERIFIED',len(existing),flush=True)
+              for p in paths:
+                  if existing[p]!=new[p]:
+                      touched.append(p);write(root+p,new[p])
+              for p in paths:assert read(root+p)==new[p]
+              url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+              for p in paths:
+                  req=urllib.request.Request(url+p+'?preview_release='+str(time.time_ns()),headers={'Cache-Control':'no-cache','User-Agent':'Numi release verification'})
+                  with urllib.request.urlopen(req,timeout=28) as response:
+                      data=response.read(500000)
+                      assert response.status==200
+                  if data!=new[p]:raise RuntimeError('PUBLIC_READBACK_MISMATCH '+p)
+                  print('PUBLIC_PREVIEW_FILE_VERIFIED',p,flush=True)
+              print('PREVIEW_PRODUCTION_SUCCESS',flush=True)
+          except BaseException:
+              failures=[]
+              for p in reversed(touched):
+                  try:write(root+p,existing[p])
+                  except Exception:failures.append(p)
+              print('ROLLBACK_INCOMPLETE' if failures else 'ROLLBACK_OK',flush=True)
+              raise
+          finally:
+              try:ftp.quit()
+              except Exception:ftp.close()
+          PY
