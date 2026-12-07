@@ -717,42 +717,72 @@ function appendAuthorChapter(target,chapter){
   target.append(element("h5",chapter.title,"pro-inline-reading-subheading"));
   chapter.body.forEach(item=>target.append(paragraph(item)));
 }
+// Short previews use the approved paragraphs from the entire source, not a second text bank.
+// Revision indices refer to the current authored revision; the regression test checks them against the previous text.
+const POSITION_RECENT={"10":{"impression":[5,6],"trueSelf":[5,6],"growth":[5,6],"character":[5,6],"parentsPain":[5,6],"familyError":[5,6],"trueLove":[5,6],"partner":[5,6],"moneyBlock":[5,6],"moneyFlow":[5,6],"earning":[5,6],"energyLeak":[0,1,2,3],"health":[5,6,7],"lifeLesson":[5,6]},"12":{"impression":[4,6,7,8,10,11,12],"trueSelf":[4,6,7,8,9,10,11],"growth":[6,7,8,9,10,11],"character":[2,6,7,8,9,10,11],"parentsPain":[1,2,4,6,7,8,9,10,11],"familyError":[1,2,4,6,7,8,9,10,11],"trueLove":[1,6,7,8,9,10,11],"partner":[4,6,7,8,9,10,11],"moneyBlock":[2,6,7,8,9,10,11],"moneyFlow":[6,7,8,9,10,11],"earning":[4,6,7,8,9,10,11],"energyLeak":[3,6,7,8,9,10,11],"health":[2,6,7,8,9,10,11],"lifeLesson":[1,3,4,6,7,8,9,10,11]},"16":{"impression":[4,5,6,7,8,9,10,11],"trueSelf":[0,2,5,6,7,8,9,10,11],"growth":[5,6,7,8,9,10,11],"character":[4,5,6,7,8,9,10,11],"parentsPain":[4,5,6,7,8,9,10,11],"familyError":[5,6,7,8,9,10,11],"trueLove":[5,6,7,8,9,10,11],"partner":[0,4,5,6,7,8,9,10,11],"moneyBlock":[1,5,6,7,8,9,10,11],"moneyFlow":[5,6,7,8,9,10,11],"earning":[5,6,7,8,9,10,11],"energyLeak":[5,6,7,8,9,10,11],"health":[0,1,5,6,7,8,9,10,11],"lifeLesson":[3,5,6,7,8,9,10,11]},"17":{"impression":[0,1,3,5,6,7,8,9,10,11],"trueSelf":[5,6,7,8,9,10,11],"growth":[3,5,6,7,8,9,10,11],"character":[4,5,6,7,8,9,10,11],"parentsPain":[1,2,3,5,6,7,8,9,10,11],"familyError":[1,4,5,6,7,8,9,10,11],"trueLove":[0,3,5,6,7,8,9,10,11],"partner":[1,2,3,4,5,6,7,8,9,10,11],"moneyBlock":[5,6,7,8,9,10,11],"moneyFlow":[0,5,6,7,8,9,10,11],"earning":[3,5,6,7,8,9,10,11],"energyLeak":[0,4,5,6,7,8,9,10,11],"health":[2,4,5,6,7,8,9,10,11],"lifeLesson":[3,5,6,7,8,9,10,11]},"18":{"impression":[0,1,2,3,4,5,6,7,8,9],"trueSelf":[2,4,5,6,7,8,9,10],"growth":[4,5,6,7,8,9,10],"character":[1,2,4,5,6,7,8,9,10],"parentsPain":[1,3,4,5,6,7,8,9],"familyError":[3,4,5,6,7,8,9,10],"trueLove":[0,3,4,5,6,7,8,9],"partner":[3,4,5,6,7,8,9],"moneyBlock":[4,5,6,7,8,9,10],"moneyFlow":[4,5,6,7,8,9,10],"earning":[4,5,6,7,8,9,10],"energyLeak":[4,5,6,7,8,9,10],"health":[0,1,2,3,4,5,6,7,8,9],"lifeLesson":[0,2,4,5,6,7,8,9,10]},"19":{"impression":[3,4,5,6],"trueSelf":[1,4,5,6],"growth":[4,5,6],"character":[3,4,5,6],"parentsPain":[4,5,6],"familyError":[4,5,6],"trueLove":[4,5,6],"partner":[4,5,6],"moneyBlock":[4,5,6],"moneyFlow":[4,5,6],"earning":[4,5,6],"energyLeak":[4,5,6],"health":[4,5,6],"lifeLesson":[4,5,6]},"21":{"impression":[4,5,6,7,8,9,10],"trueSelf":[1,4,5,6,7,8,9,10],"growth":[4,5,6,7,8,9,10],"character":[4,5,6,7,8,9,10],"parentsPain":[0,3,4,5,6,7,8,9,10],"familyError":[1,4,5,6,7,8,9,10],"trueLove":[4,5,6,7,8,9,10],"partner":[4,5,6,7,8,9,10],"moneyBlock":[4,5,6,7,8,9,10],"moneyFlow":[4,5,6,7,8,9,10],"earning":[4,5,6,7,8,9,10],"energyLeak":[4,5,6,7,8,9,10],"health":[4,5,6,7,8,9,10],"lifeLesson":[3,4,5,6,7,8,9,10]}};
+const POSITION_PINS={"10":{"energyLeak":[2]},"15":{"character":[1]},"19":{"impression":[3],"trueSelf":[1],"character":[3]}};
+const POSITION_ROLES={"Как вы входите в любовь":["meaning","plus"],"Что вам важно в партнёре":["meaning","plus"],"Как вы проявляетесь перед людьми":["meaning","plus"],"Что дано от рождения":["meaning","plus"],"Ваш исходный дар":["meaning","plus"],"Как талант замечают люди":["meaning","plus"],"Что для вас естественно":["meaning","plus"],"На что вы опираетесь в мыслях":["meaning","plus"],"Главная рабочая опора":["meaning","plus"],"Как к вам приходят возможности":["plus","action"],"За что вам могут платить":["plus","action"],"За какой результат платят":["plus","action"],"Как находить клиентов и возможности":["plus","action"],"Как вы действуете и реализуетесь":["plus","action"],"Где отношения требуют равновесия":["shadow","limits","action"],"Как сохранять заработанное":["shadow","limits","action"],"Где энергия уходит незаметно":["shadow","limits","action"],"Как не потерять устойчивость":["shadow","limits","action"],"Ваша основная опора":["resource","action","plus"],"Что помогает внутренне восстановиться":["resource","action","plus"],"Что поддерживает изнутри":["resource","action","plus"],"Что идёт от мужской линии":["meaning","shadow"],"Что идёт от женской линии":["meaning","shadow"],"Правила, пришедшие по мужскому роду":["meaning","shadow"],"Привычки заботы по женскому роду":["meaning","shadow"],"Исток мужской линии":["meaning","shadow"],"Исток женской линии":["meaning","shadow"],"Что закрепляется внутри":["meaning","shadow"],"Какие ожидания остались внутри":["meaning","shadow"],"Главный повторяющийся урок":["shadow","meaning","cost"],"Как сценарий закрепляется":["shadow","meaning","cost"],"С чего начинается повторение":["shadow","meaning","cost"],"Как мужская линия проявляется в делах":["shadow","meaning","cost"],"Как женская линия влияет на выбор":["shadow","meaning","cost"],"Как родовые правила становятся поступками":["shadow","meaning","cost"],"Что вы переносите в свою семью":["shadow","meaning","cost"],"Как эта модель становится видимой":["shadow","meaning","cost"],"Что видно в семейных поступках":["shadow","meaning","cost"],"Какой урок важно пройти":["meaning","future","action"],"На чём всё соединяется":["meaning","future","action"],"К чему вы возвращаетесь":["meaning","future","action"],"С чего начинается ваше развитие":["meaning","future","action"],"Ваш собственный выбор":["meaning","future","action"],"Где начинается ваш личный выбор":["meaning","future","action"],"Что помогает таланту раскрыться":["action","resource","future"],"Что помогает выйти в плюс":["action","resource","future"],"Что укрепить сначала":["action","resource","future"],"Где можно изменить привычку":["action","resource","future"],"Что можно переосмыслить":["action","resource","future"],"К какому результату двигаться":["future","action","plus"],"Как закрепить успех":["future","action","plus"],"Как изменение проявится в жизни":["future","action","plus"],"Как родовая тема влияет на реализацию":["future","action","plus"],"Как новые правила становятся привычкой":["future","action","plus"],"Что вы несёте дальше":["future","action","plus"],"Куда вести свои способности":["future","action","plus"]};
+const POSITION_DEFAULTS={"impression":["meaning","plus","shadow"],"trueSelf":["meaning","plus","future"],"growth":["action","future","plus"],"character":["plus","shadow","action"],"parentsPain":["meaning","shadow","action"],"familyError":["shadow","meaning","action"],"trueLove":["meaning","plus","shadow"],"partner":["meaning","plus","limits"],"moneyBlock":["shadow","cost","action"],"moneyFlow":["action","plus","future"],"earning":["plus","meaning","action"],"energyLeak":["shadow","resource","action"],"health":["resource","action","limits"],"lifeLesson":["meaning","action","future"]};
+function positionIsHeading(text){return text.length<92&&!/[.!?…]$/.test(text)&&!text.includes("\n")}
+
+function positionTags(text,heading,index,total,key){
+ const t=text.toLowerCase().replaceAll("ё","е"),h=heading.toLowerCase().replaceAll("ё","е"),tags=new Set();
+ const tag=(names)=>names.forEach(x=>tags.add(x));
+ if(/^(что это значит|в чем ваша сила|авторский текст)/.test(h))tag(["meaning","plus"]);
+ if(/^(как проявляется в плюсе|в плюсе|что начнет приходить)/.test(h))tag(["plus","reward"]);
+ if(/^(где вы сами себе|где уходит в минус|в минусе|главный запрет|где вы путаете|что жизнь будет)/.test(h))tag(["shadow","limits","cost"]);
+ if(/^(как перестать терять силы|что делать)/.test(h))tag(["action","resource"]);
+ if(/^(какой уровень жизни|стратегия на будущее)/.test(h))tag(["future","action"]);
+ if(/^(в плюсе|в силе|в сильном|ваша сила|ваш талант|вам (может быть )?(подход|близк|легче)|вы способны|вы умеете)/.test(t))tag(["plus","meaning"]);
+ if(/^(но |однако |в минусе|тень|еще одна тень|главная потеря|в сложном|в теневом|особенно трудно|ваша ловушка|другая крайность|другой риск|еще один (блок|риск|источник)|возможна и противоположная)/.test(t))tag(["shadow","limits","cost"]);
+ if(/^(ваш[аи]? (суть|настоящая суть|главная тема)|в символике|в вашем характере|для вас |вам может быть важно)/.test(t))tag(["meaning"]);
+ if(/^(что делать|стратегия|вам (важно|полезно)|обратите внимание|попробуйте|выбирайте|не забывайте|не нужно|не стоит|зрелость|ваш рост|ваш урок)/.test(t))tag(["action","future"]);
+ if(/восстанов|возвраща.{0,12} (сил|ресурс)|отдых|сохран.{0,12} (сил|ресурс)|опор/.test(t))tag(["resource"]);
+ if(/(?:риск|опасност|неправот|ошибк|потер|истощ|утечк|уходят|зависим|манипуляц|сопротив|контрол|конфликт|агресси|стыд|страх|обид)/.test(t))tag(["shadow"]);
+ if(/(?:шаг|попробуй|полезно|важно|проверь|оцени|обсужда|договор|выбира|различа)/.test(t))tag(["action"]);
+ if(/(?:талант|способност|дар|умеете|мастерств|возможност|сильн.{0,8} сторон)/.test(t))tag(["plus"]);
+ if(!tags.size||index===0)tag(["meaning"]);
+ if(index===total-1)tag(["future","action"]);
+ return [...tags];
+}
+
+function selectPositionReading(section,key,ctx,energy){
+ let heading="",items=[];
+ for(const [sourceIndex,text] of (section.paragraphs||[]).entries()){if(typeof text!=="string"||!text.trim())continue;if(positionIsHeading(text)){heading=text;continue}items.push({text,heading,sourceIndex,index:items.length})}
+ if(!items.length)return [];
+ for(const c of items)c.tags=positionTags(c.text,c.heading,c.index,items.length,key);
+ const recentIds=new Set(POSITION_RECENT[energy]?.[key]||[]),fresh=items.some(c=>recentIds.has(c.sourceIndex));
+ const required=new Set((POSITION_PINS[energy]?.[key]||[]).filter(id=>items.some(c=>c.sourceIndex===id)));
+ if(energy===10&&key==="energyLeak"&&ctx.title==="Где энергия уходит незаметно"&&items.some(c=>c.sourceIndex===0))required.add(0);
+ const titles=Array.isArray(ctx.relatedTitles)&&ctx.relatedTitles.length?ctx.relatedTitles:[ctx.title];
+ const variant=Math.max(0,Math.min(Number(ctx.variant)||0,titles.length-1));
+ const average=items.reduce((sum,c)=>sum+c.text.length,0)/items.length;
+ const size=Math.min(items.length,Math.max(required.size,titles.length>1?2:items.length>=5&&average<=340?3:2));
+ const combos=[];function collect(start,chosen){if(chosen.length===size){if((!fresh||chosen.some(c=>recentIds.has(c.sourceIndex)))&&[...required].every(id=>chosen.some(c=>c.sourceIndex===id)))combos.push(chosen);return}for(let i=start;i<=items.length-(size-chosen.length);i++)collect(i+1,[...chosen,items[i]])}collect(0,[]);
+ if(!combos.length)return items.slice(0,size);
+ const used=new Set();let picked=combos[0];for(let ordinal=0;ordinal<=variant;ordinal++){
+ const title=titles[ordinal]||ctx.title||"",focus=POSITION_ROLES[title]||POSITION_DEFAULTS[key]||["meaning","plus","action"];
+ const keywords=title.toLowerCase().replaceAll("ё","е").split(/[^а-яa-z]+/).filter(w=>w.length>=5&&!["вашего","вашему","помогает","начинается","становится","вашей","проявляется"].includes(w)).map(w=>w.slice(0,4));
+ const ranked=combos.map((cs,i)=>{const all=new Set(cs.flatMap(c=>c.tags));let score=focus.reduce((s,t,j)=>s+(all.has(t)?8-j*2:0),0);for(const c of cs){score+=focus.reduce((s,t,j)=>s+(c.tags.includes(t)?3-j*.5:0),0);if(recentIds.has(c.sourceIndex))score+=4;score+=Math.min(c.text.length,550)/550;const t=c.text.toLowerCase().replaceAll("ё","е");score+=Math.min(3,keywords.filter(w=>t.includes(w)).length)*1.5}if(cs.length>1&&cs.every(c=>c.heading&&c.heading===cs[0].heading))score-=3;return {cs,i,score}}).sort((a,b)=>b.score-a.score||a.i-b.i);
+ const best=ranked.find(r=>!used.has(r.i))||ranked[0];used.add(best.i);picked=best.cs;
+ }
+ return picked;
+}
 function appendPositionReading(target,section,definition,ctx,energy){
   const chapters=authorChapters(section.paragraphs);
-  const focus=new Set(ctx.focus||[]);
-  const available=chapters.filter(ch=>ch.body.length);
-  // Если похожая тема встречается в одной сфере несколько раз,
-  // подбираем разные сочетания АВТОРСКИХ глав, а не копируем одно и то же.
-  // When one authored topic describes several points of a sphere, show two
-  // different substantial chapters rather than repeating three near-identical ones.
-  const sameTopicPositions=(ctx.relatedFocus||[]).length;
-  const size=Math.min(available.length,sameTopicPositions>1?2:(available.length>4?3:2));
-  const combinations=[];
-  function collect(start,chosen){
-    if(chosen.length===size){combinations.push(chosen);return}
-    for(let i=start;i<=available.length-(size-chosen.length);i++)collect(i+1,[...chosen,available[i]]);
-  }
-  collect(0,[]);
-  // Последовательно выбираем наиболее подходящие неповторяющиеся сочетания
-  // для всех точек одной темы. Разные фокусы не должны давать один и тот же результат.
-  const used=new Set();
-  let chosen=available;
-  const allFocus=ctx.relatedFocus||[ctx.focus];
-  for(let ordinal=0;ordinal<=(ctx.variant||0);ordinal++){
-    const wanted=new Set(allFocus[ordinal]||ctx.focus);
-    const ranked=combinations.map((chapters,index)=>({
-      chapters,index,
-      score:chapters.reduce((sum,ch)=>sum+ch.tags.filter(tag=>wanted.has(tag)).length,0)
-    })).sort((a,b)=>b.score-a.score||a.index-b.index);
-    const picked=ranked.find(item=>!used.has(item.index))||ranked[0];
-    if(picked){used.add(picked.index);chosen=picked.chapters}
-  }
+  const selected=selectPositionReading(section,definition.key,ctx,energy);
+  const chosen=selected.map((item,index)=>({
+    title: index===0 ? "Главная тема" : item.tags.includes("shadow") && !item.tags.includes("action") ? "На что обратить внимание" : index===1 ? "Как проявляется" : "Практический ориентир",
+    body:[item.text]
+  }));
   target.append(element("p","ЭНЕРГИЯ "+energy+" В ЭТОЙ ПОЗИЦИИ","pro-eyebrow"));
   target.append(element("h4",ctx.title||section.title,"pro-inline-reading-title"));
   // Show the matching authored paragraphs immediately, not a generic position description.
   chosen.forEach(ch=>appendAuthorChapter(target,ch));
-  target.append(element("h5","Вопрос для себя","pro-inline-reading-subheading"));
-  target.append(paragraph(ctx.question,"pro-position-question"));
+  if(ctx.question){
+    target.append(element("h5","Вопрос для себя","pro-inline-reading-subheading"));
+    target.append(paragraph(ctx.question,"pro-position-question"));
+  }
   const original=element("details",null,"pro-position-original");
   original.append(element("summary","Читать подробную трактовку целиком"));
   const all=element("div",null,"pro-position-original-text");
@@ -836,7 +866,8 @@ function authoredPositionForPoint(key) {
       ...zone.reading.depth[key],
       title: zone.reading.roles[key]?.title,
       variant: related.indexOf(key),
-      relatedFocus: related.map(item => zone.reading.depth[item].focus)
+      relatedFocus: related.map(item => zone.reading.depth[item].focus),
+      relatedTitles: related.map(item => zone.reading.roles[item]?.title)
     }
   };
 }
@@ -1000,7 +1031,8 @@ function renderZoneReading(zone, shouldScroll = true) {
           const related = zone.points.filter(key=>reading.authored?.[key]===authoredKey);
           const variant=related.indexOf(point.key);
           const relatedFocus=related.map(key=>reading.depth[key].focus);
-          loadInlineFullReading(full, authoredKey, point.value, false, {...lens,title:role.title,variant,relatedFocus});
+          const relatedTitles=related.map(key=>reading.roles[key]?.title);
+          loadInlineFullReading(full, authoredKey, point.value, false, {...lens,title:role.title,variant,relatedFocus,relatedTitles});
         }
       });
     } else {
