@@ -1,0 +1,48 @@
+name: Inspect compatibility reader preview blocks without writes
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/numi-life-preview-compat-readonly-20261207.yml
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read public reader source and exact preview boundaries
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,os,io,hashlib,re
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20)
+          ftp.connect('server172.hosting.reg.ru',21)
+          ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+          ftp.prot_p();ftp.set_pasv(True)
+          root=ftp.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          def read(p):
+              b=io.BytesIO();ftp.retrbinary('RETR '+root+p,b.write);return b.getvalue()
+          try:
+              for p in ['pro/pro.js','pro/compat-20261207-v1/pro/pro.js']:
+                  raw=read(p);t=raw.decode('utf-8-sig');lines=t.splitlines()
+                  print('READER',p,'sha',hashlib.sha256(raw).hexdigest(),'bytes',len(raw),flush=True)
+                  ranges=set()
+                  for i,line in enumerate(lines):
+                      if any(x in line for x in ['function appendPositionReading','function authorChapters','function authorParagraphTags','function authoredPositionForPoint','relatedFocus','positionContext','Читать подробную трактовку','function loadInlineFullReading']):
+                          ranges.update(range(max(0,i-3),min(len(lines),i+(65 if 'function appendPositionReading' in line else 12))))
+                  for i in sorted(ranges):
+                      print('SOURCE',p,i+1,lines[i],flush=True)
+                  for i,line in enumerate(lines):
+                      if 'zones.json' in line or ('import ' in line and i<30):print('DEPENDENCY',p,i+1,line,flush=True)
+              for p in ['pro/zones.json','pro/compat-20261207-v1/pro/zones.json']:
+                  try:
+                      raw=read(p);print('ZONE',p,len(raw),hashlib.sha256(raw).hexdigest(),flush=True)
+                  except ftplib.error_perm as e:print('ZONE_ABSENT',p,str(e)[:3],flush=True)
+          finally:ftp.quit()
+          PY
