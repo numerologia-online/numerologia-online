@@ -1,0 +1,107 @@
+name: Publish four expanded Full Life energy banks to REG.RU
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/numi-life-four-banks-release-20261207.yml
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Backup, publish and read back four protected full-life banks
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ftplib,ssl,os,io,json,hashlib,subprocess,re,datetime
+          oldref='b078fab1293d90410e34c0f8ad96f956ebc7e59a'
+          newref='60fcabfafd7fc674e63080aeb2f91ddb4de530d7'
+          manifestpath='account-service/private/store-assets.json'
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          git=lambda ref,p:subprocess.check_output(['git','show',ref+':'+p])
+          a=json.loads(git(oldref,manifestpath));b=json.loads(git(newref,manifestpath))
+          paths=[f'knowledge/full-report/sections/energy-{n}.json' for n in (12,17,18,21)]
+          assert a['version']==b['version']==2
+          assert set(a['files'])==set(b['files'])
+          assert all(a['files'][p]==b['files'][p] for p in a['files'] if p not in paths)
+          banks={}
+          for p in paths:
+              old,new=git(oldref,p),git(newref,p)
+              assert sha(old)==a['files'][p] and sha(new)==b['files'][p]
+              x,y=json.loads(old.decode('utf-8-sig')),json.loads(new.decode('utf-8-sig'))
+              assert x['id']==y['id'] and x['name']==y['name']
+              assert list(x['sections'])==list(y['sections']) and len(y['sections'])==14
+              for k,v in y['sections'].items():
+                  assert v['title']==x['sections'][k]['title']
+                  assert len(v['paragraphs'])>len(x['sections'][k]['paragraphs'])
+                  if 'content' in v: assert v['content']=='\n\n'.join(v['paragraphs'])
+              banks[p]=(old,new)
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=35)
+          ftp.connect('server172.hosting.reg.ru',21)
+          ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+          ftp.prot_p();ftp.set_pasv(True)
+          home=ftp.pwd().rstrip('/')
+          site=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          private=home+'/private/numi-account-20261031/'
+          mpath=private+'store-assets.json'
+          def read(p):
+              buf=io.BytesIO();ftp.retrbinary('RETR '+p,buf.write);return buf.getvalue()
+          def write(p,v):
+              ftp.storbinary('STOR '+p,io.BytesIO(v))
+              if read(p)!=v:raise RuntimeError('FTP_READBACK_MISMATCH')
+          touched=[];existing={};targets={}
+          try:
+              assert read(site+'index.html').strip()
+              raw=read(mpath); live=json.loads(raw); assert live['version']==2
+              patched=raw.decode('utf-8')
+              for p,(old,new) in banks.items():
+                  prev,after=sha(old),sha(new)
+                  assert live['files'].get(p) in (prev,after), 'MANIFEST_CONFLICT '+p
+                  if live['files'][p]==prev:
+                      pattern=r'("'+re.escape(p)+r'"\s*:\s*")'+prev+r'(")'
+                      patched,count=re.subn(pattern,lambda m:m.group(1)+after+m.group(2),patched)
+                      assert count==1
+                  for dst in (site+p,private+'store-content/'+p):
+                      existing[dst]=read(dst)
+                      assert existing[dst] in (old,new), 'LIVE_BANK_CONFLICT '+p
+                      targets[dst]=new
+              nm=json.loads(patched)
+              assert all(nm['files'][p]==live['files'][p] for p in live['files'] if p not in paths)
+              assert all(nm[k]==live[k] for k in live if k!='files')
+              assert all(nm['files'][p]==sha(banks[p][1]) for p in paths)
+              existing[mpath]=raw;targets[mpath]=patched.encode('utf-8')
+              stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+              for i,(p,value) in enumerate(existing.items()):
+                  write(home+'/site-safeguard-backups/life-four-'+stamp+'-'+str(i)+'.bak',value)
+              print('LIFE_FOUR_BACKUP_VERIFIED',len(existing),flush=True)
+              for p,value in targets.items():
+                  if existing[p]==value:continue
+                  touched.append(p);write(p,value)
+              for p,value in targets.items():assert read(p)==value
+              final=json.loads(read(mpath))
+              for p in paths:
+                  assert sha(read(private+'store-content/'+p))==final['files'][p]
+                  print('LIVE_BANK_VERIFIED',p,flush=True)
+              print('LIFE_FOUR_PRODUCTION_SUCCESS all_four=true public_private_manifest=true backup=true',flush=True)
+          except BaseException:
+              failed=[]
+              for p in reversed(touched):
+                  try:write(p,existing[p])
+                  except Exception:failed.append(p)
+              print('ROLLBACK_INCOMPLETE' if failed else 'ROLLBACK_OK',flush=True)
+              raise
+          finally:
+              try:ftp.quit()
+              except Exception:ftp.close()
+          PY
