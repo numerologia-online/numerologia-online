@@ -277,21 +277,83 @@ const addRedFlagShare = (answer, report) => {
   });
 
   share.addEventListener("click", async () => {
-    if (navigator.share) {
+    await (async function shareAnswerWithFallback(button, title, report, siteUrl, env = globalThis) {
+      const { navigator, document, window } = env;
+      const parent = button.parentElement;
+      const previous = parent.querySelector("[data-numi-share-fallback]");
+      if (previous) previous.remove();
+      const data = { title, text: report };
+      const android = /Android/i.test(navigator.userAgent || "");
       try {
-        await navigator.share({ title: "Мужчина или Red Flag", text: report });
-        return;
+        if (typeof navigator.share === "function" &&
+            (typeof navigator.canShare !== "function" || navigator.canShare(data))) {
+          await navigator.share(data);
+          return;
+        }
       } catch (error) {
-        if (error?.name === "AbortError") return;
+        // Android WebViews may return AbortError even when no chooser appeared.
+        // Never open a messenger automatically, including after cancellation.
+        if (error?.name === "AbortError" && !android) return;
       }
-    }
-    const shareLink = "https://t.me/share/url?url=" + encodeURIComponent(REDFLAG_SITE_URL)
-      + "&text=" + encodeURIComponent(report);
-    if (typeof window.Telegram?.WebApp?.openTelegramLink === "function") {
-      window.Telegram.WebApp.openTelegramLink(shareLink);
-    } else {
-      window.location.assign(shareLink);
-    }
+      const panel = document.createElement("div");
+      panel.setAttribute("data-numi-share-fallback", "");
+      panel.style.cssText = "grid-column:1/-1;width:100%;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:10px";
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      status.textContent = "Выбери, как отправить ответ, или скопируй его для любого приложения.";
+      panel.append(status);
+      function addAction(label, action) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.textContent = label;
+        item.style.cssText = "cursor:pointer;padding:9px 12px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit";
+        item.addEventListener("click", action);
+        panel.append(item);
+      }
+      function manualCopy() {
+        let area = panel.querySelector("textarea");
+        if (!area) {
+          area = document.createElement("textarea");
+          area.readOnly = true;
+          area.value = report;
+          area.rows = 5;
+          area.setAttribute("aria-label", "Полный текст ответа для копирования");
+          area.style.cssText = "width:100%;box-sizing:border-box;font:inherit";
+          panel.append(area);
+        }
+        status.textContent = "Выдели и скопируй текст, затем вставь в любое приложение.";
+        area.focus();
+        area.select();
+      }
+      addAction("Скопировать ответ", async () => {
+        try {
+          if (typeof navigator.clipboard?.writeText !== "function") throw new Error("Clipboard unavailable");
+          await navigator.clipboard.writeText(report);
+          status.textContent = "Ответ скопирован. Его можно вставить в любое приложение.";
+        } catch (_) { manualCopy(); }
+      });
+      function openSelected(url, telegram) {
+        const app = window.Telegram?.WebApp;
+        const inMiniApp = Boolean(app?.initData || (app?.platform && app.platform !== "unknown"));
+        try {
+          if (inMiniApp && telegram && typeof app.openTelegramLink === "function") {
+            app.openTelegramLink(url);
+          } else if (inMiniApp && typeof app.openLink === "function") {
+            app.openLink(url);
+          } else {
+            window.location.assign(url);
+          }
+        } catch (_) {
+          try { window.location.assign(url); } catch (_) { manualCopy(); }
+        }
+      }
+      addAction("Отправить в Telegram", () => openSelected(
+        "https://t.me/share/url?url=" + encodeURIComponent(siteUrl) + "&text=" + encodeURIComponent(report), true));
+      addAction("Отправить в WhatsApp", () => openSelected(
+        "https://wa.me/?text=" + encodeURIComponent(report), false));
+      addAction("Закрыть", () => panel.remove());
+      parent.append(panel);
+    })(share, "Мужчина или Red Flag", report, REDFLAG_SITE_URL);
   });
 };
 
