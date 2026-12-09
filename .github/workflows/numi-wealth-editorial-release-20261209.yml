@@ -113,8 +113,8 @@ jobs:
                   b=http(p)
                   assert marker in b,'PUBLIC_CHAIN_STALE '+p
                   if p.startswith('money-pdf.js'):
-                  assert 'Сохранить / поделиться PDF'.encode() in b and b'actions.append(share);' in b
-                  assert 'В меню отправки можно выбрать'.encode() not in b and b'actions.append(share, download, hint)' not in b
+                      assert 'Сохранить / поделиться PDF'.encode() in b and b'actions.append(share);' in b
+                      assert 'В меню отправки можно выбрать'.encode() not in b and b'actions.append(share, download, hint)' not in b
                   print('PUBLIC_VERIFIED',p or '/',flush=True)
               print('WEALTH_SINGLE_SAVE_PRODUCTION_SUCCESS',flush=True)
           except BaseException:
