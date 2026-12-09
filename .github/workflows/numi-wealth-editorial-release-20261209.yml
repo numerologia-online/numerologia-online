@@ -113,9 +113,13 @@ jobs:
                   subprocess.run(['node','test.mjs'],cwd=d,check=True,timeout=35)
                   pdf=(d/'test.pdf').read_bytes()
                   assert len(pdf)<1500000,'PDF_TOO_HEAVY'
-                  txt=subprocess.check_output(['pdftotext','-layout',str(d/'test.pdf'),'-']).decode('utf-8')
-                  pages=txt.split('\f')
-                  if not pages[-1].strip():pages.pop()
+                  import sys
+                  checklib=str(d/'pdfcheck')
+                  subprocess.run([sys.executable,'-m','pip','install','--quiet','--disable-pip-version-check','--target',checklib,'pypdf==6.5.0'],check=True,timeout=45)
+                  sys.path.insert(0,checklib)
+                  from pypdf import PdfReader
+                  pages=[page.extract_text() or '' for page in PdfReader(str(d/'test.pdf')).pages]
+                  txt='\n'.join(pages)
                   assert len(pages)>1 and all(len(p.strip())>40 for p in pages),'EMPTY_PAGE'
                   assert '09.09.1986' in txt and '9966' in txt and 'Написать Татьяне' in txt
                   assert 'нумерология-онлайн.рф' in txt
