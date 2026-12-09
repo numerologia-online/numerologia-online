@@ -55,6 +55,18 @@ const paper = `<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842" 
   </g>
 </svg>`;
 
+const coverPaper = `<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842" viewBox="0 0 595 842">
+  <rect width="595" height="842" fill="#302B38"/>
+  <rect x="22" y="22" width="551" height="798" rx="3" fill="none" stroke="#BC9B79" stroke-width=".8"/>
+  <rect x="30" y="30" width="535" height="782" rx="2" fill="none" stroke="#BC9B79" stroke-opacity=".35" stroke-width=".4"/>
+  <g fill="none" stroke-width="1.5">
+    <circle cx="266" cy="214" r="44" stroke="#D8BA96"/>
+    <circle cx="329" cy="214" r="44" stroke="#BC8998"/>
+  </g>
+  <g fill="#D8BA96"><circle cx="297.5" cy="103" r="2"/><circle cx="297.5" cy="738" r="2"/></g>
+  <path d="M253 583 H342" stroke="#BC9B79" stroke-width=".7"/>
+</svg>`;
+
 const makeDocument = ({ topics, dateA, dateB, readings }) => {
   const chapters = [];
   topics.forEach((topic, index) => {
@@ -76,26 +88,25 @@ const makeDocument = ({ topics, dateA, dateB, readings }) => {
     info: { title: `Совместимость ${dateA} и ${dateB}`, subject: "Совместимость двух судеб" },
     pageSize: "A4",
     pageMargins: [65, 69, 65, 74],
-    background: () => ({ svg: paper }),
+    background: (page) => ({ svg: page === 1 ? coverPaper : paper }),
     defaultStyle: { font: "Roboto", fontSize: 17.5, color: "#33445A", lineHeight: 1.33 },
     styles: {
-      coverKicker: { fontSize: 12, bold: true, color: "#AE8652", alignment: "center", characterSpacing: 2.2 },
-      coverTitle: { fontSize: 45, bold: true, color: "#293951", alignment: "center", lineHeight: 1.06 },
-      coverSubtitle: { fontSize: 20, color: "#8B7182", alignment: "center" },
-      coverDate: { fontSize: 27, bold: true, color: "#293951", alignment: "center" },
-      coverText: { fontSize: 18, color: "#566378", alignment: "center", lineHeight: 1.38 },
+      coverKicker: { fontSize: 11, bold: true, color: "#D8BA96", alignment: "center", characterSpacing: 2.2 },
+      coverTitle: { fontSize: 39, bold: true, color: "#FFF7EF", alignment: "center", lineHeight: 1.08 },
+      coverSubtitle: { fontSize: 14, color: "#D8BA96", alignment: "center", characterSpacing: 1 },
+      coverDate: { fontSize: 22, bold: true, color: "#FFF7EF", alignment: "center" },
+      coverText: { fontSize: 15, color: "#E8DAD6", alignment: "center", lineHeight: 1.35 },
       eyebrow: { fontSize: 12, bold: true, color: "#A57D42", characterSpacing: 1.4 },
       chapter: { fontSize: 30, bold: true, color: "#293951", lineHeight: 1.13, margin: [0, 0, 0, 18] },
       lead: { fontSize: 19, bold: true, color: "#8E6D7D", lineHeight: 1.32, margin: [0, 0, 0, 20] },
       paragraph: { fontSize: 17.5, color: "#33445A", lineHeight: 1.33, margin: [0, 0, 0, 16] }
     },
     content: [
-      { text: "НУМЕРОЛОГИЯ ОНЛАЙН", style: "coverKicker", margin: [0, 127, 0, 30] },
-      { text: "Совместимость\nдвух судеб", style: "coverTitle", margin: [0, 0, 0, 23] },
-      { text: "✦  ✧  ✦", style: "coverSubtitle", margin: [0, 0, 0, 40] },
-      { text: `${dateA}  +  ${dateB}`, style: "coverDate", margin: [0, 0, 0, 34] },
-      { text: "13 подробных ответов о вашей паре", style: "coverText", margin: [0, 0, 0, 20] },
-      { text: "Что связывает вас, почему возникло притяжение и как лучше проживать ваш союз.", style: "coverText", margin: [10, 0, 10, 0], pageBreak: "after" },
+      { text: "НУМЕРОЛОГИЯ ОНЛАЙН", style: "coverKicker", margin: [0, 60, 0, 130] },
+      { text: "Совместимость\nдвух судеб", style: "coverTitle", margin: [0, 0, 0, 30] },
+      { text: `${dateA}  +  ${dateB}`, style: "coverDate", margin: [0, 0, 0, 32] },
+      { text: "13 ГЛАВ О ВАШЕЙ ПАРЕ", style: "coverSubtitle", margin: [0, 0, 0, 16] },
+      { text: "Что связывает вас, почему возникло притяжение и как лучше проживать ваш союз.", style: "coverText", margin: [15, 0, 15, 0], pageBreak: "after" },
       ...chapters
     ],
     footer: (page, pages) => page === 1 ? null : ({
@@ -123,6 +134,7 @@ export const createCompatibilityPdfController = ({ buttons, getBank }) => {
 
   const setReport = (next) => {
     generation++;
+    activeCompatibilityPdfPreview?.close();
     if (prepared?.url) URL.revokeObjectURL(prepared.url);
     prepared = null;
     inProgress = null;
@@ -153,10 +165,10 @@ export const createCompatibilityPdfController = ({ buttons, getBank }) => {
         catch (error) { reject(error); }
       });
       if (generation !== token) throw new Error("Даты изменились во время подготовки PDF");
-      prepared = {
-        url: URL.createObjectURL(blob),
-        filename: `Совместимость ${current.dateA} и ${current.dateB}.pdf`
-      };
+      if (!blob || !blob.size) throw new Error("Пустой PDF");
+      const filename = `Совместимость ${current.dateA} и ${current.dateB}.pdf`;
+      const file = new File([blob], filename, { type: "application/pdf" });
+      prepared = { file, url: URL.createObjectURL(file), filename };
       return prepared;
     })().finally(() => {
       if (generation === token) inProgress = null;
@@ -169,17 +181,9 @@ export const createCompatibilityPdfController = ({ buttons, getBank }) => {
     const token = generation;
     updateButtons("Готовлю PDF…", true);
     try {
-      const { url, filename } = await prepare();
+      const ready = await prepare();
       if (generation !== token) return;
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      // Safari на iPhone иногда открывает Blob PDF, а не скачивает: сохраняем страницу.
-      anchor.target = "_blank";
-      anchor.rel = "noopener";
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
+      openCompatibilityPdfPanel(ready);
     } catch (error) {
       if (generation !== token) return;
       console.error("PDF совместимости:", error);
@@ -191,3 +195,240 @@ export const createCompatibilityPdfController = ({ buttons, getBank }) => {
 
   return { setReport, download };
 };
+
+// Local compatibility viewer. Adapted from the existing Full Life PDF panel.
+// Matched to the working "Разбор года" iPhone PDF flow:
+// on-page <dialog>, lazy PDF.js preview, native iOS file sharing and download.
+// The existing protected Full Life PDF engine generates the identical PDF bytes.
+let activeCompatibilityPdfPreview = null;
+let compatibilityViewerPromise = null;
+
+const getCompatibilityPdfViewer = () => {
+  if (!compatibilityViewerPromise) {
+    const build = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/";
+    compatibilityViewerPromise = import(build + "pdf.min.mjs").then((viewer) => {
+      viewer.GlobalWorkerOptions.workerSrc = build + "pdf.worker.min.mjs";
+      return viewer;
+    }).catch((error) => {
+      compatibilityViewerPromise = null;
+      throw error;
+    });
+  }
+  return compatibilityViewerPromise;
+};
+
+const ensureCompatibilityPdfPreviewStyle = () => {
+  if (document.getElementById("numi-compat-pdf-preview-style-20261116")) return;
+  const style = document.createElement("style");
+  style.id = "numi-compat-pdf-preview-style-20261116";
+  // These classes mirror the already-working year/pdf-preview CSS and do
+  // not change any other part of the site.
+  style.textContent = [
+    ".numi-compat-pdf-preview {position:fixed;inset:0;width:min(720px,100vw);height:100%;height:min(920px,100dvh);margin:auto;padding:0;overflow:hidden;border:0;border-radius:24px;background:#eef1f4;box-shadow:0 28px 80px rgba(22,37,58,.34);color:#294b70;font-family:system-ui,-apple-system,sans-serif;z-index:2147483000}",
+    ".numi-compat-pdf-preview::backdrop {background:rgba(20,31,47,.62);backdrop-filter:blur(5px)}",
+    ".numi-compat-pdf-preview[open] {display:flex;flex-direction:column}",
+    ".numi-compat-pdf-preview-topbar {display:flex;flex-shrink:0;align-items:center;justify-content:space-between;min-height:62px;padding:0 17px 0 22px;border-bottom:1px solid rgba(130,107,62,.2);background:#fcfaf4}",
+    ".numi-compat-pdf-preview-topbar p {margin:0;color:#486682;font-size:11px;font-weight:800;letter-spacing:.13em}",
+    ".numi-compat-pdf-preview-topbar button {width:42px;height:42px;border:0;border-radius:50%;background:#edf2f6;color:#294b70;font:400 29px system-ui}",
+    ".numi-compat-pdf-preview-pages {flex:1;min-height:0;padding:14px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#e7edf3}",
+    ".numi-compat-pdf-preview-sheet {display:grid;place-items:center;max-width:595px;margin:0 auto 12px;background:#fffdf8;color:#486682;box-shadow:0 2px 10px rgba(22,37,58,.15)}",
+    ".numi-compat-pdf-preview-sheet canvas {display:block;width:100%;height:auto}",
+    ".numi-compat-pdf-preview-loading {display:grid;place-content:center;gap:10px;height:100%;padding:32px;color:#294b70;text-align:center}",
+    ".numi-compat-pdf-preview-actions {display:flex;flex-shrink:0;gap:12px;align-items:center;justify-content:center;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #d8d1c4;background:#fcfaf4}",
+    ".numi-compat-pdf-preview-actions button {flex:1;min-height:52px;padding:10px 14px;border:1px solid #a98b5b;border-radius:12px;background:#234a63;color:white;font:700 15px/1.25 system-ui}",
+    ".numi-compat-pdf-preview-actions button[hidden] {display:none}",
+    ".numi-compat-pdf-preview-actions button:disabled {opacity:.55}",
+    "@media(max-width:699px){.numi-compat-pdf-preview {width:100vw;max-width:none;height:100%;height:100dvh;max-height:none;margin:0;border-radius:0}.numi-compat-pdf-preview-topbar {min-height:58px;padding:0 14px 0 16px}.numi-compat-pdf-preview-pages {padding:10px}}"
+  ].join("\n");
+  document.head.append(style);
+};
+
+const node = (tag, className, contents = "") => {
+  const element = document.createElement(tag);
+  element.className = className;
+  if (contents) element.textContent = contents;
+  return element;
+};
+
+function openCompatibilityPdfPanel({file, url, filename}) {
+  // Keep permissions and PDF generation in the parent full-report controller.
+  // Never make another entitlement request or generate an alternative PDF here.
+  if (!(file instanceof File) || file.type !== "application/pdf" || !url || !filename) {
+    throw new Error("Подготовленный PDF не найден");
+  }
+  activeCompatibilityPdfPreview?.close();
+  ensureCompatibilityPdfPreviewStyle();
+
+  const dialog = node("dialog", "numi-compat-pdf-preview");
+  dialog.setAttribute("aria-label", "Просмотр и сохранение совместимости");
+  const topbar = node("div", "numi-compat-pdf-preview-topbar");
+  const title = node("p", "", "СОВМЕСТИМОСТЬ ДВУХ СУДЕБ");
+  const closeButton = node("button", "", "←");
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", "Вернуться к разбору");
+  topbar.append(title, closeButton);
+
+  const pages = node("div", "numi-compat-pdf-preview-pages");
+  pages.setAttribute("role", "region");
+  pages.setAttribute("tabindex", "0");
+  pages.setAttribute("aria-label", "Страницы PDF");
+
+  const actions = node("div", "numi-compat-pdf-preview-actions");
+  const shareButton = node("button", "", "Сохранить / поделиться PDF");
+  shareButton.type = "button";
+  actions.append(shareButton);
+  dialog.append(topbar, pages, actions);
+  document.body.append(dialog);
+
+  const preview = {dialog, pages, visible:new Set(), rendered:new Set(), observer:null, canvasTask:null, loadingTask:null, document:null, rendering:false, closed:false};
+  const setMessage = (message) => {
+    const status = node("p", "numi-compat-pdf-preview-loading", message);
+    status.setAttribute("role", "status");
+    pages.replaceChildren(status);
+  };
+  const cleanup = () => {
+    if (preview.closed) return;
+    preview.closed = true;
+    preview.observer?.disconnect();
+    preview.visible.clear();
+    preview.canvasTask?.cancel();
+    preview.loadingTask?.destroy().catch(()=>{});
+    pages.replaceChildren();
+    dialog.remove();
+    if (activeCompatibilityPdfPreview===preview) activeCompatibilityPdfPreview=null;
+  };
+  const close = () => {
+    if (dialog.open && typeof dialog.close === "function") dialog.close();
+    else cleanup();
+  };
+  preview.close = close;
+  activeCompatibilityPdfPreview=preview;
+  closeButton.addEventListener("click",close);
+  dialog.addEventListener("close",cleanup,{once:true});
+
+  // Preserve the working native iOS share/download behavior in one button.
+  // Fall back to a normal file download only in browsers without file sharing.
+  let canShare = false;
+  try {
+    canShare = typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function" && navigator.canShare({files:[file]});
+  } catch (_) {}
+  // File sharing must begin synchronously from a real click, never during PDF generation.
+  shareButton.addEventListener("click",async()=>{
+    if (shareButton.disabled) return;
+    if (!canShare) {
+      const link=document.createElement("a");
+      link.href=url;
+      link.download=filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      return;
+    }
+    shareButton.disabled=true;
+    try {
+      await navigator.share({files:[file]});
+    } catch (error) {
+      if (error.name!=="AbortError") {
+        canShare = false;
+        shareButton.textContent = "Скачать PDF";
+        alert("Системное меню недоступно. Нажмите «Скачать PDF», чтобы попробовать обычное скачивание.");
+      }
+    } finally {
+      shareButton.disabled=false;
+    }
+  });
+
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+  setMessage("Открываю страницы PDF…");
+
+  // The download controls work even if preview rendering cannot load.
+  const renderPage = async (container) => {
+    const page=await preview.document.getPage(Number(container.dataset.page));
+    if (preview.closed || !preview.visible.has(container)) {
+      page.cleanup();
+      return;
+    }
+    const base=page.getViewport({scale:1});
+    const scale=Math.min(container.clientWidth*Math.min(window.devicePixelRatio||1,2),1200)/base.width;
+    const viewport=page.getViewport({scale});
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.ceil(viewport.width);
+    canvas.height=Math.ceil(viewport.height);
+    canvas.setAttribute("role","img");
+    canvas.setAttribute("aria-label","Страница "+container.dataset.page+" из "+preview.document.numPages);
+    const task=page.render({canvas,viewport});
+    preview.canvasTask=task;
+    try {
+      await task.promise;
+      if (!preview.closed && preview.visible.has(container)) {
+        container.replaceChildren(canvas);
+        preview.rendered.add(container);
+      }
+    } finally {
+      preview.canvasTask=null;
+      page.cleanup();
+    }
+  };
+  const renderVisiblePages=async()=>{
+    if (preview.rendering || preview.closed) return;
+    preview.rendering=true;
+    try {
+      while (!preview.closed) {
+        const next=[...preview.visible].find(sheet=>!preview.rendered.has(sheet));
+        if (!next) break;
+        try {
+          await renderPage(next);
+        } catch(error) {
+          if (preview.closed) return;
+          console.error("Не удалось показать страницу PDF:",error);
+          next.textContent="Не удалось показать страницу.";
+          preview.rendered.add(next);
+        }
+      }
+    } finally {
+      preview.rendering=false;
+    }
+  };
+  void (async()=>{
+    const viewer=await getCompatibilityPdfViewer();
+    if (preview.closed) return;
+    const data=new Uint8Array(await file.arrayBuffer());
+    if (preview.closed) return;
+    preview.loadingTask=viewer.getDocument({data,isEvalSupported:false,useWorkerFetch:false,enableXfa:false});
+    preview.document=await preview.loadingTask.promise;
+    if (preview.closed) return;
+    const first=await preview.document.getPage(1);
+    if (preview.closed) return;
+    const size=first.getViewport({scale:1});
+    first.cleanup();
+    const sheets=Array.from({length:preview.document.numPages},(_,i)=>{
+      const sheet=node("div","numi-compat-pdf-preview-sheet");
+      sheet.dataset.page=String(i+1);
+      sheet.style.aspectRatio=size.width+" / "+size.height;
+      return sheet;
+    });
+    pages.replaceChildren(...sheets);
+    pages.scrollTop=0;
+    if (typeof IntersectionObserver !== "function") throw new Error("Предпросмотр недоступен");
+    preview.observer=new IntersectionObserver(entries=>{
+      if (preview.closed) return;
+      for (const entry of entries) {
+        const sheet=entry.target;
+        if (entry.isIntersecting) preview.visible.add(sheet);
+        else {
+          preview.visible.delete(sheet);
+          if (preview.rendered.delete(sheet)) sheet.replaceChildren();
+        }
+      }
+      void renderVisiblePages();
+    },{root:pages,rootMargin:"240px 0px"});
+    sheets.forEach(sheet=>preview.observer.observe(sheet));
+  })().catch((error)=>{
+    if (preview.closed) return;
+    console.error("Не удалось отобразить страницы PDF:",error);
+    setMessage("Не удалось показать страницы. Готовый PDF можно сохранить или отправить кнопкой внизу.");
+  });
+}
+
