@@ -1,4 +1,4 @@
-name: Publish single-button wealth PDF saving
+name: Publish approved wealth activation text
 on:
   push:
     branches: [main]
@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Patch only wealth export and cache links; verify public chain
+      - name: Patch only activation text and cache links; verify public chain
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
@@ -68,55 +68,48 @@ jobs:
               if s.count(b)==1 and a not in s:return s
               assert s.count(a)==1,'CONFLICT '+a
               return s.replace(a,b,1)
-          paths=['money-pdf.js','destiny-code-feature.js','app.js','index.html']
+          paths=['destiny-code-feature.js','app.js','index.html']
           pairs={
-          'destiny-code-feature.js':('./money-pdf.js?v=wealth-save-20261209','./money-pdf.js?v=wealth-save-single-20261209'),
-          'app.js':('./destiny-code-feature.js?v=wealth-save-20261209','./destiny-code-feature.js?v=wealth-save-single-20261209'),
-          'index.html':('app.js?v=wealth-save-20261209','app.js?v=wealth-save-single-20261209')}
-          old_anchor='export const createMoneyPdfButton ='
-          new_anchor='// File preparation is separate from sharing, so the iOS share sheet receives a real tap.'
-          source=pathlib.Path('money-pdf.js').read_text(encoding='utf-8')
-          assert source.count(new_anchor)==1
-          tail=source[source.index(new_anchor):]
-          assert 'navigator.share({ files: [file] })' in tail and '.getBlob(resolve)' in tail
-          assert 'actions.append(share);' in tail and 'actions.append(share, download, hint)' not in tail and 'В меню отправки можно выбрать' not in tail
+          'app.js':('./destiny-code-feature.js?v=wealth-save-single-20261209','./destiny-code-feature.js?v=wealth-activation-20261209'),
+          'index.html':('app.js?v=wealth-save-single-20261209','app.js?v=wealth-activation-20261209')}
+          old_anchor='const createActivationContent = (code) => ({'
+          end_anchor='const createActivationDisclosure = '
+          source=pathlib.Path('destiny-code-feature.js').read_text(encoding='utf-8')
+          assert source.count(old_anchor)==1 and source.count(end_anchor)==1
+          activation=source[source.index(old_anchor):source.index(end_anchor)]
+          assert 'личный пароль от своего богатства' in activation and 'Денежный талисман в кошельке' in activation
+          assert 'Карта желаний.' in activation and 'Финансовый ежедневник.' in activation and 'Заставка телефона.' in activation and 'Личный талисман.' in activation
           existing={};desired={};touched=[]
           try:
               for p in paths:
                   raw=read(root+p);existing[p]=raw
                   crlf=b'\r\n' in raw
                   s=raw.decode('utf-8').replace('\r\n','\n')
-                  if p=='money-pdf.js':
-                      assert 'wealthBackground' in s and 'N_Online_Admin' in s
-                      if new_anchor in s:
-                          assert s.count(new_anchor)==1
-                          s=s[:s.index(new_anchor)]+tail
-                      else:
-                          assert s.count(old_anchor)==1 and '.download(' in s[s.index(old_anchor):]
-                          s=s[:s.index(old_anchor)]+tail
+                  if p=='destiny-code-feature.js':
+                      assert s.count(old_anchor)==1 and s.count(end_anchor)==1
+                      assert 'money-pdf.js?v=wealth-save-single-20261209' in s
+                      s=s[:s.index(old_anchor)]+activation+s[s.index(end_anchor):]
                   else:s=replace_once(s,*pairs[p])
                   if p.endswith('.js'):subprocess.run(['node','--input-type=module','--check'],input=s.encode(),check=True)
                   desired[p]=(s.replace('\n','\r\n') if crlf else s).encode()
               stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())
               for p in paths:
-                  if existing[p]!=desired[p]:write(home+'/site-safeguard-backups/wealth-save-'+stamp+'-'+p+'.bak',existing[p])
+                  if existing[p]!=desired[p]:write(home+'/site-safeguard-backups/wealth-activation-'+stamp+'-'+p+'.bak',existing[p])
               for p in paths:
                   if existing[p]==desired[p]:continue
                   assert read(root+p)==existing[p],'LIVE_FILE_CHANGED '+p
                   touched.append(p);write(root+p,desired[p]);print('FTP_VERIFIED',p,flush=True)
-              chain=[('',b'app.js?v=wealth-save-single-20261209'),
-              ('app.js?v=wealth-save-single-20261209',b'destiny-code-feature.js?v=wealth-save-single-20261209'),
-              ('destiny-code-feature.js?v=wealth-save-single-20261209',b'money-pdf.js?v=wealth-save-single-20261209'),
-              ('money-pdf.js?v=wealth-save-single-20261209',b'navigator.share({ files: [file] })'),
-              ('money-pdf-art.js?v=20261209-r2',b'data:image/jpeg;base64,')]
+              chain=[('',b'app.js?v=wealth-activation-20261209'),
+              ('app.js?v=wealth-activation-20261209',b'destiny-code-feature.js?v=wealth-activation-20261209'),
+              ('destiny-code-feature.js?v=wealth-activation-20261209','личный пароль от своего богатства'.encode())]
               for p,marker in chain:
-                  b=http(p)
-                  assert marker in b,'PUBLIC_CHAIN_STALE '+p
-                  if p.startswith('money-pdf.js'):
-                      assert 'Сохранить / поделиться PDF'.encode() in b and b'actions.append(share);' in b
-                      assert 'В меню отправки можно выбрать'.encode() not in b and b'actions.append(share, download, hint)' not in b
+                  body=http(p)
+                  assert marker in body,'PUBLIC_CHAIN_STALE '+p
+                  if p.startswith('destiny-code-feature.js'):
+                      assert activation.strip().encode() in body.replace(b'\r\n',b'\n')
+                      assert b'money-pdf.js?v=wealth-save-single-20261209' in body
                   print('PUBLIC_VERIFIED',p or '/',flush=True)
-              print('WEALTH_SINGLE_SAVE_PRODUCTION_SUCCESS',flush=True)
+              print('WEALTH_ACTIVATION_PRODUCTION_SUCCESS',flush=True)
           except BaseException:
               for p in reversed(touched):
                   try:write(root+p,existing[p])
