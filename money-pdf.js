@@ -326,6 +326,22 @@ export const buildDocument = ({ birthDate, code, sections, art }) => ({
   })
 });
 
+// File preparation is separate from sharing, so the iOS share sheet receives a real tap.
+let moneyViewerLoading;
+const getMoneyViewer = () => {
+  if (!moneyViewerLoading) {
+    const build = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/";
+    moneyViewerLoading = import(build + "pdf.min.mjs").then(viewer => {
+      viewer.GlobalWorkerOptions.workerSrc = build + "pdf.worker.min.mjs";
+      return viewer;
+    }).catch(error => {
+      moneyViewerLoading = null;
+      throw error;
+    });
+  }
+  return moneyViewerLoading;
+};
+
 export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -333,24 +349,171 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
   button.textContent = "Скачать личный код богатства в PDF ↓";
   button.setAttribute("aria-label", "Сохранить расчёт кода богатства в PDF");
   button.style.cssText = "width:100%;min-height:58px;border:1px solid #b9833c;border-radius:18px;background:#fff6e5;color:#754316;font:800 16px/1.2 inherit;cursor:pointer";
+  let preparedFile = null;
+  let preparing = null;
+  let activeDialog = null;
+  const filename = "Личный код богатства " + code + ".pdf";
+  const prepare = () => {
+    if (preparedFile) return Promise.resolve(preparedFile);
+    if (!preparing) {
+      preparing = (async () => {
+        const [pdfMake, art] = await Promise.all([getPdfMake(), import("./money-pdf-art.js?v=20261209-r2")]);
+        const blob = await new Promise((resolve, reject) => {
+          try { pdfMake.createPdf(buildDocument({ birthDate, code, sections, art })).getBlob(resolve); }
+          catch (error) { reject(error); }
+        });
+        if (!blob || !blob.size) throw new Error("Пустой PDF");
+        preparedFile = new File([blob], filename, { type: "application/pdf" });
+        return preparedFile;
+      })().finally(() => { preparing = null; });
+    }
+    return preparing;
+  };
 
   button.addEventListener("click", async () => {
-    const originalLabel = button.textContent;
-    button.disabled = true;
-    button.textContent = "Собираем ваш PDF…";
+    if (activeDialog) return;
+    const dialog = document.createElement("dialog");
+    dialog.className = "money-pdf-preview";
+    dialog.setAttribute("aria-label", "Личный код богатства в PDF");
+    dialog.style.cssText = "position:fixed;inset:0;margin:auto;padding:0;width:min(760px,100%);height:100%;height:100dvh;max-width:100%;max-height:100%;border:0;border-radius:0;background:#f8f2e7;color:#503724;overflow:hidden;z-index:2147483647;box-sizing:border-box";
+    const frame = document.createElement("div");
+    frame.style.cssText = "height:100%;min-height:0;display:flex;flex-direction:column;box-sizing:border-box";
+    const header = document.createElement("div");
+    header.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #e4d3b3;flex:none";
+    const title = document.createElement("strong");
+    title.textContent = "Ваш личный код богатства";
+    title.style.cssText = "font-size:16px;color:#503724";
+    const close = document.createElement("button");
+    close.type = "button"; close.textContent = "×";
+    close.setAttribute("aria-label", "Закрыть PDF");
+    close.style.cssText = "width:40px;height:40px;flex:none;border:0;border-radius:50%;background:#ede2d0;color:#503724;font-size:28px";
+    header.append(title, close);
+
+    const pages = document.createElement("div");
+    pages.style.cssText = "flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px;display:flex;flex-direction:column;gap:10px";
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.style.cssText = "padding:20px;text-align:center;color:#795d3a";
+    status.textContent = "Готовим ваш PDF…";
+    pages.append(status);
+    const actions = document.createElement("div");
+    actions.style.cssText = "flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom, 0px));background:#fffaf1;border-top:1px solid #dec8a1;box-sizing:border-box";
+    const share = document.createElement("button");
+    share.type = "button";
+    share.textContent = "Сохранить / поделиться PDF";
+    share.style.cssText = "width:100%;min-height:52px;border:0;border-radius:14px;background:#8b6329;color:white;font-size:16px;font-weight:700;cursor:pointer";
+    share.hidden = true;
+    const download = document.createElement("a");
+    download.textContent = "Скачать PDF ↓";
+    download.download = filename;
+    download.style.cssText = "display:none;text-align:center;padding:13px;border:1px solid #b99151;border-radius:12px;color:#704b20;background:#fffaf1;font-size:15px;text-decoration:none";
+    const hint = document.createElement("small");
+    hint.style.cssText = "text-align:center;color:#795d3a;font-size:12px";
+    hint.textContent = "После подготовки PDF здесь появятся кнопки сохранения.";
+    actions.append(share, download, hint);
+    frame.append(header, pages, actions);
+    dialog.append(frame);
+    document.body.append(dialog);
+    activeDialog = dialog;
+    let url = null, loadingTask = null, renderTask = null, observer = null;
+    const isOpen = () => activeDialog === dialog;
+    const cleanup = () => {
+      if (!isOpen()) return;
+      activeDialog = null;
+      observer?.disconnect();
+      try { renderTask?.cancel(); } catch (_) {}
+      if (loadingTask) void loadingTask.destroy().catch(() => {});
+      if (url) URL.revokeObjectURL(url);
+      dialog.remove();
+    };
+    close.addEventListener("click", () => { if (typeof dialog.close === "function" && dialog.open) dialog.close(); cleanup(); });
+    dialog.addEventListener("close", cleanup, { once: true });
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
 
     try {
-      const [pdfMake, art] = await Promise.all([getPdfMake(), import("./money-pdf-art.js?v=20261209-r2")]);
-      pdfMake.createPdf(buildDocument({ birthDate, code, sections, art })).download(`Личный код богатства ${code}.pdf`);
-      button.textContent = "PDF готов — скачивание началось";
+      const file = await prepare();
+      if (!isOpen()) return;
+      url = URL.createObjectURL(file);
+      download.href = url;
+      download.style.display = "block";
+      let canShare = typeof navigator.share === "function";
+      if (canShare && typeof navigator.canShare === "function") {
+        try { canShare = navigator.canShare({ files: [file] }); } catch (_) { canShare = false; }
+      }
+      share.hidden = !canShare;
+      hint.textContent = canShare ? "В меню отправки можно выбрать «Сохранить в Файлы»." : "Нажмите «Скачать PDF», чтобы сохранить готовый документ.";
+      share.addEventListener("click", async () => {
+        try {
+          // No preparation or other awaits before navigator.share.
+          await navigator.share({ files: [file] });
+        } catch (error) {
+          if (error?.name !== "AbortError" && isOpen()) hint.textContent = "Не удалось открыть меню отправки. Попробуйте «Скачать PDF».";
+        }
+      });
+      status.textContent = "Открываем страницы PDF…";
+      // PDF.js is loaded only after the actual PDF is ready; saving works even if preview fails.
+      try {
+        const viewer = await getMoneyViewer();
+        if (!isOpen()) return;
+        loadingTask = viewer.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useWorkerFetch: false, enableXfa: false });
+        if (!isOpen()) { void loadingTask.destroy().catch(() => {}); return; }
+        const doc = await loadingTask.promise;
+        if (!isOpen()) return;
+        const first = await doc.getPage(1);
+        if (!isOpen()) return;
+        const base = first.getViewport({ scale: 1 });
+        const slots = Array.from({ length: doc.numPages }, (_, index) => {
+          const slot = document.createElement("div");
+          slot.dataset.page = String(index + 1);
+          slot.style.cssText = "flex:none;width:100%;aspect-ratio:" + base.width + "/" + base.height + ";background:#fff;box-shadow:0 1px 5px #0002";
+          return slot;
+        });
+        pages.replaceChildren(...slots);
+        const queue = new Set();
+        let rendering = false;
+        const render = async () => {
+          if (rendering || !isOpen()) return;
+          rendering = true;
+          try {
+            while (isOpen() && queue.size) {
+              const slot = queue.values().next().value;
+              queue.delete(slot);
+              if (slot.firstChild) continue;
+              const page = await doc.getPage(Number(slot.dataset.page));
+              if (!isOpen()) return;
+              const viewport = page.getViewport({ scale: Math.min(Math.max(slot.clientWidth, 240) * Math.min(window.devicePixelRatio || 1, 2), 1100) / base.width });
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.ceil(viewport.width);
+              canvas.height = Math.ceil(viewport.height);
+              canvas.style.cssText = "display:block;width:100%;height:auto";
+              canvas.setAttribute("aria-label", "Страница " + slot.dataset.page);
+              renderTask = page.render({ canvas, viewport });
+              await renderTask.promise;
+              renderTask = null;
+              if (isOpen()) slot.replaceChildren(canvas);
+              page.cleanup();
+            }
+          } catch (error) {
+            if (isOpen()) hint.textContent = "Предпросмотр недоступен. Готовый PDF можно сохранить ниже.";
+          } finally { rendering = false; }
+        };
+        if (typeof IntersectionObserver === "function") {
+          observer = new IntersectionObserver(entries => {
+            for (const entry of entries) if (entry.isIntersecting) queue.add(entry.target);
+            void render();
+          }, { root: pages, rootMargin: "200px 0px" });
+          slots.forEach(slot => observer.observe(slot));
+        } else { slots.forEach(slot => queue.add(slot)); void render(); }
+      } catch (error) {
+        if (isOpen()) status.textContent = "Не удалось показать страницы. Готовый PDF можно сохранить кнопками внизу.";
+      }
     } catch (error) {
-      console.error(error);
-      button.textContent = "Не удалось собрать PDF — попробуйте ещё раз";
-    } finally {
-      button.disabled = false;
-      window.setTimeout(() => {
-        if (button.textContent !== originalLabel) button.textContent = originalLabel;
-      }, 2500);
+      if (isOpen()) {
+        status.textContent = "Не удалось подготовить PDF. Закройте окно и попробуйте ещё раз.";
+        hint.textContent = "";
+      }
+      console.error("Не удалось подготовить код богатства:", error);
     }
   });
 
