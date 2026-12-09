@@ -1,4 +1,4 @@
-name: Verify and refresh real wealth PDF browser chain
+name: Publish wealth PDF save and share repair
 on:
   push:
     branches: [main]
@@ -14,7 +14,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Patch only four existing files and verify real public URLs
+      - uses: actions/checkout@v4
+      - name: Patch only wealth export and cache links; verify public chain
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
@@ -23,6 +24,7 @@ jobs:
           python3 - <<'PY'
           import ftplib,ssl,os,io,time,re,urllib.request,subprocess,pathlib
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+          ftp=None
           def connect():
               f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20)
               f.connect('server172.hosting.reg.ru',21)
@@ -30,17 +32,15 @@ jobs:
               f.prot_p();f.set_pasv(True)
               return f
           def call(fn):
+              global ftp
               for attempt in range(2):
-                  f=None
                   try:
-                      f=connect()
-                      return fn(f)
-                  except (TimeoutError,EOFError,OSError,ftplib.error_temp):
+                      if ftp is None:ftp=connect()
+                      return fn(ftp)
+                  except (OSError,EOFError,ftplib.error_temp):
+                      if ftp is not None:ftp.close()
+                      ftp=None
                       if attempt==1:raise
-                  finally:
-                      if f:
-                          try:f.close()
-                          except Exception:pass
           home=call(lambda f:f.pwd()).rstrip('/')
           root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
           def read(p):
@@ -48,21 +48,21 @@ jobs:
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               return call(op)
           def write(p,b):
-              tmp=p+'.numi-r2-'+str(time.time_ns())+'.tmp'
-              try:
+              if p.startswith(root):
+                  tmp=p+'.numi-save-'+str(time.time_ns())+'.tmp'
                   call(lambda f:f.storbinary('STOR '+tmp,io.BytesIO(b)))
-                  assert read(tmp)==b
-                  call(lambda f:f.rename(tmp,p))
-                  assert read(p)==b
-              finally:
-                  try:call(lambda f:f.delete(tmp))
-                  except ftplib.error_perm:pass
-          def http(p, fresh=False):
+                  assert read(tmp)==b,'TEMP_READBACK_MISMATCH '+p
+                  try:call(lambda f:f.rename(tmp,p))
+                  except ftplib.error_perm:
+                      assert read(p)==b,'RENAME_FAILED '+p
+              else:
+                  call(lambda f:f.storbinary('STOR '+p,io.BytesIO(b)))
+              assert read(p)==b,'READBACK_MISMATCH '+p
+          def http(p):
               headers={'User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'}
-              if fresh:headers['Cache-Control']='no-cache'
-              with urllib.request.urlopen(urllib.request.Request(base+p,headers=headers),timeout=20) as res:
+              with urllib.request.urlopen(urllib.request.Request(base+p,headers=headers),timeout=15) as res:
                   b=res.read(2000000)
-                  print('HTTP',p,res.status,res.geturl(),res.headers.get('Cache-Control'),res.headers.get('Age'),len(b),flush=True)
+                  assert res.status==200
                   return b
           def replace_once(s,a,b):
               if s.count(b)==1 and a not in s:return s
@@ -70,47 +70,55 @@ jobs:
               return s.replace(a,b,1)
           paths=['money-pdf.js','destiny-code-feature.js','app.js','index.html']
           pairs={
-          'money-pdf.js':[('Сохранить результат в PDF ↓','Скачать личный код богатства в PDF ↓'),('download(\x60Код богатства \x24{code}.pdf\x60)','download(\x60Личный код богатства \x24{code}.pdf\x60)'),('./money-pdf-art.js?v=20261209','./money-pdf-art.js?v=20261209-r2')],
-          'destiny-code-feature.js':[('./money-pdf.js?v=12','./money-pdf.js?v=wealth-editorial-r2')],
-          'app.js':[('./destiny-code-feature.js?v=wealth-editorial-20261209','./destiny-code-feature.js?v=wealth-editorial-20261209-r2')],
-          'index.html':[('app.js?v=wealth-editorial-20261209','app.js?v=wealth-editorial-20261209-r2')]
-          }
+          'destiny-code-feature.js':('./money-pdf.js?v=wealth-editorial-r2','./money-pdf.js?v=wealth-save-20261209'),
+          'app.js':('./destiny-code-feature.js?v=wealth-editorial-20261209-r2','./destiny-code-feature.js?v=wealth-save-20261209'),
+          'index.html':('app.js?v=wealth-editorial-20261209-r2','app.js?v=wealth-save-20261209')}
+          old_anchor='export const createMoneyPdfButton ='
+          new_anchor='// File preparation is separate from sharing, so the iOS share sheet receives a real tap.'
+          source=pathlib.Path('money-pdf.js').read_text(encoding='utf-8')
+          assert source.count(new_anchor)==1
+          tail=source[source.index(new_anchor):]
+          assert 'navigator.share({ files: [file] })' in tail and '.getBlob(resolve)' in tail
           existing={};desired={};touched=[]
           try:
-              art=read(root+'money-pdf-art.js')
-              assert b'data:image/jpeg;base64,' in art
               for p in paths:
                   raw=read(root+p);existing[p]=raw
                   crlf=b'\r\n' in raw
                   s=raw.decode('utf-8').replace('\r\n','\n')
-                  for a,b in pairs[p]:
-                      if b in s and s.count(b)==1:continue
-                      s=replace_once(s,a,b)
                   if p=='money-pdf.js':
-                      assert 'wealthBackground' in s and 'N_Online_Admin' in s and 'appendPublicPdfOutro' not in s
+                      assert 'wealthBackground' in s and 'N_Online_Admin' in s
+                      if new_anchor in s:
+                          assert s.count(new_anchor)==1
+                          s=s[:s.index(new_anchor)]+tail
+                      else:
+                          assert s.count(old_anchor)==1 and '.download(' in s[s.index(old_anchor):]
+                          s=s[:s.index(old_anchor)]+tail
+                  else:s=replace_once(s,*pairs[p])
                   if p.endswith('.js'):subprocess.run(['node','--input-type=module','--check'],input=s.encode(),check=True)
                   desired[p]=(s.replace('\n','\r\n') if crlf else s).encode()
               stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())
               for p in paths:
-                  if existing[p]!=desired[p]:write(home+'/site-safeguard-backups/wealth-r2-'+stamp+'-'+p+'.bak',existing[p])
+                  if existing[p]!=desired[p]:write(home+'/site-safeguard-backups/wealth-save-'+stamp+'-'+p+'.bak',existing[p])
               for p in paths:
                   if existing[p]==desired[p]:continue
                   assert read(root+p)==existing[p],'LIVE_FILE_CHANGED '+p
                   touched.append(p);write(root+p,desired[p]);print('FTP_VERIFIED',p,flush=True)
+              chain=[('',b'app.js?v=wealth-save-20261209'),
+              ('app.js?v=wealth-save-20261209',b'destiny-code-feature.js?v=wealth-save-20261209'),
+              ('destiny-code-feature.js?v=wealth-save-20261209',b'money-pdf.js?v=wealth-save-20261209'),
+              ('money-pdf.js?v=wealth-save-20261209',b'navigator.share({ files: [file] })'),
+              ('money-pdf-art.js?v=20261209-r2',b'data:image/jpeg;base64,')]
+              for p,marker in chain:
+                  b=http(p)
+                  assert marker in b,'PUBLIC_CHAIN_STALE '+p
+                  if p.startswith('money-pdf.js'):assert 'Сохранить / поделиться PDF'.encode() in b
+                  print('PUBLIC_VERIFIED',p or '/',flush=True)
+              print('WEALTH_SAVE_PRODUCTION_SUCCESS',flush=True)
           except BaseException:
               for p in reversed(touched):
                   try:write(root+p,existing[p])
                   except Exception as e:print('ROLLBACK_FAILED',p,str(e),flush=True)
               raise
-          # Verify the actual URL chain followed by the user's browser, not arbitrary test query strings.
-          chain=[('',b'app.js?v=wealth-editorial-20261209-r2'),
-          ('app.js?v=wealth-editorial-20261209-r2',b'destiny-code-feature.js?v=wealth-editorial-20261209-r2'),
-          ('destiny-code-feature.js?v=wealth-editorial-20261209-r2',b'money-pdf.js?v=wealth-editorial-r2'),
-          ('money-pdf.js?v=wealth-editorial-r2','Скачать личный код богатства в PDF'.encode()),
-          ('money-pdf-art.js?v=20261209-r2',b'data:image/jpeg;base64,')]
-          for p,marker in chain:
-              b=http(p)
-              assert marker in b,'REAL_BROWSER_CHAIN_STALE '+p
-              print('BROWSER_CHAIN_VERIFIED',p or '/',flush=True)
-          print('WEALTH_R2_PUBLIC_CHAIN_SUCCESS',flush=True)
+          finally:
+              if ftp is not None:ftp.close()
           PY
