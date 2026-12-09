@@ -402,15 +402,8 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
     share.type = "button";
     share.textContent = "Сохранить / поделиться PDF";
     share.style.cssText = "width:100%;min-height:52px;border:0;border-radius:14px;background:#8b6329;color:white;font-size:16px;font-weight:700;cursor:pointer";
-    share.hidden = true;
-    const download = document.createElement("a");
-    download.textContent = "Скачать PDF ↓";
-    download.download = filename;
-    download.style.cssText = "display:none;text-align:center;padding:13px;border:1px solid #b99151;border-radius:12px;color:#704b20;background:#fffaf1;font-size:15px;text-decoration:none";
-    const hint = document.createElement("small");
-    hint.style.cssText = "text-align:center;color:#795d3a;font-size:12px";
-    hint.textContent = "После подготовки PDF здесь появятся кнопки сохранения.";
-    actions.append(share, download, hint);
+    share.disabled = true;
+    actions.append(share);
     frame.append(header, pages, actions);
     dialog.append(frame);
     document.body.append(dialog);
@@ -434,21 +427,32 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
     try {
       const file = await prepare();
       if (!isOpen()) return;
-      url = URL.createObjectURL(file);
-      download.href = url;
-      download.style.display = "block";
-      let canShare = typeof navigator.share === "function";
-      if (canShare && typeof navigator.canShare === "function") {
-        try { canShare = navigator.canShare({ files: [file] }); } catch (_) { canShare = false; }
+      // Same single-button native file sharing used by the full life report.
+      let canShare = false;
+      if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+        try { canShare = navigator.canShare({ files: [file] }); } catch (_) {}
       }
-      share.hidden = !canShare;
-      hint.textContent = canShare ? "В меню отправки можно выбрать «Сохранить в Файлы»." : "Нажмите «Скачать PDF», чтобы сохранить готовый документ.";
+      share.disabled = false;
       share.addEventListener("click", async () => {
+        if (share.disabled) return;
+        if (!canShare) {
+          // A normal download is only a fallback where native file sharing is unsupported.
+          url ??= URL.createObjectURL(file);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = filename;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          return;
+        }
+        share.disabled = true;
         try {
-          // No preparation or other awaits before navigator.share.
           await navigator.share({ files: [file] });
         } catch (error) {
-          if (error?.name !== "AbortError" && isOpen()) hint.textContent = "Не удалось открыть меню отправки. Попробуйте «Скачать PDF».";
+          if (error?.name !== "AbortError" && isOpen()) alert("Не удалось открыть меню сохранения PDF. Попробуйте ещё раз.");
+        } finally {
+          share.disabled = false;
         }
       });
       status.textContent = "Открываем страницы PDF…";
@@ -495,7 +499,7 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
               page.cleanup();
             }
           } catch (error) {
-            if (isOpen()) hint.textContent = "Предпросмотр недоступен. Готовый PDF можно сохранить ниже.";
+            if (isOpen()) status.textContent = "Предпросмотр недоступен. Готовый PDF можно сохранить ниже.";
           } finally { rendering = false; }
         };
         if (typeof IntersectionObserver === "function") {
@@ -511,7 +515,6 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
     } catch (error) {
       if (isOpen()) {
         status.textContent = "Не удалось подготовить PDF. Закройте окно и попробуйте ещё раз.";
-        hint.textContent = "";
       }
       console.error("Не удалось подготовить код богатства:", error);
     }
