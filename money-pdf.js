@@ -330,7 +330,7 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "destiny-code-pdf-button";
-  button.textContent = "Сохранить результат в PDF ↓";
+  button.textContent = "Скачать личный код богатства в PDF ↓";
   button.setAttribute("aria-label", "Сохранить расчёт кода богатства в PDF");
   button.style.cssText = "width:100%;min-height:58px;border:1px solid #b9833c;border-radius:18px;background:#fff6e5;color:#754316;font:800 16px/1.2 inherit;cursor:pointer";
 
@@ -340,8 +340,8 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
     button.textContent = "Собираем ваш PDF…";
 
     try {
-      const [pdfMake, art] = await Promise.all([getPdfMake(), import("./money-pdf-art.js?v=20261209")]);
-      pdfMake.createPdf(buildDocument({ birthDate, code, sections, art })).download(`Код богатства ${code}.pdf`);
+      const [pdfMake, art] = await Promise.all([getPdfMake(), import("./money-pdf-art.js?v=20261209-r2")]);
+      pdfMake.createPdf(buildDocument({ birthDate, code, sections, art })).download(`Личный код богатства ${code}.pdf`);
       button.textContent = "PDF готов — скачивание началось";
     } catch (error) {
       console.error(error);
