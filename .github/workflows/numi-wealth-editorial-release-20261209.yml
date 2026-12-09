@@ -1,4 +1,4 @@
-name: Publish wealth PDF save and share repair
+name: Publish single-button wealth PDF saving
 on:
   push:
     branches: [main]
@@ -70,15 +70,16 @@ jobs:
               return s.replace(a,b,1)
           paths=['money-pdf.js','destiny-code-feature.js','app.js','index.html']
           pairs={
-          'destiny-code-feature.js':('./money-pdf.js?v=wealth-editorial-r2','./money-pdf.js?v=wealth-save-20261209'),
-          'app.js':('./destiny-code-feature.js?v=wealth-editorial-20261209-r2','./destiny-code-feature.js?v=wealth-save-20261209'),
-          'index.html':('app.js?v=wealth-editorial-20261209-r2','app.js?v=wealth-save-20261209')}
+          'destiny-code-feature.js':('./money-pdf.js?v=wealth-save-20261209','./money-pdf.js?v=wealth-save-single-20261209'),
+          'app.js':('./destiny-code-feature.js?v=wealth-save-20261209','./destiny-code-feature.js?v=wealth-save-single-20261209'),
+          'index.html':('app.js?v=wealth-save-20261209','app.js?v=wealth-save-single-20261209')}
           old_anchor='export const createMoneyPdfButton ='
           new_anchor='// File preparation is separate from sharing, so the iOS share sheet receives a real tap.'
           source=pathlib.Path('money-pdf.js').read_text(encoding='utf-8')
           assert source.count(new_anchor)==1
           tail=source[source.index(new_anchor):]
           assert 'navigator.share({ files: [file] })' in tail and '.getBlob(resolve)' in tail
+          assert 'actions.append(share);' in tail and 'actions.append(share, download, hint)' not in tail and 'В меню отправки можно выбрать' not in tail
           existing={};desired={};touched=[]
           try:
               for p in paths:
@@ -103,17 +104,19 @@ jobs:
                   if existing[p]==desired[p]:continue
                   assert read(root+p)==existing[p],'LIVE_FILE_CHANGED '+p
                   touched.append(p);write(root+p,desired[p]);print('FTP_VERIFIED',p,flush=True)
-              chain=[('',b'app.js?v=wealth-save-20261209'),
-              ('app.js?v=wealth-save-20261209',b'destiny-code-feature.js?v=wealth-save-20261209'),
-              ('destiny-code-feature.js?v=wealth-save-20261209',b'money-pdf.js?v=wealth-save-20261209'),
-              ('money-pdf.js?v=wealth-save-20261209',b'navigator.share({ files: [file] })'),
+              chain=[('',b'app.js?v=wealth-save-single-20261209'),
+              ('app.js?v=wealth-save-single-20261209',b'destiny-code-feature.js?v=wealth-save-single-20261209'),
+              ('destiny-code-feature.js?v=wealth-save-single-20261209',b'money-pdf.js?v=wealth-save-single-20261209'),
+              ('money-pdf.js?v=wealth-save-single-20261209',b'navigator.share({ files: [file] })'),
               ('money-pdf-art.js?v=20261209-r2',b'data:image/jpeg;base64,')]
               for p,marker in chain:
                   b=http(p)
                   assert marker in b,'PUBLIC_CHAIN_STALE '+p
-                  if p.startswith('money-pdf.js'):assert 'Сохранить / поделиться PDF'.encode() in b
+                  if p.startswith('money-pdf.js'):
+                  assert 'Сохранить / поделиться PDF'.encode() in b and b'actions.append(share);' in b
+                  assert 'В меню отправки можно выбрать'.encode() not in b and b'actions.append(share, download, hint)' not in b
                   print('PUBLIC_VERIFIED',p or '/',flush=True)
-              print('WEALTH_SAVE_PRODUCTION_SUCCESS',flush=True)
+              print('WEALTH_SINGLE_SAVE_PRODUCTION_SUCCESS',flush=True)
           except BaseException:
               for p in reversed(touched):
                   try:write(root+p,existing[p])
