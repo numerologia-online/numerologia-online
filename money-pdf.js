@@ -1,5 +1,3 @@
-import { appendPublicPdfOutro } from "./pdf-public-outro.js?v=2";
-
 const PDF_SCRIPT = "https://cdn.jsdelivr.net/npm/pdfmake@0.2/build/pdfmake.min.js";
 const PDF_FONTS = "https://cdn.jsdelivr.net/npm/pdfmake@0.2/build/vfs_fonts.js";
 
@@ -550,7 +548,7 @@ const buildDocument = ({ birthDate, code, sections }) => ({
             {
               text: "Написать Татьяне в Telegram",
               style: "telegramLink",
-              link: `https://t.me/Kod_9966?text=${encodeURIComponent("Татьяна, добрый день! Хочу заказать у вас полный личный разбор судьбы и своей жизни. Подскажите, пожалуйста, как можно записаться и какая стоимость на данный момент?")}`
+              link: `https://t.me/N_Online_Admin?text=${encodeURIComponent("Татьяна, добрый день! Хочу заказать у вас полный личный разбор судьбы и своей жизни. Подскажите, пожалуйста, как можно записаться и какая стоимость на данный момент?")}`
             }
           ]
         }]]
@@ -588,7 +586,7 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
 
     try {
       const pdfMake = await getPdfMake();
-      pdfMake.createPdf(appendPublicPdfOutro(buildDocument({ birthDate, code, sections }))).download(`Код богатства ${code}.pdf`);
+      pdfMake.createPdf(buildDocument({ birthDate, code, sections })).download(`Код богатства ${code}.pdf`);
       button.textContent = "PDF готов — скачивание началось";
     } catch (error) {
       console.error(error);
