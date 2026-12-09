@@ -67,7 +67,42 @@ const coverPaper = `<svg xmlns="http://www.w3.org/2000/svg" width="595" height="
   <path d="M253 583 H342" stroke="#BC9B79" stroke-width=".7"/>
 </svg>`;
 
-const makeDocument = ({ topics, dateA, dateB, readings }) => {
+// Fixed approved cover; loaded only on PDF preparation. No image generation.
+let compatibilityCoverPromise;
+const getCompatibilityCover = () => {
+  if (!compatibilityCoverPromise) {
+    compatibilityCoverPromise = (async () => {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+      try {
+        const response = await fetch(new URL("./assets/compatibility-cover-20261210.jpg", import.meta.url), {
+          cache: "force-cache", ...(controller ? { signal: controller.signal } : {})
+        });
+        if (!response.ok) throw new Error("Обложка недоступна");
+        const bytes = await response.arrayBuffer();
+        const header = new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
+        if (header.length !== 3 || header[0] !== 255 || header[1] !== 216 || header[2] !== 255) {
+          throw new Error("Неверный формат обложки");
+        }
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Не удалось прочитать обложку"));
+          reader.readAsDataURL(new Blob([bytes], { type: "image/jpeg" }));
+        });
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+      }
+    })().catch(error => {
+      console.warn("Обложка PDF совместимости:", error);
+      compatibilityCoverPromise = null;
+      return null;
+    });
+  }
+  return compatibilityCoverPromise;
+};
+
+const makeDocument = ({ topics, dateA, dateB, readings, coverImage }) => {
   const chapters = [];
   topics.forEach((topic, index) => {
     const block = readings[index];
@@ -88,7 +123,9 @@ const makeDocument = ({ topics, dateA, dateB, readings }) => {
     info: { title: `Совместимость ${dateA} и ${dateB}`, subject: "Совместимость двух судеб" },
     pageSize: "A4",
     pageMargins: [65, 69, 65, 74],
-    background: (page) => ({ svg: page === 1 ? coverPaper : paper }),
+    background: (page, size) => page === 1 && coverImage
+      ? { image: coverImage, width: size.width, height: size.height }
+      : { svg: page === 1 ? coverPaper : paper },
     defaultStyle: { font: "Roboto", fontSize: 17.5, color: "#33445A", lineHeight: 1.33 },
     styles: {
       coverKicker: { fontSize: 11, bold: true, color: "#D8BA96", alignment: "center", characterSpacing: 2.2 },
@@ -102,11 +139,17 @@ const makeDocument = ({ topics, dateA, dateB, readings }) => {
       paragraph: { fontSize: 17.5, color: "#33445A", lineHeight: 1.33, margin: [0, 0, 0, 16] }
     },
     content: [
+      ...(coverImage ? [{
+        text: `${dateA}  +  ${dateB}`,
+        fontSize: 26, lineHeight: 1, color: "#6B1428",
+        alignment: "center", margin: [0, 392, 0, 0], pageBreak: "after"
+      }] : [
       { text: "НУМЕРОЛОГИЯ ОНЛАЙН", style: "coverKicker", margin: [0, 60, 0, 130] },
       { text: "Совместимость\nдвух судеб", style: "coverTitle", margin: [0, 0, 0, 30] },
       { text: `${dateA}  +  ${dateB}`, style: "coverDate", margin: [0, 0, 0, 32] },
       { text: "13 ГЛАВ О ВАШЕЙ ПАРЕ", style: "coverSubtitle", margin: [0, 0, 0, 16] },
-      { text: "Что связывает вас, почему возникло притяжение и как лучше проживать ваш союз.", style: "coverText", margin: [15, 0, 15, 0], pageBreak: "after" },
+      { text: "Что связывает вас, почему возникло притяжение и как лучше проживать ваш союз.", style: "coverText", margin: [15, 0, 15, 0], pageBreak: "after" }
+      ]),
       ...chapters
     ],
     footer: (page, pages) => page === 1 ? null : ({
@@ -150,16 +193,17 @@ export const createCompatibilityPdfController = ({ buttons, getBank }) => {
     const current = report;
     inProgress = (async () => {
       // Никаких сокращений: PDF содержит все ответы, даже если на сайте карточки закрыты.
-      const [pdfMake, readings] = await Promise.all([
+      const [pdfMake, readings, coverImage] = await Promise.all([
         getPdfMake(),
         Promise.all(current.topics.map(async topic => {
           const bank = await getBank(topic.energy, current);
           const block = bank[topic.key];
           if (!block?.lead || !block?.text) throw new Error(`Отсутствует разбор: ${topic.title}`);
           return block;
-        }))
+        })),
+        getCompatibilityCover()
       ]);
-      const document = appendPublicPdfOutro(makeDocument({ ...current, readings }));
+      const document = appendPublicPdfOutro(makeDocument({ ...current, readings, coverImage }));
       const blob = await new Promise((resolve, reject) => {
         try { pdfMake.createPdf(document).getBlob(resolve); }
         catch (error) { reject(error); }
