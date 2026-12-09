@@ -1,4 +1,4 @@
-import { createMoneyPdfButton } from "./money-pdf.js?v=wealth-save-20261209";
+import { createMoneyPdfButton } from "./money-pdf.js?v=wealth-save-single-20261209";
 import { calculateMatrix } from "./numerology-core.js?v=1";
 
 const home = document.querySelector("#home");
