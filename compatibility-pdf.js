@@ -37,7 +37,7 @@ const getPdfMake = () => {
 
 // Молочная бумага и тонкая золотая рамка, как в других персональных PDF.
 const paper = `<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842" viewBox="0 0 595 842">
-  <rect width="595" height="842" fill="#FCF9F3"/>
+  <rect width="595" height="842" fill="#FDF2EA"/>
   <rect x="19" y="19" width="557" height="804" rx="8" fill="none" stroke="#BDA273" stroke-width=".85"/>
   <rect x="26" y="26" width="543" height="790" rx="6" fill="none" stroke="#E3D9C4" stroke-width=".35"/>
   <g opacity=".13" stroke="#BBA26D" fill="none" stroke-width=".75">
@@ -109,11 +109,11 @@ const makeDocument = ({ topics, dateA, dateB, readings, coverImage }) => {
     chapters.push({
       text: `РАЗДЕЛ ${String(index + 1).padStart(2, "0")} ИЗ 13`,
       style: "eyebrow",
-      ...(index > 0 ? { pageBreak: "before" } : {}),
-      margin: [0, 12, 0, 13]
+      id: "compat-section-" + index,
+      margin: [0, index > 0 ? 24 : 12, 0, 13]
     });
-    chapters.push({ text: topic.title, style: "chapter" });
-    chapters.push({ text: block.lead, style: "lead" });
+    chapters.push({ text: topic.title, style: "chapter", id: "compat-title-" + index });
+    chapters.push({ text: block.lead, style: "lead", id: "compat-lead-" + index });
     String(block.text).split(/\n\s*\n/).filter(Boolean).forEach(paragraph => {
       chapters.push({ text: paragraph.trim(), style: "paragraph" });
     });
@@ -126,6 +126,14 @@ const makeDocument = ({ topics, dateA, dateB, readings, coverImage }) => {
     background: (page, size) => page === 1 && coverImage
       ? { image: coverImage, width: size.width, height: size.height }
       : { svg: page === 1 ? coverPaper : paper },
+    // Keep section labels, headings and the start of their lead together.
+    // PDFMake flows the remaining paragraphs naturally across pages.
+    pageBreakBefore: (currentNode, followingNodesOnPage) => {
+      if (!currentNode.id || !currentNode.id.startsWith("compat-section-")) return false;
+      const index = currentNode.id.slice("compat-section-".length);
+      return !followingNodesOnPage.some(node => node.id === "compat-title-" + index)
+        || !followingNodesOnPage.some(node => node.id === "compat-lead-" + index);
+    },
     defaultStyle: { font: "Roboto", fontSize: 17.5, color: "#33445A", lineHeight: 1.33 },
     styles: {
       coverKicker: { fontSize: 11, bold: true, color: "#D8BA96", alignment: "center", characterSpacing: 2.2 },
@@ -134,9 +142,9 @@ const makeDocument = ({ topics, dateA, dateB, readings, coverImage }) => {
       coverDate: { fontSize: 22, bold: true, color: "#FFF7EF", alignment: "center" },
       coverText: { fontSize: 15, color: "#E8DAD6", alignment: "center", lineHeight: 1.35 },
       eyebrow: { fontSize: 12, bold: true, color: "#A57D42", characterSpacing: 1.4 },
-      chapter: { fontSize: 30, bold: true, color: "#293951", lineHeight: 1.13, margin: [0, 0, 0, 18] },
-      lead: { fontSize: 19, bold: true, color: "#8E6D7D", lineHeight: 1.32, margin: [0, 0, 0, 20] },
-      paragraph: { fontSize: 17.5, color: "#33445A", lineHeight: 1.33, margin: [0, 0, 0, 16] }
+      chapter: { fontSize: 35, bold: true, color: "#293951", lineHeight: 1.13, margin: [0, 0, 0, 18] },
+      lead: { fontSize: 25, bold: true, color: "#795163", lineHeight: 1.28, margin: [0, 0, 0, 20] },
+      paragraph: { fontSize: 23, color: "#33445A", lineHeight: 1.30, margin: [0, 0, 0, 16] }
     },
     content: [
       ...(coverImage ? [{
