@@ -96,6 +96,19 @@
   let selected = "login";
   let initialized = false;
   const params = new URLSearchParams(location.search);
+  // First valid referral, stored only on explicit referral navigation.
+  const refKey="numi_referral_invite_v1";
+  let referralCode="";
+  try {
+    let saved=JSON.parse(localStorage.getItem(refKey)||"null");
+    if(!saved||!(/^[a-f0-9]{24}$/.test(saved.code))||Date.now()>=saved.until)saved=null;
+    const incoming=params.get("ref");
+    if(!saved&&incoming&&/^[a-f0-9]{24}$/.test(incoming)){
+      saved={code:incoming,until:Date.now()+30*86400000};
+      localStorage.setItem(refKey,JSON.stringify(saved));
+    }
+    referralCode=saved?.code||"";
+  }catch(_){const incoming=params.get("ref");if(incoming&&/^[a-f0-9]{24}$/.test(incoming))referralCode=incoming;}
   let walletDeepLinkOpened=false;
   function openRequestedWalletTopup(){
     if(params.get("wallet_add")!=="1"||walletDeepLinkOpened||!current)return;
@@ -116,6 +129,7 @@
   }
 
   async function request(action, payload={}, signal=null) {
+    if(referralCode&&(action==='register'||action==='telegram'))payload={...payload,referral_code:referralCode};
     const res = await fetch(API, {
       method: "POST", credentials: "same-origin", cache: "no-store",
       headers: {"Content-Type": "application/json"},
@@ -240,7 +254,7 @@
     "#numi-wallet-account-badge .numi-club-status{margin:4px 0 0;display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;color:#5b6961;font:12px/1.3 system-ui}",
     "#numi-wallet-account-badge .numi-wallet-links .numi-wallet-caption{flex:0 0 100%;text-align:center;line-height:1.25}",
     "#numi-wallet-account-badge .numi-club-status > span{display:block;max-width:100%;white-space:nowrap;letter-spacing:-.15px;font-size:clamp(9px,2.55vw,11px)}",
-    "#numi-wallet-account-badge .numi-club-status > .numi-wallet-small{align-self:center;text-align:center}",
+    "#numi-wallet-account-badge .numi-club-status > button.numi-club-join{display:block;width:100%;min-height:48px;margin-top:8px;padding:12px 16px;border:0;border-radius:12px;background:#176048;color:#fff;text-decoration:none;text-align:center;font:700 16px/1.3 system-ui;cursor:pointer}",
     "#numi-wallet-account-badge [hidden]{display:none!important}"
   ].join("");
   dialog.append(walletStyle);
@@ -254,7 +268,11 @@
   const walletText=document.createElement("div");
   const walletCaption=document.createElement("small");walletCaption.className="numi-wallet-caption";walletCaption.textContent="Мой баланс";
   const walletAmount=document.createElement("strong");walletAmount.className="numi-wallet-total";walletAmount.textContent="0 ₽";
-  walletText.append(walletCaption,walletAmount);
+  const walletBonus=document.createElement("div");walletBonus.hidden=true;
+  walletBonus.className="numi-wallet-bonus-points";
+  walletBonus.style.cssText="font-size:16px;font-weight:700;line-height:1.4;color:#111;margin-top:8px";
+  walletBonus.setAttribute("aria-label","Отдельный бонусный баланс");
+  walletText.append(walletCaption,walletAmount,walletBonus);
   const topupToggle=document.createElement("button");topupToggle.type="button";
   topupToggle.className="numi-wallet-main-button";topupToggle.textContent="Пополнить";
   walletMain.append(walletText,topupToggle);
@@ -286,9 +304,22 @@
     return input;
   });
   let walletMode=null;
+  let ownerSmartCheckout=false;
+  let savedMethodVersion=null;
+  const savedChoice=document.createElement("label");
+  savedChoice.hidden=true;
+  const savedInput=document.createElement("input");savedInput.type="checkbox";
+  savedChoice.append(savedInput,document.createTextNode(" Использовать сохранённый способ оплаты"));
   let topupSubmitting=false;
   const pay=document.createElement("button");pay.type="submit";pay.className="numi-wallet-main-button";pay.textContent="Продолжить";pay.disabled=true;
-  walletForm.append(amountLabel,receiptLabel,methodGroup,pay);
+  function updateTopupAction(){
+    const value=Number(amountInput.value);
+    pay.textContent=savedInput.checked&&savedMethodVersion&&Number.isInteger(value)&&value>0
+      ? "Оплатить "+value.toLocaleString("ru-RU")+" ₽" : "Продолжить";
+  }
+  savedInput.addEventListener("change",updateTopupAction);
+  amountInput.addEventListener("input",updateTopupAction);
+  walletForm.append(amountLabel,receiptLabel,methodGroup,savedChoice,pay);
   const walletLinks=document.createElement("div");walletLinks.className="numi-wallet-links";
   const ledgerToggle=document.createElement("button");ledgerToggle.type="button";ledgerToggle.className="numi-wallet-small";
   ledgerToggle.textContent="История операций";
@@ -298,7 +329,7 @@
   const clubLine=document.createElement("div");clubLine.className="numi-club-status";
   const clubText=document.createElement("span");clubText.textContent="Проверяем подписку…";
   const clubJoin=document.createElement("button");clubJoin.type="button";
-  clubJoin.className="numi-wallet-small";clubJoin.textContent="Узнать преимущества клуба";clubJoin.hidden=true;
+  clubJoin.className="numi-club-join";clubJoin.textContent="Вступить в Клуб";clubJoin.hidden=true;
   clubJoin.addEventListener("click",()=>{
     // Inform first: show the existing club benefits and tariff comparison,
     // not the purchase flow.
@@ -453,7 +484,7 @@
     return url.href;
   }
   function directIntent(amount,method,email){
-    const keyName="numi-topup-request-"+walletMode+"-"+method+"-"+amount;
+    const keyName="numi-topup-request-"+walletMode+"-"+method+"-"+amount+(method==="saved"?"-"+savedMethodVersion:"");
     const emailName=keyName+"-receipt";
     let key=sessionStorage.getItem(keyName);
     if(!topupIdValid(key)){
@@ -466,7 +497,9 @@
     }
     const payload={amount_rub:amount,request_key:key};
     if(walletMode==="live"){
-      payload.payment_method=method;
+      payload.payment_method=(method==="smart"||method==="saved")?"bank_card":method;
+      if(method==="smart"||method==="saved")payload.owner_smart_checkout=true;
+      if(method==="saved")payload.saved_method_version=savedMethodVersion;
       payload.receipt_email=email;
     }
     return {payload,keyName};
@@ -483,12 +516,12 @@
     const email=receiptInput.value.trim().toLowerCase();
     if(walletMode==="live"&&(!email||!receiptInput.checkValidity()))return;
     const accountId=current.id;
-    const method=walletMode==="live"?methodRadios.find(input=>input.checked).value:"bank_card";
+    const method=walletMode==="live"?(ownerSmartCheckout?(savedInput.checked&&savedMethodVersion?"saved":"smart"):methodRadios.find(input=>input.checked).value):"bank_card";
     const abort=new AbortController();
     const timeout=setTimeout(()=>abort.abort(),28000);
     topupSubmitting=true;
     pay.disabled=true;
-    amountInput.disabled=receiptInput.disabled=methodGroup.disabled=true;
+    amountInput.disabled=receiptInput.disabled=methodGroup.disabled=savedInput.disabled=true;
     pay.textContent="Готовим оплату…";
     walletPaymentNotice="";
     topupMessage("");
@@ -511,6 +544,13 @@
         refreshBalance=status==="credited";
         return;
       }
+      if(method==="saved"&&!result.confirmation_url){
+        status=(await request("wallet_sync",{topup_id:record.id},abort.signal)).status;
+        walletTopupNotice(status);
+        if(status==="credited"||status==="canceled")clearTopup(accountId,record);
+        refreshBalance=status==="credited";
+        return;
+      }
       if(dialog.open&&!topupPage.hidden)location.assign(directPaymentUrl(result.confirmation_url));
     }catch(error){
       if(current?.id===accountId)topupMessage(error?.name==="AbortError"?
@@ -519,9 +559,9 @@
     }finally{
       clearTimeout(timeout);
       topupSubmitting=false;
-      amountInput.disabled=receiptInput.disabled=methodGroup.disabled=false;
+      amountInput.disabled=receiptInput.disabled=methodGroup.disabled=savedInput.disabled=false;
       pay.disabled=walletMode===null;
-      pay.textContent="Продолжить";
+      updateTopupAction();
       if(refreshBalance)void refreshWalletBadge();
     }
   });
@@ -704,30 +744,15 @@
       if(subscriptionBusy||!current)return;
       subscriptionBusy=true;subscriptionMessage("Проверяем цену и баланс…");
       try{
-        const item={product_code:entry.code};
-        const quote=await request("wallet_quote",{item});
-        if(quote.test!==false||quote.kind!=="subscription"||quote.ready!==true)
-          throw new Error("Подписка сейчас недоступна для покупки.");
-        const required=Number(quote.price_kopeks);
-        const available=Number(quote.balance_kopeks);
-        if(!Number.isSafeInteger(required)||required<1||!Number.isSafeInteger(available))
-          throw new Error("Не удалось проверить сумму.");
-        if(available<required){
-          subscriptionMessage("Для продления нужно "+(required/100)+" ₽. Пополните баланс и затем нажмите «Продлить».");
-          showTopupPage();return;
-        }
-        const keyId="numi-subscription-renew-"+entry.code;
-        let key=sessionStorage.getItem(keyId);
-        if(!key||!/^[a-f0-9-]{36}$/i.test(key)){
-          key=crypto.randomUUID();sessionStorage.setItem(keyId,key);
-        }
-        const result=await request("wallet_buy",{item,request_key:key});
-        if(result.test!==false||!result.entitlement_id)
-          throw new Error("Сервер не подтвердил продление.");
-        sessionStorage.removeItem(keyId);
-        subscriptionMessage(entry.name+" оплачена. Срок доступа обновлён.");
-        await refreshWalletBadge();
-        window.dispatchEvent(new Event("numi:club-activated"));
+        const module=await import("/wallet-client.js?v=reports-bonus-20261130");
+        const host=document.createElement("div");
+        subscriptionFeedback.replaceChildren(host);
+        await module.showInlinePurchase({product_code:entry.code},host,async()=>{
+          subscriptionMessage(entry.name+" оплачена. Срок доступа обновлён.");
+          await refreshWalletBadge();
+          void refreshReferral(true);
+          window.dispatchEvent(new Event("numi:club-activated"));
+        });
       }catch(error){
         subscriptionMessage(error?.message||"Не удалось продлить подписку. Деньги не списываем повторно.");
       }finally{subscriptionBusy=false;}
@@ -783,11 +808,17 @@
       const response=await request("wallet_status");
       if(typeof response.test!=="boolean")throw new Error("UNKNOWN_WALLET_MODE");
       walletMode=response.test?"test":"live";
+      ownerSmartCheckout=walletMode==="live"&&response.owner_smart_checkout===true;
+      const nextSavedMethod=typeof response.saved_method_version==="string"&&topupIdValid(response.saved_method_version)?response.saved_method_version:null;
+      if(nextSavedMethod!==savedMethodVersion)savedInput.checked=false;
+      savedMethodVersion=nextSavedMethod;
+      savedChoice.hidden=!ownerSmartCheckout||!savedMethodVersion;
+      updateTopupAction();
       pay.disabled=topupSubmitting;
-      methodGroup.hidden=walletMode!=="live";
+      methodGroup.hidden=walletMode!=="live"||ownerSmartCheckout;
       receiptLabel.hidden=walletMode!=="live";
       receiptInput.required=walletMode==="live";
-      testNote.textContent=walletMode==="test"?"Тестовый режим · без настоящих списаний":"Оплата через ЮKassa · картой или СБП";
+      testNote.textContent=walletMode==="test"?"Тестовый режим · без настоящих списаний":ownerSmartCheckout?"Способ оплаты можно выбрать на странице ЮKassa. Доступны карты Белкарт, АПРА, Корти Милли, Express Pay и карты «Мир» поддерживаемых банков.":"Оплата через ЮKassa · картой или СБП";
       paymentHint.hidden=walletMode!=="live"||!telegramCheckout;
       walletAmount.textContent=(Number(response.balance_kopeks)/100).toLocaleString("ru-RU")+" ₽";
       topupCurrentAmount.textContent=walletAmount.textContent;
@@ -824,7 +855,7 @@
       renderSubscriptions(null);walletAmount.textContent="Недоступен";walletFeedback.hidden=false;
       walletFeedback.textContent="Не получилось проверить баланс. Покупки без подтверждения сервера не выполняются.";}
   }
-  window.addEventListener("numi:wallet-updated",()=>{void refreshWalletBadge();});
+  window.addEventListener("numi:wallet-updated",()=>{void refreshWalletBadge();void refreshReferral(true);});
   const root = document.getElementById("numi-account-entry");
   // Let visitors verify both typed passwords before submitting any account form.
   // Scoped to this cabinet only. Does not change credentials or submission logic.
@@ -986,7 +1017,86 @@
       current=null;walletBadge.hidden=true;render();window.dispatchEvent(new Event("numi:account-session-changed"));return null;
     }
   }
+  const referralPanel=document.createElement("section");
+  referralPanel.hidden=true;
+  referralPanel.className="account-birth-section";
+  referralPanel.setAttribute("aria-label","Пригласи подругу");
+  const refTitle=document.createElement("h3");refTitle.textContent="Пригласи подругу";
+  const refIntro=document.createElement("p");refIntro.className="account-muted";refIntro.textContent="Получай до 20% от суммы покупок друзей";
+  const refSummary=document.createElement("div");refSummary.className="numi-referral-stats";
+  const refDetails=document.createElement("details");refDetails.className="numi-referral-details";
+  const refMore=document.createElement("summary");refMore.textContent="Подробнее";
+  const refLabel=document.createElement("label");refLabel.textContent="Реферальная ссылка";refLabel.style.cssText="display:block;font-size:13px;margin:12px 0 6px;color:#748277";
+  const refActions=document.createElement("div");refActions.className="numi-referral-actions";
+  const refStyle=document.createElement("style");refStyle.textContent=`
+    .numi-referral-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+    #account-dialog .numi-referral-actions button{width:auto;flex:1;min-width:110px;margin:0;padding:11px 14px;font-size:14px}
+    .numi-referral-details{margin-top:14px;border-top:1px solid #e2e8dd;padding-top:12px}
+    .numi-referral-details>summary{cursor:pointer;color:#176048;font-weight:600;font-size:15px;padding:4px 0}
+    .numi-referral-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+    .numi-referral-stat{background:#f2f6ef;border:1px solid #dce6d7;border-radius:12px;padding:12px;min-width:0}
+    .numi-referral-stat span{display:block;font-size:12px;color:#748277}
+    .numi-referral-stat strong{display:block;margin-top:5px;font-size:22px;color:#174c3b;overflow-wrap:anywhere}
+    .numi-referral-details .account-birth-section{margin:14px 0 0;padding:0;border:0;background:transparent}
+    .numi-referral-details p{font-size:14px;line-height:1.5}
+  `;referralPanel.append(refStyle);
+  const refInput=document.createElement("input");refInput.readOnly=true;refInput.setAttribute("aria-label","Персональная ссылка");refInput.style.width="100%";
+  const refCopy=document.createElement("button");refCopy.type="button";refCopy.className="account-primary";refCopy.textContent="Копировать";
+  const refReload=document.createElement("button");refReload.type="button";refReload.className="account-secondary";refReload.textContent="Обновить";
+  const bonusPanel=document.createElement("section");bonusPanel.className="account-birth-section";bonusPanel.hidden=true;bonusPanel.setAttribute("aria-label","Бонусные рубли");
+  const bonusTitle=document.createElement("h3");bonusTitle.textContent="Бонусные рубли";
+  const bonusBalance=document.createElement("p");
+  const bonusNote=document.createElement("p");bonusNote.className="account-muted";bonusNote.textContent="Бонусные рубли не являются денежными средствами. Их нельзя вывести или перевести другому пользователю. Они предназначены только для покупок внутри сайта.";
+  const refNote=document.createElement("p");refNote.className="account-muted";refNote.textContent="Бонусные рубли учитываются отдельно от обычного баланса. При покупке можно применить их как скидку до 100%."; 
+  bonusPanel.append(bonusTitle,bonusBalance,bonusNote);
+  const refTerms=document.createElement("p");refTerms.className="account-muted";refTerms.textContent="Персональная ссылка доступна всем зарегистрированным пользователям. Покупать или продлевать подписку для участия не нужно. За первую покупку каждой приглашённой подруги: 20%, за все последующие покупки: 10% от суммы, оплаченной обычными рублями. Учитываются подписки, большие разборы и отдельные платные вопросы. Начисления по приглашённым действуют без ограничения по сроку, пока действует программа. Бонусные рубли начисляются через 14 календарных дней после подтверждения оплаты.";
+  refActions.append(refCopy,refReload);
+  refDetails.append(refMore,refSummary,bonusPanel,refNote,refTerms);
+  referralPanel.append(refTitle,refIntro,refLabel,refInput,refActions,refDetails);
+  overview.append(referralPanel);
+  refCopy.addEventListener("click",async()=>{
+    try{await navigator.clipboard.writeText(refInput.value);refCopy.textContent="Ссылка скопирована";}
+    catch(_){refInput.focus();refInput.select();refCopy.textContent="Выделено — скопируйте ссылку";}
+  });
+  let referralLoaded=null,refGeneration=0;
+  async function refreshReferral(force=false){
+    const id=current?.id;
+    if(!id){walletBonus.hidden=true;walletBonus.textContent="";refGeneration++;referralLoaded=null;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";refInput.value="";return;}
+    if(!force&&referralLoaded===id)return;
+    walletBonus.hidden=true;walletBonus.textContent="";
+    referralLoaded=id;const generation=++refGeneration;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";
+    try{
+      const data=await request("referral_status");
+      if(generation!==refGeneration||current?.id!==id||!data.enabled)return;
+      if(!data.eligible){
+        refInput.value="";refInput.hidden=true;refLabel.hidden=true;refCopy.hidden=true;
+        refSummary.textContent="Не удалось получить ссылку. Нажмите «Обновить».";
+        referralPanel.hidden=false;return;
+      }
+      const points=Number(data.spendable_kopeks);
+      if(Number.isSafeInteger(points)&&points>=0){
+        walletBonus.textContent="Бонусные баллы: "+(points/100).toLocaleString("ru-RU",{maximumFractionDigits:2});
+        walletBonus.title="Для скидок на покупки. Учитываются отдельно от денежного баланса.";
+        walletBonus.hidden=false;
+      }
+      if(!/^[a-f0-9]{24}$/.test(data.code))return;
+      refInput.hidden=false;refLabel.hidden=false;refCopy.hidden=false;
+      refInput.value="https://нумерология-онлайн.рф/r/"+btoa(String.fromCharCode(...data.code.match(/../g).map(pair=>parseInt(pair,16)))).replace(/\+/g,"-").replace(/\//g,"_");
+      const rub=n=>(Number(n)/100).toLocaleString("ru-RU",{maximumFractionDigits:2});
+      refSummary.replaceChildren();
+      for(const [label,value] of [["Приглашено",data.invited],["Купили",data.buyers],["Ожидают начисления",rub(data.pending_kopeks)+" ₽"],["Начислено за покупки",rub(data.calculated_kopeks)+" ₽"]]){
+        const card=document.createElement("div");card.className="numi-referral-stat";
+        const name=document.createElement("span");name.textContent=label;
+        const number=document.createElement("strong");number.textContent=String(value);
+        card.append(name,number);refSummary.append(card);
+      }
+      bonusBalance.textContent="Доступно: "+rub(data.spendable_kopeks)+" бонусных ₽. Ожидают: "+rub(data.pending_kopeks)+" бонусных ₽.";
+      bonusPanel.hidden=false;refCopy.textContent="Копировать";referralPanel.hidden=false;
+    }catch(_){if(generation===refGeneration)referralLoaded=null;}
+  }
+  refReload.addEventListener("click",()=>void refreshReferral(true));
   function render() {
+    void refreshReferral();
     const tg=isTelegram();
     guest.hidden=!resetToken && (tg||!!current);
     signed.hidden=true;
@@ -1151,7 +1261,7 @@
 
   let savedCatalog;
   function loadSavedCatalog() {
-    savedCatalog ||= fetch("/store-catalog.json")
+    savedCatalog ||= fetch("/store-catalog.json?v=repeat-purchase-20261206",{cache:"no-store"})
       .then(response=>{
         if(!response.ok)throw new Error("CATALOG_UNAVAILABLE");
         return response.json();
@@ -1164,6 +1274,7 @@
   }
 
   function savedPurchaseTitle(purchase, catalog) {
+    if(typeof purchase.title==="string"&&purchase.title.trim())return purchase.title;
     const code=purchase.product_code;
     if(purchase.is_test && /[а-яё]/i.test(code))return code;
 
@@ -1190,6 +1301,13 @@
   function savedPurchaseDate(purchase) {
     const parts=String(purchase.resource_id||"").split(":");
     const dates=parts.map(displayDate).filter(Boolean);
+    if(["moment_question","redflag_question"].includes(purchase.product_code)&&!purchase.is_test){
+      const raw=String(purchase.created_at||"");
+      const received=displayDate(raw.slice(0,10));
+      const clock=/^\d{2}:\d{2}/.test(raw.slice(11))?raw.slice(11,16):"";
+      const stamp=received?("Получен "+received+(clock?" "+clock:"")):"";
+      return [dates.join(" / "),stamp].filter(Boolean).join(" · ");
+    }
     if(dates.length)return dates.join(" / ");
     return displayDate(String(purchase.created_at||"").slice(0,10));
   }
@@ -1340,3 +1458,4 @@
     choose("login");
   }
 })();
+
