@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/referral-redemptions.php';
 /** Billing preferences only; access and expiry remain exclusively in numi_entitlements. */
 function naSubscriptionSchema(PDO $db): void {
     $db->exec("CREATE TABLE IF NOT EXISTS numi_subscription_settings (
@@ -35,7 +36,7 @@ function naSubscriptionSettled(PDO $db,array $checkout,array $order,array $payme
 }
 function naSubscriptionList(PDO $db,array $account,array $config): array {
     $live=function_exists('naLiveWalletModeSelected')&&naLiveWalletModeSelected();
-    $providerOnly=$live?" AND o.provider IN ('real_wallet','real_subscription')":"";
+    $providerOnly=$live?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
     $q=$db->prepare("SELECT e.product_code,MAX(e.expires_at) AS expires_at
         FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
         WHERE e.account_id=? AND e.product_code IN ('club_month','school_week')
@@ -401,7 +402,7 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code=? AND e.status='active'
                     AND o.status='paid' AND o.verified_at IS NOT NULL
-                    AND o.provider IN ('real_wallet','real_subscription')");
+                    AND o.provider IN ('real_wallet','real_subscription','referral_bonus')");
             $period->execute([$accountId,$code]);
             $oldUntil=$period->fetchColumn();
             $start=new DateTimeImmutable('now',new DateTimeZone('UTC'));
@@ -415,6 +416,7 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                 (id,account_id,order_id,product_code,resource_id,status,expires_at)
                 VALUES(?,?,?,?,?,'active',?)")
                 ->execute([naUuid(),$accountId,$fresh['order_id'],$code,$fresh['resource_id'],$expires]);
+            if($code==='club_month')nrClubSubscriptionGrant($db,$accountId,$fresh['order_id']);
             $consent=$db->prepare("SELECT receipt_email,consent_at FROM numi_checkout_consents
                 WHERE checkout_id=? AND product_code=? AND version='live-subscription-v1'");
             $consent->execute([$checkoutId,$code]);$first=$consent->fetch(PDO::FETCH_ASSOC);
@@ -478,7 +480,7 @@ function naLiveSubscriptionRenewIntent(PDO $db,array $config,string $accountId,s
             JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
             WHERE e.account_id=? AND e.product_code=? AND e.status='active'
               AND o.status='paid' AND o.verified_at IS NOT NULL
-              AND o.provider IN ('real_wallet','real_subscription')");
+              AND o.provider IN ('real_wallet','real_subscription','referral_bonus')");
         $q->execute([$accountId,$code]);$expires=$q->fetchColumn();
         if(!is_string($expires) || $expires===''){
             // Without a verified original paid period, refuse a charge.
@@ -554,7 +556,7 @@ function naLiveSubscriptionTick(PDO $db,array $config,?callable $testTransport=n
             FROM numi_entitlements e
             JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
             WHERE e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL
-              AND o.provider IN ('real_wallet','real_subscription')
+              AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
               AND e.product_code='club_month'
             GROUP BY e.account_id,e.product_code
         ) period ON period.account_id=s.account_id AND period.product_code=s.product_code
