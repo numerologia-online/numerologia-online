@@ -427,7 +427,7 @@ function naRealWalletQuote(PDO $db,array $account,array $input,callable $materia
         fn($code,$resource)=>naRealWalletHasAccess($db,$account,$code,$resource),[],
         $materialReady);
     $item=$quote['items'][0];
-    return ['bonus_available_kopeks'=>nrAvailable($db,(string)$account['id']),
+    return ['bonus_available_kopeks'=>$item['kind']==='subscription'?0:nrAvailable($db,(string)$account['id']),
         'price_kopeks'=>$item['price_kopeks'],
         'regular_price_kopeks'=>naCatalogResolve($input,false)['price_kopeks'],
         'club_price_kopeks'=>naCatalogResolve($input,true)['price_kopeks'],
