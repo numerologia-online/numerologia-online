@@ -10,6 +10,7 @@ declare(strict_types=1);
  * All monetary amounts are integer kopeks. No browser-supplied prices.
  */
 require_once __DIR__.'/wallet.php';
+require_once __DIR__.'/referral-redemptions.php';
 
 /** Never load live credentials from the existing TEST provider configuration. */
 function naRealWalletConfig(): array {
@@ -209,7 +210,7 @@ function naRealWalletHasAccess(PDO $db,array $account,string $code,string $resou
         JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
         WHERE e.account_id=? AND e.product_code=? AND e.resource_id=?
         AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
-        AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')
+        AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')
         LIMIT 1");
     $q->execute([$account['id'],$code,$resource]);
     return (bool)$q->fetchColumn();
@@ -312,6 +313,20 @@ function naRealWalletApplyVerifiedPayment(PDO $db,array $topup,array $payment,ar
         if(($payment['receipt_registration']??null)!=='succeeded'){
             $db->commit();return 'pending_receipt';
         }
+        if (str_starts_with((string)$saved['request_key'],'smart-')) {
+            $method = $payment['payment_method'] ?? [];
+            $methodId = $method['id'] ?? null;
+            if (($method['saved'] ?? null) === true
+                && in_array($method['type'] ?? null, ['bank_card','yoo_money'], true)
+                && is_string($methodId) && preg_match('/^[A-Za-z0-9-]{1,191}$/D', $methodId) === 1) {
+                $db->prepare("INSERT INTO numi_subscription_settings
+                    (account_id,product_code,auto_renew,payment_method_id,consent_at,source_order_id,cancelled_at)
+                    VALUES(?,'wallet_saved_method',0,?,UTC_TIMESTAMP(),?,NULL)
+                    ON DUPLICATE KEY UPDATE payment_method_id=VALUES(payment_method_id),
+                        consent_at=VALUES(consent_at),source_order_id=VALUES(source_order_id),cancelled_at=NULL,auto_renew=0")
+                    ->execute([$accountId,$methodId,$saved['id']]);
+            }
+        }
         naRealWalletAssertOpen($db,$accountId);
         $new=$balance+(int)$saved['kopeks'];
         if($new<$balance || $new>PHP_INT_MAX)throw new RuntimeException('REAL_BALANCE_OVERFLOW');
@@ -412,7 +427,8 @@ function naRealWalletQuote(PDO $db,array $account,array $input,callable $materia
         fn($code,$resource)=>naRealWalletHasAccess($db,$account,$code,$resource),[],
         $materialReady);
     $item=$quote['items'][0];
-    return ['price_kopeks'=>$item['price_kopeks'],
+    return ['bonus_available_kopeks'=>nrAvailable($db,(string)$account['id']),
+        'price_kopeks'=>$item['price_kopeks'],
         'regular_price_kopeks'=>naCatalogResolve($input,false)['price_kopeks'],
         'club_price_kopeks'=>naCatalogResolve($input,true)['price_kopeks'],
         'club_active'=>$club,'owned'=>$item['access_active'],
@@ -497,24 +513,27 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
         if(!$quote['fulfillment_ready'] || $price<1
            || !in_array($item['kind'],['question','report','subscription'],true))
             throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+        $split=nrCheckoutSplit($db,(string)$account['id'],$input,$price);
+        $gross=$price;$price=$split['cash_kopeks'];
         $balance=naRealWalletBalance($db,$account['id'],true);
         naRealWalletAssertOpen($db,$account['id']);
         if($balance<$price)throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
         // Reserve the entire amount against real advances BEFORE any debit.
         // All reservations and receipt events commit atomically with access.
-        $allocations=naRealWalletAllocateReceiptSources($db,$account['id'],$price);
+        $allocations=$price>0?naRealWalletAllocateReceiptSources($db,$account['id'],$price):[];
         $new=$balance-$price;
         $orderId=naUuid();$entitlementId=naUuid();$spendId=naUuid();
-        $db->prepare('UPDATE numi_real_wallet_balances SET kopeks=? WHERE account_id=?')
+        if($price>0)$db->prepare('UPDATE numi_real_wallet_balances SET kopeks=? WHERE account_id=?')
             ->execute([$new,$account['id']]);
         $db->prepare("INSERT INTO numi_orders(id,account_id,product_code,resource_id,amount_kopeks,provider,status,verified_at)
-            VALUES(?,?,?,?,?,'real_wallet','paid',UTC_TIMESTAMP())")
-            ->execute([$orderId,$account['id'],$item['product_code'],$item['resource_id'],$price]);
+            VALUES(?,?,?,?,?,?,'paid',UTC_TIMESTAMP())")
+            ->execute([$orderId,$account['id'],$item['product_code'],$item['resource_id'],$price,$price>0?'real_wallet':'referral_bonus']);
+        if($split['bonus_kopeks']>0)nrReserveRedemption($db,(string)$account['id'],$orderId,$gross,$price,$split['bonus_kopeks'],$club);
         $starts=new DateTimeImmutable('now',new DateTimeZone('UTC'));
         if($item['kind']==='subscription'){
             $q=$db->prepare("SELECT MAX(e.expires_at) FROM numi_entitlements e
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
-                WHERE e.account_id=? AND e.product_code=? AND o.provider IN ('real_wallet','real_subscription')
+                WHERE e.account_id=? AND e.product_code=? AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
                   AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL");
             $q->execute([$account['id'],$item['product_code']]);$expiry=$q->fetchColumn();
             if($expiry && new DateTimeImmutable($expiry,new DateTimeZone('UTC'))>$starts)
@@ -524,6 +543,8 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
         $db->prepare("INSERT INTO numi_entitlements(id,account_id,order_id,product_code,resource_id,status,expires_at)
             VALUES(?,?,?,?,?,'active',?)")
             ->execute([$entitlementId,$account['id'],$orderId,$item['product_code'],$item['resource_id'],$expiry]);
+        if($item['product_code']==='club_month')
+            nrClubSubscriptionGrant($db,(string)$account['id'],$orderId);
         if($item['kind']==='subscription'){
             $db->prepare("INSERT INTO numi_subscription_settings(account_id,product_code,auto_renew,source_order_id)
                 VALUES(?,?,0,?) ON DUPLICATE KEY UPDATE auto_renew=0,
@@ -547,7 +568,7 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
                 $event->execute([naUuid(),$allocationId,$allocation['kopeks']]);
             }
         }
-        $db->prepare("INSERT INTO numi_real_wallet_ledger(id,account_id,kind,reference_id,delta_kopeks,balance_after_kopeks)
+        if($price>0)$db->prepare("INSERT INTO numi_real_wallet_ledger(id,account_id,kind,reference_id,delta_kopeks,balance_after_kopeks)
             VALUES(?,?,'purchase',?,?,?)")
             ->execute([naUuid(),$account['id'],$spendId,-$price,$new]);
         // Legacy single-advance purchases retain one receipt event per spend.
@@ -558,7 +579,7 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
         }
         $db->commit();
         return ['already_purchased'=>false,'entitlement_id'=>$entitlementId,
-            'balance_kopeks'=>$new,'price_kopeks'=>$price,'expires_at'=>$expiry,
+            'balance_kopeks'=>$new,'price_kopeks'=>$price,'gross_kopeks'=>$gross,'bonus_kopeks'=>$split['bonus_kopeks'],'expires_at'=>$expiry,
             'renewal'=>'manual'];
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
