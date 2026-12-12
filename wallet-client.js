@@ -107,7 +107,7 @@ function clubOffer(container,quote,item,onMaterial,onLoadError){
   const join=action(container,yesNoIncluded?"Подключить Клуб":"Вступить в клуб",async()=>{
     join.disabled=true;
     try{
-      const {openClubCheckout}=await import("/club-checkout.js?v=club-balance-20261126");
+      const {openClubCheckout}=await import("/club-checkout.js?v=reports-bonus-20261130");
       await openClubCheckout();
     }catch(_){
       hint.textContent="Не удалось открыть подписку. Попробуйте ещё раз.";
@@ -138,9 +138,13 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   // Compatibility guard for cached clients: Yes/No has NO individual sales.
   if(item?.product_code==="yesno_question"){
     note(container,"Один ответ в день бесплатно. Все остальные доступны только в Клубе, без доплаты.");
-    action(container,"Подключить Клуб · 490 ₽/мес.",()=>import("/club-checkout.js?v=club-balance-20261126").then(m=>m.openClubCheckout()));
+    action(container,"Подключить Клуб · 490 ₽/мес.",()=>import("/club-checkout.js?v=reports-bonus-20261130").then(m=>m.openClubCheckout()));
     return;
   }
+  const repeatable=["redflag_question","moment_question"].includes(item?.product_code);
+  const logicalId=keyFor(item);
+  const checkoutKey=repeatable?(pending.get(logicalId)||crypto.randomUUID()):null;
+  const quoteItem=repeatable?{...item,answer_instance:checkoutKey}:item;
   note(container,"Проверяем доступ и баланс…");
   let quote;
   const statusBeforePurchase=()=>{
@@ -151,14 +155,14 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
     if(typeof onLoadError==="function")onLoadError(statusBeforePurchase());
     else note(container,message);
   };
-  try{quote=await walletRequest("wallet_quote",{item});}catch(e){
+  try{quote=await walletRequest("wallet_quote",{item:quoteItem});}catch(e){
     // A failed access check cannot debit the balance, but an earlier attempt may have.
     explain(container,e,onLoadError,typeof onLoadError==="function"?statusBeforePurchase():undefined);
     return;
   }
   if(typeof quote.test!=="boolean"){unavailable("Покупка пока недоступна.");return;}
-  if(quote.owned===true&&quote.entitlement_id){
-    try{const material=await walletMaterial(quote.entitlement_id);onMaterial(material,quote.entitlement_id);}
+  if(quote.kind!=="subscription"&&quote.owned===true&&quote.entitlement_id){
+    try{const material=await walletMaterial(quote.entitlement_id);await onMaterial(material,quote.entitlement_id);if(repeatable)pending.delete(logicalId);}
     catch(e){explain(container,e,onLoadError,"paid");}
     return;
   }
@@ -168,29 +172,34 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   }
   if(quote.ready!==true){unavailable("Этот ответ сейчас недоступен для покупки. Деньги не списаны.");return;}
   const amount=Number(quote.price_kopeks);
-  if(!Number.isSafeInteger(amount)||amount<=0){unavailable("Не удалось проверить стоимость.");return;}
-  if(Number(quote.balance_kopeks)<amount){
-    note(container,"Недостаточно средств на балансе. Для ответа нужно "+rub(amount)+", сейчас на балансе "+rub(quote.balance_kopeks)+".");
-    action(container,"Пополнить баланс",openWalletTopup);
-    clubOffer(container,quote,item,onMaterial,onLoadError);
-    return;
-  }
+  const giftLimit=Number.isSafeInteger(quote.club_gift_limit)&&quote.club_gift_limit===10?10:5;
+  const isGift=item?.product_code==="moment_question"&&quote.test===false&&amount===0&&Number.isSafeInteger(quote.club_gift_remaining)&&quote.club_gift_remaining>0&&quote.club_gift_remaining<=giftLimit;
+  if(!Number.isSafeInteger(amount)||amount<0||(amount===0&&!isGift)){unavailable("Не удалось проверить стоимость.");return;}
+  const availableBonus=quote.test===false&&quote.kind!=="subscription"?Math.min(amount,Math.max(0,Number(quote.bonus_available_kopeks)||0)):0;
+  let selectedBonus=0;
   const regular=Number(quote.regular_price_kopeks);
   const isClubDeal=quote.club_active===true&&regular>amount;
-  container.replaceChildren(el("p",isClubDeal
+  container.replaceChildren(el("p",isGift?"Подарок от Клуба. Осталось бесплатных вопросов: "+quote.club_gift_remaining+" из "+giftLimit+".":isClubDeal
     ? "Ваша цена по клубу: "+rub(amount)+" (обычно "+rub(regular)+")."
     : "Стоимость ответа: "+rub(amount)+"."));
-  const buyButton=action(container,(quote.kind==="subscription"?"Подключить подписку за "+rub(amount):"Списать "+rub(amount)+" и открыть ответ"),async function(){
+  const buyButton=action(container,(isGift?"Получить бесплатный ответ":quote.kind==="subscription"?"Подключить подписку за "+rub(amount):"Списать "+rub(amount)+" и открыть ответ"),async function(){
+    if(Number(quote.balance_kopeks)<amount-selectedBonus){
+      note(container,"Недостаточно средств. К оплате "+rub(amount-selectedBonus)+".");
+      action(container,"Пополнить баланс",openWalletTopup);
+      action(container,"Вернуться к покупке",()=>showInlinePurchase(item,container,onMaterial,onLoadError));
+      return;
+    }
     this.disabled=true;
+    const purchaseItem=selectedBonus>0?{...item,use_bonus:true,expected_bonus_kopeks:selectedBonus}:item;
     const id=keyFor(item);
     const previousKey=pending.get(id);
     let key=previousKey;
-    if(!key){key=crypto.randomUUID();pending.set(id,key);}
-    note(container,"Открываем оплаченный ответ…");
+    if(!key){key=repeatable?checkoutKey:crypto.randomUUID();pending.set(id,key);}
+    note(container,isGift?"Готовим подарочный ответ…":"Открываем оплаченный ответ…");
     let purchaseReturned=false;
     let paymentConfirmed=false;
     try{
-      const result=await walletRequest("wallet_buy",{item,request_key:key,expected_price_kopeks:amount});
+      const result=await walletRequest("wallet_buy",{item:repeatable?{...purchaseItem,answer_instance:key}:purchaseItem,request_key:key,expected_price_kopeks:amount});
       purchaseReturned=true;
       if(result.test!==quote.test||!result.entitlement_id)throw new Error("INVALID_PURCHASE_RESULT");
       paymentConfirmed=true;
@@ -203,12 +212,12 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
         return;
       }
       const material=Array.isArray(result.material?.sections)&&result.material.sections.length?result.material:await walletMaterial(result.entitlement_id);
+      await onMaterial(material,result.entitlement_id);
       pending.delete(id);
-      onMaterial(material,result.entitlement_id);
     }catch(e){
       // These server refusals happen before a first purchase can debit the balance.
       if(e.message==="REAL_PRICE_CHANGED"){pending.delete(id);note(container,"Цена изменилась. Подтвердите актуальную стоимость.");action(container,"Проверить новую цену",()=>showInlinePurchase(item,container,onMaterial,onLoadError));return;}
-      if(e.message==="REAL_ALREADY_PURCHASED"){pending.delete(id);return showInlinePurchase(item,container,onMaterial,onLoadError);}
+      if(e.message==="REAL_ALREADY_PURCHASED"){if(!repeatable)pending.delete(id);return showInlinePurchase(item,container,onMaterial,onLoadError);}
       const notCharged=!purchaseReturned&&!previousKey&&["REAL_MATERIAL_NOT_READY","ITEM_NOT_READY","REAL_INSUFFICIENT_BALANCE"].includes(e?.message);
       const paymentStatus=paymentConfirmed?"paid":notCharged?"not-charged":"unknown";
       explain(container,e,onLoadError,paymentStatus);
@@ -218,6 +227,19 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
       }
     }
   });
+  if(availableBonus>0){
+    const label=el("label","");
+    const checkbox=document.createElement("input");checkbox.type="checkbox";
+    label.append(checkbox,document.createTextNode(" Использовать "+rub(availableBonus)+" бонусов как скидку"));
+    container.insertBefore(label,buyButton);
+    const update=()=>{
+      selectedBonus=checkbox.checked?availableBonus:0;
+      const cash=amount-selectedBonus;
+      buyButton.textContent=cash===0?"Получить за бонусы":(quote.kind==="subscription"?"Подключить за ":"Списать ")+rub(cash)+(selectedBonus?" с учётом бонусов":"");
+    };
+    checkbox.addEventListener("change",update);
+    container.append(el("p","Бонусы не выводятся. Автопродление ими не оплачивается."));
+  }
   clubOffer(container,quote,item,onMaterial,onLoadError);
 }
 export function renderInlineMaterial(container,material){
