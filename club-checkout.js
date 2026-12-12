@@ -1,5 +1,5 @@
 /* One Club checkout for every section. Uses the existing verified account and wallet API. */
-import {walletRequest} from "/wallet-client.js?v=club-balance-20261126";
+import {walletRequest} from "/wallet-client.js?v=reports-bonus-20261130";
 const PRODUCT=Object.freeze({product_code:"club_month"});
 const RETURN_KEY="numi-club-topup-return-v1";
 const ID=/^[a-f0-9-]{36}$/i;
@@ -32,7 +32,7 @@ export async function readClub(request=walletRequest){
   if(!integer(available))throw Error("WALLET_UNAVAILABLE");
   if(quote.club_active===true)return {accountId,balance:available,active:true,expires,test:wallet.test};
   if(quote.ready!==true||!integer(amount)||amount===0)throw Error("QUOTE_UNAVAILABLE");
-  return {accountId,balance:available,amount,missing:Math.max(0,amount-available),active:false,test:wallet.test};
+  return {accountId,balance:available,amount,bonusAvailable:0,missing:Math.max(0,amount-available),active:false,test:wallet.test};
 }
 export async function confirmClub(state,request=walletRequest){
   if(!state||state.active||state.missing!==0||!integer(state.amount)||state.amount===0||state.balance<state.amount)throw Error("NOT_CONFIRMED");
@@ -135,7 +135,7 @@ export async function openClubCheckout(){
 document.addEventListener("click",event=>{
   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   const target=event.target?.closest?.("a,button");if(!target)return;
-  let match=target.matches("[data-numi-club-checkout],#pro-paywall-club,#money-club-join");
+  let match=target.matches("[data-numi-club-checkout],#money-club-join");
   if(target.tagName==="A"){try{const u=new URL(target.href,location.href);match=match||(u.origin===location.origin&&u.searchParams.get("club_offer")==="1");}catch(_){}}
   if(target.matches(".numi-inline-purchase-button,#account-dialog [data-account-content='prices'] .account-primary")){
     match=match||/^(Подключить Клуб|Вступить в клуб)(?:\s*·.*)?$/i.test(target.textContent.trim());
