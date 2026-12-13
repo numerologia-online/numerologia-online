@@ -319,8 +319,10 @@
     pay.textContent=savedInput.checked&&savedMethodVersion&&Number.isInteger(value)&&value>0
       ? "Оплатить "+value.toLocaleString("ru-RU")+" ₽" : "Перейти к оплате";
   }
-  savedInput.addEventListener("change",updateTopupAction);
-  amountInput.addEventListener("input",updateTopupAction);
+  savedInput.addEventListener("change",()=>{updateTopupAction();scheduleExternalPayment();});
+  amountInput.addEventListener("input",()=>{updateTopupAction();scheduleExternalPayment();});
+  receiptInput.addEventListener("input",scheduleExternalPayment);
+  methodRadios.forEach(input=>input.addEventListener("change",scheduleExternalPayment));
   walletForm.append(amountLabel,receiptLabel,methodGroup,savedChoice,pay);
   const walletLinks=document.createElement("div");walletLinks.className="numi-wallet-links";
   const ledgerToggle=document.createElement("button");ledgerToggle.type="button";ledgerToggle.className="numi-wallet-small";
@@ -373,6 +375,7 @@
     topupCurrentAmount.textContent=walletAmount.textContent;
     pay.disabled=topupSubmitting||walletMode===null;
     topupMessage(walletPaymentNotice);
+    scheduleExternalPayment();
     dialog.scrollTop=0;
   }
   function leaveTopupPage(){
@@ -422,6 +425,7 @@
       pending:"ЮKassa ещё ждёт подтверждения платежа."
     }[status]||"Не удалось подтвердить статус оплаты.";
     if(status==="credited")amountInput.value="";
+    if(status!=="pending")preparedTopup=null;
     walletFeedback.hidden=false;
     walletFeedback.textContent=walletPaymentNotice;
     if(!topupPage.hidden)topupMessage(walletPaymentNotice);
@@ -507,7 +511,62 @@
     }
     return {payload,keyName};
   }
-  walletForm.addEventListener("submit",async event=>{
+  // Prepare an idempotent payment after the customer finishes entering details.
+  // This lets the actual tap open the existing YooKassa URL in an external browser.
+  const telegramExternal=Boolean(window.Telegram?.WebApp?.initData&&
+    typeof window.Telegram.WebApp.openLink==="function");
+  let preparedTopup=null,prepareTimer=null,prepareSequence=0;
+  function paymentSelection(){
+    const amount=Number(amountInput.value);
+    const email=receiptInput.value.trim().toLowerCase();
+    const method=walletMode==="live"?(ownerSmartCheckout?
+      (savedInput.checked&&savedMethodVersion?"saved":"smart"):
+      methodRadios.find(input=>input.checked).value):"bank_card";
+    return {amount,email,method,key:String(current?.id)+"|"+amount+"|"+email+"|"+method};
+  }
+  function scheduleExternalPayment(){
+    if(!telegramExternal||!current||walletMode!=="live"||topupPage.hidden)return;
+    clearTimeout(prepareTimer);
+    const seq=++prepareSequence, selection=paymentSelection();
+    if(preparedTopup?.key===selection.key){pay.disabled=false;updateTopupAction();return;}
+    preparedTopup=null;
+    if(!Number.isInteger(selection.amount)||selection.amount<1||selection.amount>100000||
+       !selection.email||!receiptInput.checkValidity()){
+      pay.disabled=false;updateTopupAction();return;
+    }
+    pay.disabled=true;
+    pay.textContent="Готовим оплату…";
+    topupMessage("Подготавливаем безопасную ссылку на оплату.");
+    prepareTimer=setTimeout(async()=>{
+      const accountId=current.id;
+      try{
+        const intent=directIntent(selection.amount,selection.method,selection.email);
+        const result=await request("wallet_topup",intent.payload);
+        if(seq!==prepareSequence||current?.id!==accountId)return;
+        if(!topupIdValid(result.topup_id))throw new Error("Не удалось проверить номер пополнения.");
+        const record=rememberTopup(accountId,result.topup_id,intent);
+        let status=result.credited?"credited":result.status||"pending";
+        if((result.reused===true&&status==="pending")||status==="succeeded")
+          status=(await request("wallet_sync",{topup_id:record.id})).status;
+        if(seq!==prepareSequence||current?.id!==accountId)return;
+        if(status!=="pending"){
+          walletTopupNotice(status);
+          if(status==="credited"||status==="canceled")clearTopup(accountId,record);
+          pay.disabled=false;updateTopupAction();
+          return;
+        }
+        preparedTopup={key:selection.key,url:directPaymentUrl(result.confirmation_url),accountId};
+        pay.disabled=false;updateTopupAction();
+        topupMessage("Ссылка готова. Нажмите «Перейти к оплате».");
+      }catch(error){
+        if(seq===prepareSequence&&current?.id===accountId){
+          pay.disabled=false;updateTopupAction();
+          topupMessage(error?.message||"Не удалось подготовить оплату. Попробуйте ещё раз.");
+        }
+      }
+    },850);
+  }
+    walletForm.addEventListener("submit",async event=>{
     event.preventDefault();
     if(!current||walletMode===null||topupSubmitting)return;
     if(walletReturnBusy){
@@ -520,6 +579,21 @@
     if(walletMode==="live"&&(!email||!receiptInput.checkValidity())){topupMessage("Проверьте адрес почты для чека.");receiptInput.focus();return;}
     const accountId=current.id;
     const method=walletMode==="live"?(ownerSmartCheckout?(savedInput.checked&&savedMethodVersion?"saved":"smart"):methodRadios.find(input=>input.checked).value):"bank_card";
+    if(telegramExternal){
+      const selection=paymentSelection();
+      if(preparedTopup?.key!==selection.key||preparedTopup.accountId!==accountId){
+        topupMessage("Подождите, ссылка на оплату ещё готовится.");
+        scheduleExternalPayment();
+        return;
+      }
+      try{
+        window.Telegram.WebApp.openLink(preparedTopup.url);
+        topupMessage("Оплата открыта в браузере. После неё вернитесь сюда.");
+      }catch(error){
+        topupMessage("Не удалось открыть браузер. Повторите нажатие.");
+      }
+      return;
+    }
     const abort=new AbortController();
     const timeout=setTimeout(()=>abort.abort(),28000);
     topupSubmitting=true;
@@ -821,6 +895,7 @@
       savedChoice.hidden=!ownerSmartCheckout||!savedMethodVersion;
       updateTopupAction();
       pay.disabled=topupSubmitting;
+      if(telegramExternal)scheduleExternalPayment();
       methodGroup.hidden=walletMode!=="live"||ownerSmartCheckout;
       receiptLabel.hidden=walletMode!=="live";
       receiptInput.required=walletMode==="live";
