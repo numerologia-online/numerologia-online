@@ -566,7 +566,7 @@
       }
     },850);
   }
-    walletForm.addEventListener("submit",async event=>{
+  walletForm.addEventListener("submit",async event=>{
     event.preventDefault();
     if(!current||walletMode===null||topupSubmitting)return;
     if(walletReturnBusy){
