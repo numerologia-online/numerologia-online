@@ -268,102 +268,94 @@ header('Content-Type: text/html; charset=utf-8');
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>10 шагов к решению проблемы</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:light;--ink:#304640;--muted:#586e64;--gold:#8c6b43;--edge:#c0d0c4}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 82% 0%,#eddae3 0,transparent 44%),radial-gradient(ellipse at 0% 50%,#dbeae2 0,transparent 58%),linear-gradient(160deg,#faf5f2,#f2f6ef);color:var(--ink);font:16px/1.48 system-ui,sans-serif}
-main{max-width:620px;margin:auto;padding:14px 15px 32px}
-.back,button,.help-link{display:block;width:100%;border-radius:14px;padding:12px 14px;text-align:center;font:inherit;font-weight:650;text-decoration:none;min-height:44px;transition:transform .18s,box-shadow .22s,filter .22s}
-.back,.secondary,.help-link{color:#344f45;border:1px solid #c4d2c8;background:linear-gradient(180deg,#ffffff,#e8efe8);box-shadow:inset 0 1px 0 #ffffffd9,0 3px 8px #5474611c}
-.back{font-size:14px;padding:10px}
-.hero{position:relative;text-align:center;padding:15px 6px 13px;overflow:hidden}
-.eyebrow{color:var(--gold);font-size:10px;font-weight:600;letter-spacing:.18em;margin:0 0 10px}
-.orbit{width:63px;height:63px;position:relative;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle at 32% 24%,#ffffff 0,#e6e9d8 18%,#a8c9b9 53%,#7fa59b 79%);border:1px solid #d9b786;box-shadow:0 0 28px #a6c8b977,inset -5px -5px 13px #657f6c55,inset 2px 3px 5px #fffc}
-.orbit:before,.orbit:after{content:"";position:absolute;inset:8px -11px;border:1px solid #b58c53b8;border-radius:50%;transform:rotate(-35deg);box-shadow:0 0 9px #d6b77d70}
-.orbit:after{inset:-5px 11px;transform:rotate(38deg);border-color:#91b7a59c;box-shadow:none}
-.orbit span{position:absolute;z-index:1;top:3px;right:-5px;color:#fffaf0;font-size:19px;text-shadow:0 0 12px #c79855;animation:twinkle 3s ease-in-out infinite}
-@keyframes twinkle{0%,100%{opacity:.55;transform:scale(.8)}50%{opacity:1;transform:scale(1.13)}}
-h1{font:600 clamp(28px,7vw,39px)/1.12 Georgia,serif;letter-spacing:-.025em;margin:0 0 8px;color:#36564c;text-shadow:0 2px 12px #596f6122}
-.intro{font-size:14px;margin:0 auto;color:#536a60;max-width:420px;line-height:1.45}
-.card,.progress{position:relative;border:1px solid #d3ded2;border-radius:21px;background:linear-gradient(145deg,#ffffff 0%,#faf8f3 45%,#edf4ed 100%);box-shadow:inset 0 1px 0 #ffffffed,0 12px 27px #596f6122,0 2px 4px #59776818}
-.card{padding:16px}
-.progress{margin:0 0 13px;padding:13px 15px 14px}
-.progress-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:650;margin-bottom:12px;gap:6px}
-#step-label{color:var(--gold);font-variant-numeric:tabular-nums}
-.segments{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
-.segments i{position:relative;display:grid;place-items:center;height:20px;border-radius:7px;background:linear-gradient(#ffffff,#e5eee7);border:1px solid #bfcec4;box-shadow:inset 0 2px 4px #627d6c1a;color:#536b60;font:600 10px system-ui;transition:background .4s,box-shadow .4s,color .3s}
-.segments i.on{background:linear-gradient(155deg,#f5e4c3,#a6c9b5 40%,#719f88);border-color:#c5a36d;color:#254b3b;box-shadow:0 0 10px #91bea97a,inset 0 1px 1px #fff8}
-.segments i.on:not(:has(+i.on)){animation:stepglow 1.4s ease-out}
-@keyframes stepglow{0%{box-shadow:0 0 0 #e9c98500}35%{box-shadow:0 0 18px 4px #d8b66c8c}100%{box-shadow:0 0 10px #91bea97a}}
-label{display:block;font-weight:650;margin:10px 0 6px;font-size:14px;color:#344f45}
-input,textarea{width:100%;border:1px solid #c1d0c5;border-radius:12px;padding:11px 12px;font:inherit;color:#29453b;background:linear-gradient(150deg,#ffffff,#fbfdfb);box-shadow:inset 0 3px 9px #59776818;outline:none;transition:border-color .22s,box-shadow .22s}
-input::placeholder,textarea::placeholder{color:#647a70;opacity:1}
-input:focus,textarea:focus{border-color:#b28a52;box-shadow:0 0 0 2px #d6b57644,inset 0 2px 8px #59776818}
-textarea{min-height:116px;resize:vertical;display:block}
-small{display:block;color:#586e64;font-size:12px;margin:6px 0 0;line-height:1.45}
-.field-aura{position:relative;border-radius:13px;isolation:isolate;padding:1px;background:#c4d2c8}
-.field-aura:focus-within{background:linear-gradient(100deg,#b6d2c0,#d5a862,#8ebda8,#b6d2c0);box-shadow:0 0 16px #cda85e45}
-.field-aura:after{content:"";position:absolute;z-index:2;pointer-events:none;inset:0;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--sweep,0deg),transparent 0deg,transparent 285deg,#b88d4b88 310deg,#fbe6ae 340deg,transparent 360deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:0}
+:root{color-scheme:light;--ink:#35102c;--muted:#715c68;--gold:#a46b2d;--edge:#dbb8c2}
+html{background:#f1dce4}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif;background:radial-gradient(ellipse at 48% 28%,#fff5ed 0,transparent 58%),linear-gradient(145deg,#c59ab8,#f5dedb 26%,#f9e8e1 55%,#c99ebc);position:relative;isolation:isolate}
+.scenery{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+main{max-width:620px;margin:auto;padding:12px 17px 22px}
+.back,button,.help-link{display:block;width:100%;text-align:center;text-decoration:none;min-height:44px;font:inherit;font-weight:650;transition:transform .18s,box-shadow .25s,filter .25s}
+.back{width:max-content;margin:auto;padding:10px 24px;color:#35102c;font-size:15px;position:relative}
+.back:active{transform:translateY(2px)}
+.hero{text-align:center;padding:0 0 15px}
+.eyebrow{display:table;margin:2px auto 10px;padding:5px 16px;border:1px solid #e5b7a4;border-radius:30px;background:linear-gradient(180deg,#f9dfd0,#e9bfb1);box-shadow:inset 0 1px 2px #fff9,0 4px 8px #9f647129;font-size:14px;font-weight:700;color:#3e1732}
+h1{display:flex;align-items:center;justify-content:center;gap:4px;margin:0 auto 6px;font:600 clamp(17px,5.25vw,30px)/1.07 Georgia,'Times New Roman',serif;color:#380e2b;text-transform:uppercase;letter-spacing:-.03em}
+.ten{width:26%;max-width:115px;height:auto;flex:none;overflow:visible;filter:drop-shadow(0 3px 2px #8c4a2940)}
+.heading-text{text-align:center;flex:1;min-width:0}
+.heading-text em{display:block;font:italic 600 1.28em/1.05 Georgia,serif;color:#a85170;margin-top:3px}
+.hero-rule{width:65%;height:1px;margin:3px auto 10px;background:linear-gradient(90deg,transparent,#d8a76c,transparent);position:relative}
+.hero-rule:after{content:"";position:absolute;left:50%;top:-3px;width:7px;height:7px;transform:rotate(45deg);background:#e8bc83;box-shadow:0 0 8px #fff4bc}
+.intro{font-size:15px;line-height:1.35;max-width:440px;margin:0 auto;color:#35172e}
+.progress,.card{position:relative;border:1.5px solid #fff9f6;border-radius:23px;background:linear-gradient(145deg,#fff3edeb,#f5dfd9d9 55%,#fbece7e8);box-shadow:inset 0 1px 2px #fff,0 8px 17px #85506435,0 2px 6px #9d576b26}
+.progress{padding:10px 16px 13px;margin:0 0 13px}
+.progress-head{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-bottom:8px;font-size:15px;font-weight:750}
+#step-label{color:#925318;font-variant-numeric:tabular-nums;white-space:nowrap}
+.segments{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.segments i{display:block;height:10px;font-size:0;border-radius:20px;border:1px solid #d5ab9e;background:linear-gradient(#cda095,#e6c6ba);box-shadow:inset 0 1px 3px #8d506233,0 1px 0 #fff8;transition:background .3s,box-shadow .3s}
+.segments i.on{background:linear-gradient(145deg,#fff2c4,#d6a86e 45%,#ad6381);border-color:#c49c64;box-shadow:0 0 9px #f7ce8c,inset 0 1px 0 #fff}
+.segments i.on:not(:has(+i.on)){animation:stepglow 1.3s ease-out}
+@keyframes stepglow{35%{box-shadow:0 0 15px 3px #f8d18c}}
+.card{padding:14px 14px 15px}
+.signature{display:flex;align-items:center;justify-content:center;gap:12px;margin:-2px 0 8px;color:#945b23;font:italic 400 23px/1.1 Georgia,serif;letter-spacing:.27em;white-space:nowrap}
+.signature:before,.signature:after{content:"";height:1px;flex:1;max-width:70px;background:linear-gradient(90deg,transparent,#c89a5c,#fffbdd)}
+.signature:after{transform:rotate(180deg)}
+label{display:block;font-size:14px;font-weight:700;color:#38142d;margin:12px 0 7px}
+#form>label{font-size:18px;font-weight:750}
+input,textarea{width:100%;min-width:0;border:1px solid #d5aebc;border-radius:13px;background:#fff9f7;color:#38142d;padding:11px 12px;font:inherit;outline:none;box-shadow:inset 0 1px 4px #a16a8011,0 2px 4px #a16a8011;transition:border-color .2s,box-shadow .2s}
+input::placeholder,textarea::placeholder{color:#78616c;opacity:1}
+input:focus,textarea:focus{border-color:#bc8b50;box-shadow:0 0 0 2px #e4ba7e55,0 0 12px #f5ca9155}
+textarea{display:block;min-height:108px;resize:vertical;line-height:1.4}
+.field-aura{position:relative;isolation:isolate;padding:1px;border-radius:15px;background:linear-gradient(130deg,#d390ae,#f5c59d,#e0b5c3);box-shadow:0 5px 9px #95566b1c}
+.field-aura textarea{border:0;min-height:110px;padding:13px 12px;position:relative;z-index:1;background:#fff9f5e8}
+.matrix-watermark{position:absolute;width:72px;height:72px;right:9px;bottom:8px;z-index:2;pointer-events:none;opacity:.65;transition:opacity .25s}
+.field-aura:focus-within .matrix-watermark,.field-aura:has(textarea:not(:placeholder-shown)) .matrix-watermark{opacity:0}
 @property --sweep{syntax:"<angle>";initial-value:0deg;inherits:false}
-.field-aura:focus-within:after{animation:sweep 1.4s ease-out 1}
-@keyframes sweep{0%{--sweep:0deg;opacity:0}15%{opacity:1}85%{opacity:1}100%{--sweep:360deg;opacity:0}}
-.field-aura textarea{border:0}
-.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
-.dates>div{min-width:0;display:grid;grid-template-rows:42px 46px;align-items:end;gap:6px}
-.dates label{font-size:13px;line-height:1.3;margin:0;align-self:start}
-.dates label span{display:block;color:#586e64;font-size:11px;font-weight:400}
-.dates input{font-size:15px;height:46px;min-width:0;padding:10px 8px}
-button{position:relative;overflow:hidden;isolation:isolate;border:1px solid #9dbba9;color:#ffffff;margin-top:14px;background:linear-gradient(178deg,#759d8d 0%,#507b6b 43%,#3f6859 100%);box-shadow:inset 0 1px 1px #fff6,inset 0 -3px 4px #59776818,0 5px 0 #34594d,0 8px 15px #48655438;text-shadow:0 1px 3px #29463b55}
-button:not(.secondary):before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 25%,#fff2 47%,#fff0 64%);transform:translateX(-100%);transition:transform .65s}
-button:not(.secondary):hover:before,button:not(.secondary):focus-visible:before{transform:translateX(100%)}
-button:active,.back:active,.help-link:active{transform:translateY(3px) scale(.99);box-shadow:inset 0 2px 5px #596f6122,0 1px 0 #34594d;filter:brightness(.93)}
+.field-aura:after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:2px;z-index:3;pointer-events:none;background:conic-gradient(from var(--sweep),transparent 0deg 285deg,#d59b5044 310deg,#fff4ce 340deg,transparent 360deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:0}
+.field-aura:focus-within:after{animation:sweep 1.4s ease-out}
+@keyframes sweep{0%{--sweep:0deg;opacity:0}15%,85%{opacity:1}100%{--sweep:360deg;opacity:0}}
+small{display:block;color:#624452;font-size:12px;line-height:1.35;margin-top:7px}
+.privacy-note{display:flex;gap:9px;align-items:center;margin:10px 0 3px}
+.privacy-note b{font:400 18px/21px Georgia,serif;border:1.4px solid #a76e2c;color:#a76e2c;border-radius:50%;width:23px;height:23px;flex:none;text-align:center}
+.privacy-note small{margin:0}
+.dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.dates>div{display:grid;grid-template-rows:35px 44px;gap:6px;min-width:0}
+.dates label{font-size:13px;line-height:1.2;margin:0;align-self:start}
+.dates label span{display:block;color:var(--muted);font-size:11px;font-weight:400}
+.date-field{position:relative;height:44px;min-width:0}
+.date-field svg{width:18px;height:18px;position:absolute;left:10px;top:13px;pointer-events:none;stroke:#713c61;fill:none;stroke-width:1.7}
+.dates input{font-size:16px;height:44px;padding:9px 5px 9px 34px;border-radius:13px;background:linear-gradient(#fffaf7,#f9eae8)}
+button{position:relative;isolation:isolate;overflow:hidden;border:1.5px solid #e8ba81;border-radius:25px;background:radial-gradient(ellipse at 50% 0%,#d89abc 0,transparent 60%),linear-gradient(180deg,#ad608a,#762651 45%,#4c1236 95%);color:#fff7ed;margin-top:15px;padding:11px 14px;box-shadow:inset 0 1px 2px #fff9,inset 0 -2px 3px #3a072f88,0 6px 12px #6f234c49;font:600 19px/1.2 Georgia,serif;text-shadow:0 1px 3px #410d2a88;min-height:48px}
+button:not(.secondary):before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 26%,#fff4 48%,transparent 65%);transform:translateX(-110%);transition:transform .7s}
+button:not(.secondary):hover:before,button:not(.secondary):focus-visible:before{transform:translateX(110%)}
+#submit:after{content:"";position:absolute;pointer-events:none;left:-5%;right:-5%;bottom:3px;height:17px;border-bottom:1px solid #ffdc96;border-radius:50%;transform:rotate(-3deg);box-shadow:0 5px 6px -5px #ffe2a2}
+button.secondary,.help-link{font:650 14px/1.3 system-ui,sans-serif;color:#6b3458;border:1px solid #d8b5bd;background:linear-gradient(#fff8f4,#f1dce2);border-radius:13px;text-shadow:none;box-shadow:0 2px 5px #8e52761c;padding:12px}
+button:active{transform:translateY(2px) scale(.99);box-shadow:inset 0 2px 5px #63334844,0 2px 4px #8e52761c}
 button:disabled{opacity:.55;transform:none}
-:focus-visible{outline:2px solid #8c6b43;outline-offset:3px}
-#answer,.reply{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:#304640}
-.user-turn,#question{white-space:pre-wrap;overflow-wrap:anywhere;background:#e8f1eb;border:1px solid #c3d6c8;border-radius:13px;padding:12px;margin:16px 0 9px;font-weight:600;color:#34594b}
-.reply{margin-bottom:16px}#status,#follow-status,#safety-status{color:#8b6036;font-size:13px;margin:10px 0 0}
+:focus-visible{outline:2px solid #b67a44;outline-offset:3px}
+#answer,.reply,#safety-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:#35182e}
+.user-turn,#question{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2dbe4;border:1px solid #dfb9c9;border-radius:13px;padding:12px;margin:16px 0 9px;font-weight:600}
+.reply{margin-bottom:16px}
+#status,#follow-status,#safety-status{color:#854620;font-size:13px;margin:10px 0 0}
 #status:empty,#follow-status:empty,#safety-status:empty{display:none}
-#result{margin-top:12px}#follow-other-wrap{margin-top:8px}#follow-other-wrap summary{font-size:13px;color:var(--muted);cursor:pointer}
-.help-link{margin-top:8px}#safety-copy{white-space:pre-wrap;line-height:1.6}#safety-panel h2{font:600 23px Georgia,serif;margin:0 0 10px;color:#36564c}
-#safety-panel .orbit,#safety-panel button:before{animation:none}
+#follow-other-wrap{margin-top:8px}#follow-other-wrap summary{font-size:13px;color:var(--muted);cursor:pointer}
+.help-link{margin-top:8px}#safety-panel{background:#fff8f4}#safety-panel h2{font:600 23px Georgia,serif;margin:0 0 10px}
 .finish{font-size:14px;text-align:center;color:var(--muted);margin:12px 0 0}
+.footer-signature{margin:14px 0 0;letter-spacing:.34em;font-size:20px}
+.footer-signature:before,.footer-signature:after{max-width:90px}
 [hidden]{display:none!important}
-@media(max-width:350px){main{padding:10px 11px 25px}.card{padding:12px}.dates{gap:7px}.dates label{font-size:12px}.segments{gap:3px}}
+@media(min-height:760px){.hero{padding-bottom:18px}.card{padding:17px 15px 19px}.field-aura textarea{min-height:124px}.dates{margin-top:15px}#submit{margin-top:18px}}
+@media(max-width:350px){main{padding:10px 11px 16px}.card{padding:12px}.dates{gap:7px}.dates label{font-size:12px}.date-field svg{left:7px}.dates input{padding-left:29px;font-size:15px}.progress-head{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-
-/* Pearl and sage palette: retain depth while keeping every input bright. */
-.card,.progress{border-color:#d4dcd2;box-shadow:inset 0 1px 0 #fff,0 12px 27px #6b83731e,0 2px 4px #6b837312}
-.field-aura{background:#c1d0c5}.field-aura textarea{background:#fff}
-.dates input{background:#fff}
-button.secondary,.back,.help-link{color:#36564b;background:linear-gradient(180deg,#fff,#edf3ed);border-color:#bdcec1;text-shadow:none;box-shadow:inset 0 1px 0 #fff,0 3px 7px #627b6620}
-button:not(.secondary){background:linear-gradient(180deg,#719b8b,#507e6d 45%,#3e685a);border-color:#96b9a2}
-#safety-panel{background:#fffdf9}
-
-/* Compact first screen: preserve the luminous surfaces and comfortable touch targets. */
-main{padding:10px 14px 18px}
-.hero{padding:12px 4px 11px}
-.eyebrow{margin:0 0 7px;letter-spacing:.13em}
-h1{font-size:clamp(25px,6.6vw,35px);margin:0 0 6px}
-.intro{font-size:13px;line-height:1.35;max-width:340px}
-.progress{padding:10px 13px 11px;margin-bottom:10px}
-.progress-head{margin-bottom:8px}
-.card{padding:14px}
-#form .field-aura textarea{min-height:90px;padding:10px 11px}
-#form small{font-size:11.5px;line-height:1.35;margin-top:5px}
-.dates{margin-top:8px}
-.dates>div{grid-template-rows:minmax(34px,auto) 44px;gap:4px}
-.dates label{font-size:12px;line-height:1.22}
-.dates input{height:44px}
-#submit{margin-top:11px;padding:11px 12px}
-@media(max-height:700px){main{padding-top:8px;padding-bottom:12px}.hero{padding-top:8px;padding-bottom:8px}.eyebrow{margin-bottom:5px}h1{font-size:clamp(24px,6.2vw,30px)}#form .field-aura textarea{min-height:76px}.card{padding:12px}.progress{padding:9px 12px;margin-bottom:9px}}
-</style></head><body><main>
-<a class="back" href="/">← На главную</a><header class="hero"><p class="eyebrow">ЛИЧНАЯ КОНСУЛЬТАЦИЯ · ТЕСТ</p><h1>10 шагов к решению проблемы</h1><p class="intro">Вместе разберёмся в ситуации и найдём, куда двигаться дальше.</p></header>
+#submit{padding-right:36px}#submit::before{content:"→";position:absolute;right:17px;left:auto;top:50%;bottom:auto;z-index:1;background:none;color:#fce0ac;transform:translateY(-50%);font:24px/1 system-ui}#submit:hover::before,#submit:focus-visible::before{transform:translateY(-50%)}
+</style></head><body><svg class="scenery" aria-hidden="true" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ribbon" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#795480" stop-opacity=".5"/><stop offset=".45" stop-color="#fff5ec" stop-opacity=".75"/><stop offset="1" stop-color="#bc83aa" stop-opacity=".5"/></linearGradient><linearGradient id="metal"><stop stop-color="#a96c33"/><stop offset=".42" stop-color="#fff1ba"/><stop offset=".65" stop-color="#e8b36c"/><stop offset="1" stop-color="#a86a3c"/></linearGradient><radialGradient id="spark"><stop stop-color="#fff"/><stop offset=".2" stop-color="#fff3cd"/><stop offset="1" stop-color="#ffdf92" stop-opacity="0"/></radialGradient></defs><g fill="none" stroke="#f8dfaf" stroke-width=".55" opacity=".8"><circle cx="10" cy="68" r="63"/><circle cx="10" cy="68" r="49"/><path d="M-25 34L56 101L10 5L-25 101L56 34Z M10 5V131 M-53 68H73"/><circle cx="390" cy="54" r="32" transform="rotate(-20 390 54)"/><ellipse cx="390" cy="54" rx="50" ry="15" transform="rotate(-24 390 54)"/><path d="M-30 780Q60 674 212 766T440 712M-20 766Q74 704 210 787T430 736"/></g><g font-family="Georgia,serif" font-size="29" fill="#fff2cd"><text x="20" y="52">9</text><text x="20" y="89">6</text><text x="352" y="38" fill="#855170">9</text><text x="374" y="77" fill="#855170">6</text></g><path d="M-40 764C90 693 147 840 276 772S438 710 445 692V830H-40Z" fill="url(#ribbon)"/><path d="M-30 764C90 693 147 840 276 772S438 710 445 692" stroke="url(#metal)" stroke-width="1.5" fill="none"/><path d="M-10 791Q80 731 188 796T430 746" stroke="#fff6e3" stroke-width="1.1" fill="none"/><g fill="url(#spark)"><circle cx="33" cy="19" r="12"/><circle cx="365" cy="81" r="14"/><circle cx="83" cy="756" r="12"/><circle cx="340" cy="752" r="15"/></g></svg><main>
+<a class="back" href="/">← На главную</a><header class="hero"><p class="eyebrow">Личная консультация</p><h1 aria-label="10 шагов к решению проблемы"><svg class="ten" aria-hidden="true" viewBox="0 0 130 110" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tenMetal" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#fff7d5"/><stop offset=".19" stop-color="#e1ae65"/><stop offset=".39" stop-color="#8d4a1c"/><stop offset=".57" stop-color="#c88a3d"/><stop offset=".78" stop-color="#ffdfa1"/><stop offset="1" stop-color="#8a481c"/></linearGradient><linearGradient id="tail"><stop stop-color="#fff7d8"/><stop offset=".3" stop-color="#eeb763"/><stop offset=".65" stop-color="#fff6d3"/><stop offset="1" stop-color="#bd783b"/></linearGradient></defs><text x="8" y="83" font-family="Georgia,Times New Roman,serif" font-style="italic" font-size="96" font-weight="400" letter-spacing="-8" fill="url(#tenMetal)" stroke="#ffe8b6" stroke-width=".7">10</text><path d="M99 62C160 48 109 88 52 95S-13 100 8 71C-16 101 22 107 69 98S151 70 99 62Z" fill="url(#tail)" opacity=".92"/><path d="M7 79C-14 107 51 108 112 86" fill="none" stroke="#fff8d9" stroke-width="1.5"/><path d="M11 96l2-7 2 7 7 2-7 2-2 7-2-7-7-2Z" fill="#fff8e4"/></svg><span class="heading-text">шагов к решению<em>проблемы</em></span></h1><div class="hero-rule" aria-hidden="true"></div><p class="intro">Вместе разберёмся в ситуации и найдём, куда двигаться дальше.</p></header>
 <div class="progress" id="progress"><div class="progress-head"><span>Твой путь к решению</span><span id="step-label">0 из 10</span></div><div class="segments" id="segments" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Шаги консультации"></div></div>
-<form class="card" id="form"><label for="situation" style="margin-top:0">Что тебя беспокоит?</label><div class="field-aura"><textarea id="situation" required minlength="2" maxlength="2000" placeholder="Расскажи своими словами, что произошло и что ты хочешь понять…"></textarea></div><small>Не указывай телефоны, адреса, паспортные данные и другие лишние личные данные.</small>
-<div class="dates"><div><label for="birth">Твоя дата рождения</label><input id="birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div><div id="other-wrap"><label for="other">Дата другого человека<span>Если известна</span></label><input id="other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div>
+<form class="card" id="form"><div class="signature" aria-hidden="true">9 9 6 6</div><label for="situation" style="margin-top:0">Что тебя беспокоит?</label><div class="field-aura"><textarea id="situation" required minlength="2" maxlength="2000" placeholder="Расскажи своими словами, что произошло и что ты хочешь понять…"></textarea><svg class="matrix-watermark" aria-hidden="true" viewBox="0 0 90 90"><g stroke="#c28c45" stroke-width=".55" fill="none"><circle cx="45" cy="45" r="34"/><circle cx="45" cy="45" r="25"/><path d="M45 10L79 45L45 79L11 45Z M21 21H69V69H21Z M45 10V79M11 45H79M21 21L69 69M21 69L69 21"/><g fill="#c28c45"><circle cx="21" cy="21" r="1.6"/><circle cx="69" cy="21" r="1.6"/><circle cx="21" cy="69" r="1.6"/><circle cx="69" cy="69" r="1.6"/></g></g><g fill="#622545" font-family="Georgia,serif" font-size="13" text-anchor="middle"><text x="45" y="10">1</text><text x="6" y="49">2</text><text x="84" y="49">3</text><text x="45" y="87">4</text><text x="45" y="49">5</text></g></svg></div><div class="privacy-note"><b aria-hidden="true">i</b><small>Не указывай телефон, адрес, паспортные данные и другие лишние личные данные.</small></div>
+<div class="dates"><div><label for="birth">Твоя дата рождения</label><div class="date-field"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input id="birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div><div id="other-wrap"><label for="other">Дата другого человека<span>Если известна</span></label><div class="date-field"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input id="other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div></div>
 <section id="dialog-step" hidden><p id="question"></p><div id="clarification-wrap" hidden><label for="clarification">Твой ответ</label><textarea id="clarification" maxlength="1000" style="min-height:75px"></textarea></div><button type="button" class="secondary" id="skip">Не знаю / продолжить без уточнения</button></section>
 <button id="submit" type="submit">Начать разбор</button><p id="status" role="status" aria-live="polite"></p></form>
 <section class="card" id="result" hidden><div id="answer"></div><div id="conversation" aria-live="polite"></div><form id="follow-form"><label for="follow">Что хочешь уточнить?</label><textarea id="follow" maxlength="1500" placeholder="Напиши свой вопрос…" required style="min-height:80px"></textarea><details id="follow-other-wrap"><summary>Указать дату другого человека</summary><input id="follow-other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></details><button id="follow-submit" type="submit">Следующий шаг</button><p id="follow-status" role="status" aria-live="polite"></p></form><p id="finish" class="finish" hidden>Консультация завершена. Ты можешь перечитать ответы.</p><button type="button" id="restart" class="secondary">Разобрать другую ситуацию</button></section>
 <section id="safety-panel" class="card" hidden><h2 id="safety-title">Давай уточним</h2><div id="safety-copy"></div><div id="safety-choices"><button type="button" data-choice="figurative" class="secondary">Это выражение, я в безопасности</button><button type="button" data-choice="thoughts" class="secondary">Есть такие мысли, но сейчас я в безопасности</button><button type="button" data-choice="urgent">Есть риск навредить себе сейчас</button></div><div id="safety-contacts"><a class="help-link" href="tel:112">112 · Экстренная помощь в России</a><a class="help-link" href="tel:103">103 · Скорая помощь в России</a><small>В другой стране используй местный экстренный номер. Сайт не является экстренной службой.</small></div><p id="safety-status" role="status"></p><button type="button" class="secondary" id="safety-home" hidden>Вернуться на главную</button></section>
-</main><script>
+<div class="signature footer-signature" aria-hidden="true">9 9 6 6</div></main><script>
 'use strict';
 const get=id=>document.getElementById(id);
 const form=get('form'),btn=get('submit'),statusEl=get('status'),answer=get('answer'),result=get('result'),dialog=get('dialog-step'),question=get('question'),other=get('other'),birth=get('birth'),situation=get('situation'),clarification=get('clarification'),skip=get('skip');
