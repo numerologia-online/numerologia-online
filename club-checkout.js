@@ -14,6 +14,7 @@ function storageRemove(key){try{sessionStorage.removeItem(key);}catch(_){}}
 const pending=new Map();
 function purchaseKey(accountId){const key="numi-club-wallet-purchase-"+accountId;let value=pending.get(key)||storageGet(key);if(!ID.test(value||""))value=crypto.randomUUID();pending.set(key,value);storageSet(key,value);return {key,value};}
 function clearKey(key){pending.delete(key);storageRemove(key);}
+function cardKey(accountId){const key="numi-club-card-subscription-"+accountId;let value=storageGet(key);if(!ID.test(value||"")){value=crypto.randomUUID();storageSet(key,value);}return {key,value};}
 export async function readClub(request=walletRequest){
   // When Telegram provides launch credentials, the server verifies them. Never use an unsigned ID.
   const raw=signed();
@@ -25,6 +26,7 @@ export async function readClub(request=walletRequest){
   const balance=Number(wallet.balance_kopeks);
   if(typeof wallet.test!=="boolean"||!integer(balance)||typeof wallet.club_active!=="boolean")throw Error("WALLET_UNAVAILABLE");
   const expires=wallet.club_expires_at||wallet.subscriptions?.find(s=>s.product_code==="club_month"&&s.active===true)?.expires_at||null;
+  const recurringAvailable=wallet.subscriptions?.some(s=>s.product_code==="club_month"&&s.recurring_available===true)===true;
   if(wallet.club_active)return {accountId,balance,active:true,expires,test:wallet.test};
   const quote=await request("wallet_quote",{item:PRODUCT});
   if(quote.test!==wallet.test||quote.kind!=="subscription"||quote.product_code!=="club_month")throw Error("QUOTE_UNAVAILABLE");
@@ -32,7 +34,7 @@ export async function readClub(request=walletRequest){
   if(!integer(available))throw Error("WALLET_UNAVAILABLE");
   if(quote.club_active===true)return {accountId,balance:available,active:true,expires,test:wallet.test};
   if(quote.ready!==true||!integer(amount)||amount===0)throw Error("QUOTE_UNAVAILABLE");
-  return {accountId,balance:available,amount,bonusAvailable:0,missing:Math.max(0,amount-available),active:false,test:wallet.test};
+  return {accountId,balance:available,amount,bonusAvailable:0,missing:Math.max(0,amount-available),active:false,test:wallet.test,recurringAvailable,autoRenew:recurringAvailable,receiptEmail:wallet.receipt_email_suggestion||""};
 }
 export async function confirmClub(state,request=walletRequest){
   if(!state||state.active||state.missing!==0||!integer(state.amount)||state.amount===0||state.balance<state.amount)throw Error("NOT_CONFIRMED");
@@ -84,7 +86,50 @@ function render(state){
     text("Клуб уже подключён"+(until?" до "+until:"")+".");
     button("Готово",()=>modal.close());return;
   }
-  text(rub(state.amount)+" в месяц","ncc-price");showBalance(state.balance);
+  text(rub(state.amount)+" в месяц","ncc-price");
+  if(state.recurringAvailable){
+    const option=el("label"),check=el("input");check.type="checkbox";check.checked=state.autoRenew!==false;
+    option.className="ncc-renew";
+    option.style.cssText="display:flex;align-items:flex-start;gap:10px;margin:12px 0;font-weight:650";
+    check.style.cssText="width:22px;height:22px;flex-shrink:0;accent-color:#176048";
+    option.append(check,document.createTextNode(" Автопродление Клуба: 490 ₽ каждый месяц"));body.append(option);
+    check.addEventListener("change",()=>{state.autoRenew=check.checked;render(state);});
+    if(state.autoRenew){
+      text("При оплате карта сохраняется в ЮKassa. Следующие 490 ₽ списываются раз в месяц до отмены. Отменить автопродление и отвязать карту можно в личном кабинете. Оплаченный срок сохранится.","ncc-muted");
+      const email=el("input");email.type="email";email.autocomplete="email";email.placeholder="Email для электронного чека";
+      email.setAttribute("aria-label","Email для электронного чека");email.value=state.receiptEmail;
+      email.style.cssText="width:100%;min-height:44px;margin:8px 0 12px;padding:10px;border:1px solid #d1dbcc;border-radius:10px;background:#fff;color:#173e31;font:16px system-ui";
+      email.addEventListener("input",()=>{state.receiptEmail=email.value;});body.append(email);
+      button("Оформить Клуб за "+rub(state.amount)+" с автопродлением",async()=>{
+        if(busy)return;
+        const address=email.value.trim().toLowerCase();
+        if(!address||!email.checkValidity()){email.focus();email.reportValidity();return;}
+        busy=true;close.disabled=true;const token=version;
+        body.replaceChildren(el("p","Открываем оплату ЮKassa…"));
+        try{
+          const session=await walletRequest("session");
+          if(session.authenticated!==true||String(session.account?.id)!==state.accountId)throw Error("ACCOUNT_CHANGED");
+          const {key,value}=cardKey(state.accountId);
+          const result=await walletRequest("subscription_checkout",{product_code:"club_month",receipt_email:address,auto_renew_consent:true,request_key:value});
+          if(result.test!==false||!ID.test(result.checkout_id||""))throw Error("PURCHASE_UNCONFIRMED");
+          if(!result.confirmation_url){
+            const verified=await walletRequest("subscription_status",{checkout_id:result.checkout_id});
+            if(verified.status!=="paid")throw Error("PAYMENT_PENDING");
+            storageRemove(key);window.dispatchEvent(new Event("numi:club-activated"));
+            if(token===version&&modal.open)await load(token);
+            return;
+          }
+          const url=new URL(result.confirmation_url);
+          if(url.protocol!=="https:"||url.port||url.username||url.password||!["yookassa.ru","yoomoney.ru"].some(host=>url.hostname===host||url.hostname.endsWith("."+host)))throw Error("UNSAFE_CHECKOUT_URL");
+          location.assign(url.href);
+        }catch(e){
+          if(token===version&&modal.open){body.replaceChildren(el("p",e.message==="PAYMENT_PENDING"?"Платёж ещё проверяется ЮKassa. Повторного списания не создаём.":"Не удалось открыть оплату. Списания не подтверждены."));button("Проверить и повторить",()=>load(token));}
+        }finally{busy=false;close.disabled=false;}
+      });
+      return;
+    }
+  }
+  showBalance(state.balance);
   if(state.missing>0){
     text("Для подключения Клуба необходимо пополнить баланс ещё на "+rub(state.missing)+".");
     button("Пополнить баланс",()=>openTopup(state));return;
@@ -148,3 +193,4 @@ if(new URLSearchParams(location.search).get("club_offer")==="1"){
   history.replaceState(null,"",url.pathname+url.search+url.hash);
   void openClubCheckout();
 }
+
