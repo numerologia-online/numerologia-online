@@ -95,7 +95,7 @@ function render(state){
     option.append(check,document.createTextNode(" Автопродление Клуба: 490 ₽ каждый месяц"));body.append(option);
     check.addEventListener("change",()=>{state.autoRenew=check.checked;render(state);});
     if(state.autoRenew){
-      text("При оплате карта сохраняется в ЮKassa. Следующие 490 ₽ списываются раз в месяц до отмены. Отменить автопродление и отвязать карту можно в личном кабинете. Оплаченный срок сохранится.","ncc-muted");
+      text("490 ₽ списываются каждый месяц до отмены. Карта сохраняется в ЮKassa. Отключить можно в личном кабинете.","ncc-muted");
       const email=el("input");email.type="email";email.autocomplete="email";email.placeholder="Email для электронного чека";
       email.setAttribute("aria-label","Email для электронного чека");email.value=state.receiptEmail;
       email.style.cssText="width:100%;min-height:44px;margin:8px 0 12px;padding:10px;border:1px solid #d1dbcc;border-radius:10px;background:#fff;color:#173e31;font:16px system-ui";
