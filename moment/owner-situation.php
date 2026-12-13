@@ -53,10 +53,18 @@ function nsSafetyRoute(string $text): string {
     foreach($patterns as $route=>$pattern)if(preg_match($pattern,$t)===1)return $route;
     return 'normal';
 }
+function nsImmediateCrisis(string $text): bool {
+    $t=mb_strtolower(str_replace(['ё','’'],['е',"'"],trim($text)),'UTF-8');
+    // Deliberately narrow: only explicit first-person, immediate intent; ambiguous text gets a check.
+    if(preg_match('~(?:цитат|пример|проверяю|если бы|в шутку|в переносном|не собираюсь|не хочу причин|не буду|раньше|когда-то|в прошлом)~u',$t))return false;
+    return preg_match('~(?:^|[.!?]\s*)(?:я\s+)?(?:прямо сейчас|сейчас|сегодня ночью|в ближайшие минуты)\s+(?:собираюсь|решил[аи]?|намерен[а]?|хочу)\s+(?:покончить с собой|покончить с жизнью|убить себя|причинить себе вред)~u',$t)===1
+        ||preg_match('~(?:^|[.!?]\s*)я\s+(?:собираюсь|решил[аи]?|намерен[а]?)\s+(?:прямо сейчас|сейчас|сегодня ночью|в ближайшие минуты)\s+(?:покончить с собой|покончить с жизнью|убить себя|причинить себе вред)~u',$t)===1
+        ||preg_match('~(?:^|[.!?]\s*)я\s+уже\s+(?:попытался|попыталась)\s+покончить с собой~u',$t)===1;
+}
 function nsConsultState(string $id,int $account): array {
     $key=$account.':'.$id;
     $all=$_SESSION['numi_situation']??[];
-    return $all[$key]??['step'=>0,'mode'=>'normal','cleared'=>false];
+    return $all[$key]??['step'=>0,'mode'=>'normal','cleared'=>false,'cleared_hash'=>'','pending_hash'=>''];
 }
 function nsConsultSave(string $id,int $account,array $state): void {
     $all=$_SESSION['numi_situation']??[];
@@ -65,7 +73,7 @@ function nsConsultSave(string $id,int $account,array $state): void {
 }
 function nsCrisisText(string $kind): string {
     if($kind==='stop')return "Мне очень жаль, что тебе сейчас настолько тяжело. Иногда кажется, что всё вокруг почернело и выхода нет. Но нынешняя боль не определяет всю твою дальнейшую жизнь. Обстоятельства могут измениться, а твою жизнь невозможно вернуть. Сейчас важнее всего сохранить тебя и твоё здоровье.\n\nПожалуйста, позвони близкому человеку и попроси его побыть рядом. Не оставайся в одиночестве, если есть риск причинить себе вред; отойди от всего, чем можно навредить себе. Если ты можешь сделать это сейчас или уже навредил(а) себе, немедленно позвони 112 или 103 в России (в другой стране — местный экстренный номер). Можно попросить человека рядом вызвать помощь.\n\nЯ останавливаю нумерологический разбор этой ситуации: автоматизированный сервис не может обеспечить твою безопасность или заменить помощь живых людей. Сейчас тебе нужна именно такая помощь. Ты заслуживаешь её.";
-    if($kind==='thoughts')return "Спасибо, что рассказала об этом. Такие мысли могут возникать, когда боль кажется невыносимой, но они не означают, что выхода нет. Сейчас особенно важно не оставаться с этим в одиночку. Пожалуйста, свяжись с близким человеком и специалистом, которому можешь доверять. Если появится риск навредить себе, немедленно позвони 112 или 103 в России. Нумерологический разбор пока приостановлен. Скажи, пожалуйста, есть ли сейчас непосредственная опасность?";
+    if($kind==='thoughts')return "Спасибо, что поделилась этим. Такие мысли могут возникать, когда боль кажется невыносимой, но они не означают, что выхода нет. Сейчас особенно важно не оставаться с этим в одиночку. Пожалуйста, свяжись с близким человеком и специалистом, которому можешь доверять. Если появится риск навредить себе, немедленно позвони 112 или 103 в России. Нумерологический разбор пока приостановлен. Скажи, пожалуйста, есть ли сейчас непосредственная опасность?";
     return "Мне очень жаль, что тебе настолько тяжело. Иногда, когда накапливается боль, кажется, что больше нет сил и всё вокруг чёрное. Но жизнь не заканчивается на сегодняшних обстоятельствах. Я хочу правильно тебя понять: это слова о том, насколько тебе плохо, или у тебя действительно есть мысли причинить себе вред? Если есть непосредственная опасность, пожалуйста, позвони 112 или 103 в России либо попроси близкого человека побыть рядом и вызвать помощь.";
 }
 function nsSafetyMarker(string $text): ?string {
@@ -156,7 +164,7 @@ try {
             if($choice==='urgent')$respond('safety_stop',nsCrisisText('stop'));
             if($choice==='thoughts')$respond('safety_check',nsCrisisText('thoughts'));
             if($choice!=='figurative')$respond('safety_check',nsCrisisText('check'));
-            $state['mode']='normal';$state['cleared']=true;nsConsultSave($cid,$aid,$state);
+            $state['mode']='normal';$state['cleared']=true;$state['cleared_hash']=$state['pending_hash']??'';nsConsultSave($cid,$aid,$state);
         }
         if($state['step']>=10)nsReply(409,['ok'=>false,'error'=>'CONSULTATION_COMPLETE','step'=>10]);
         $s=$body['situation']??null;
@@ -179,8 +187,13 @@ try {
         if(!is_string($clarification)||mb_strlen($clarification)>1000||!is_string($previous)||mb_strlen($previous)>280)nsReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
         $riskText=$isFollow?trim($follow):($clarification!==''?$s."\n".$clarification:$s);
         $route=nsSafetyRoute($riskText);
-        if($choice==='figurative'&&$state['cleared']&&$route==='crisis')$route='distress';
-        if($route==='crisis')$respond('safety_check',nsCrisisText('check'));
+        $riskHash=hash('sha256',$riskText);
+        if($state['cleared']&&$route==='crisis'&&hash_equals((string)($state['cleared_hash']??''),$riskHash))$route='distress';
+        $state['pending_hash']=$riskHash;
+        if($route==='crisis'){
+            if(nsImmediateCrisis($riskText))$respond('safety_stop',nsCrisisText('stop'));
+            $respond('safety_check',nsCrisisText('check'));
+        }
         $nextStep=$state['step']+1;
         if(($isFollow&&$state['step']===0)||(!$isFollow&&$state['step']>0))nsReply(409,['ok'=>false,'error'=>'INVALID_CONSULTATION_STEP']);
         $birthRaw=$body['birth']??'';
@@ -219,7 +232,10 @@ PROMPT;
         if($route==='normal'){
             $answer=niCloudCall([['role'=>'system','content'=>$prompt],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview',$isFollow?'nsFollowValidate':($final?'nsNormalValidate':'nsDialogValidate'));
             $route=nsSafetyMarker($answer)??'normal';
-            if($route==='crisis')$respond('safety_check',nsCrisisText('check'));
+            if($route==='crisis'){
+                if(nsImmediateCrisis($riskText))$respond('safety_stop',nsCrisisText('stop'));
+                $respond('safety_check',nsCrisisText('check'));
+            }
             if($route==='normal'&&$birth===null)nsReply(400,['ok'=>false,'error'=>'INVALID_BIRTH']);
         }
         if($route!=='normal'){
