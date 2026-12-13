@@ -263,6 +263,7 @@
   // Keep the dashboard hidden if Telegram identification completes after top-up opens.
   topupStyle.textContent+="\n#account-dialog.numi-wallet-topup-active #account-overview{display:none!important}";
   topupStyle.textContent+="\n#account-dialog .numi-wallet-payment-hint[hidden]{display:none!important}";
+  topupStyle.textContent+="\n#account-dialog .numi-wallet-external-pay{display:block;box-sizing:border-box;width:100%;margin:12px 0 0;padding:14px 18px;border-radius:14px;background:#1d614b;color:#fff;text-align:center;text-decoration:none;font:700 16px/1.35 system-ui}\n#account-dialog .numi-wallet-external-pay[hidden]{display:none!important}";
   dialog.append(topupStyle);
   const walletMain=document.createElement("div");walletMain.className="numi-wallet-main";
   const walletText=document.createElement("div");
@@ -361,7 +362,20 @@
   topupCurrent.append(topupCurrentLabel,topupCurrentAmount);
   const topupFeedback=document.createElement("p");topupFeedback.className="numi-wallet-topup-feedback";
   topupFeedback.setAttribute("role","status");topupFeedback.hidden=true;
-  topupPage.append(topupBack,topupTitle,topupIntro,paymentHint,topupCurrent,walletForm,topupFeedback);
+  const paymentLaunch=document.createElement("a");
+  paymentLaunch.className="numi-wallet-external-pay";
+  paymentLaunch.textContent="Открыть оплату во внешнем браузере";
+  paymentLaunch.target="_blank";
+  paymentLaunch.rel="noopener noreferrer";
+  paymentLaunch.hidden=true;
+  paymentLaunch.addEventListener("click",event=>{
+    const app=window.Telegram?.WebApp;
+    if(app?.initData&&typeof app.openLink==="function"){
+      event.preventDefault();
+      app.openLink(paymentLaunch.href);
+    }
+  });
+  topupPage.append(topupBack,topupTitle,topupIntro,paymentHint,topupCurrent,walletForm,paymentLaunch,topupFeedback);
   profile.append(topupPage);
   function showTopupPage(){
     overview.hidden=true;
@@ -411,6 +425,7 @@
     topupFeedback.textContent=message;
   }
   function walletTopupNotice(status){
+    if(status!=="pending")paymentLaunch.hidden=true;
     walletPaymentNotice={
       credited:"Пополнение подтверждено. Баланс обновлён.",
       canceled:"ЮKassa отменила платёж. Можно попробовать снова или выбрать другой способ.",
@@ -524,6 +539,7 @@
     amountInput.disabled=receiptInput.disabled=methodGroup.disabled=savedInput.disabled=true;
     pay.textContent="Готовим оплату…";
     walletPaymentNotice="";
+    paymentLaunch.hidden=true;
     topupMessage("");
     let refreshBalance=false;
     try{
@@ -551,7 +567,14 @@
         refreshBalance=status==="credited";
         return;
       }
-      if(dialog.open&&!topupPage.hidden)location.assign(directPaymentUrl(result.confirmation_url));
+      if(dialog.open&&!topupPage.hidden){
+        const paymentUrl=directPaymentUrl(result.confirmation_url);
+        if(window.Telegram?.WebApp?.initData&&typeof window.Telegram.WebApp.openLink==="function"){
+          paymentLaunch.href=paymentUrl;
+          paymentLaunch.hidden=false;
+          topupMessage("Открой оплату в браузере и подтверди её в приложении банка. Потом вернись в мини-приложение — баланс проверится автоматически.");
+        }else location.assign(paymentUrl);
+      }
     }catch(error){
       if(current?.id===accountId)topupMessage(error?.name==="AbortError"?
         "ЮKassa долго отвечает. Повторное нажатие проверит ту же попытку оплаты.":
