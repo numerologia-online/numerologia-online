@@ -336,8 +336,26 @@ button:disabled{opacity:.55;transform:none}
 button.secondary,.back,.help-link{color:#36564b;background:linear-gradient(180deg,#fff,#edf3ed);border-color:#bdcec1;text-shadow:none;box-shadow:inset 0 1px 0 #fff,0 3px 7px #627b6620}
 button:not(.secondary){background:linear-gradient(180deg,#719b8b,#507e6d 45%,#3e685a);border-color:#96b9a2}
 #safety-panel{background:#fffdf9}
+
+/* Compact first screen: preserve the luminous surfaces and comfortable touch targets. */
+main{padding:10px 14px 18px}
+.hero{padding:12px 4px 11px}
+.eyebrow{margin:0 0 7px;letter-spacing:.13em}
+h1{font-size:clamp(25px,6.6vw,35px);margin:0 0 6px}
+.intro{font-size:13px;line-height:1.35;max-width:340px}
+.progress{padding:10px 13px 11px;margin-bottom:10px}
+.progress-head{margin-bottom:8px}
+.card{padding:14px}
+#form .field-aura textarea{min-height:90px;padding:10px 11px}
+#form small{font-size:11.5px;line-height:1.35;margin-top:5px}
+.dates{margin-top:8px}
+.dates>div{grid-template-rows:minmax(34px,auto) 44px;gap:4px}
+.dates label{font-size:12px;line-height:1.22}
+.dates input{height:44px}
+#submit{margin-top:11px;padding:11px 12px}
+@media(max-height:700px){main{padding-top:8px;padding-bottom:12px}.hero{padding-top:8px;padding-bottom:8px}.eyebrow{margin-bottom:5px}h1{font-size:clamp(24px,6.2vw,30px)}#form .field-aura textarea{min-height:76px}.card{padding:12px}.progress{padding:9px 12px;margin-bottom:9px}}
 </style></head><body><main>
-<a class="back" href="/">← На главную</a><header class="hero"><p class="eyebrow">ЛИЧНАЯ КОНСУЛЬТАЦИЯ · ТЕСТ</p><div class="orbit" aria-hidden="true"><span>✦</span></div><h1>10 шагов к решению проблемы</h1><p class="intro">Расскажи, что происходит. Вместе разберёмся в ситуации и найдём, куда двигаться дальше.</p></header>
+<a class="back" href="/">← На главную</a><header class="hero"><p class="eyebrow">ЛИЧНАЯ КОНСУЛЬТАЦИЯ · ТЕСТ</p><h1>10 шагов к решению проблемы</h1><p class="intro">Вместе разберёмся в ситуации и найдём, куда двигаться дальше.</p></header>
 <div class="progress" id="progress"><div class="progress-head"><span>Твой путь к решению</span><span id="step-label">0 из 10</span></div><div class="segments" id="segments" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Шаги консультации"></div></div>
 <form class="card" id="form"><label for="situation" style="margin-top:0">Что тебя беспокоит?</label><div class="field-aura"><textarea id="situation" required minlength="2" maxlength="2000" placeholder="Расскажи своими словами, что произошло и что ты хочешь понять…"></textarea></div><small>Не указывай телефоны, адреса, паспортные данные и другие лишние личные данные.</small>
 <div class="dates"><div><label for="birth">Твоя дата рождения</label><input id="birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div><div id="other-wrap"><label for="other">Дата другого человека<span>Если известна</span></label><input id="other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div>
