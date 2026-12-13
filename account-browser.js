@@ -379,6 +379,7 @@
   topupPage.append(topupBack,topupTitle,topupIntro,topupCurrent,walletForm,vpnTip,paymentLaunch,topupFeedback);
   profile.append(topupPage);
   function showTopupPage(){
+    pay.hidden=!paymentLaunch.hidden;
     overview.hidden=true;
     topupPage.hidden=false;
     dialog.classList.add("numi-wallet-topup-active");
@@ -426,7 +427,7 @@
     topupFeedback.textContent=message;
   }
   function walletTopupNotice(status){
-    if(status!=="pending")paymentLaunch.hidden=true;
+    if(status!=="pending"){paymentLaunch.hidden=true;pay.hidden=false;}
     walletPaymentNotice={
       credited:"Пополнение подтверждено. Баланс обновлён.",
       canceled:"ЮKassa отменила платёж. Можно попробовать снова или выбрать другой способ.",
@@ -528,9 +529,9 @@
       return;
     }
     const amount=Number(amountInput.value);
-    if(!Number.isInteger(amount)||amount<1||amount>100000)return;
+    if(!Number.isInteger(amount)||amount<1||amount>100000){topupMessage("Введите сумму от 1 до 100 000 ₽.");return;}
     const email=receiptInput.value.trim().toLowerCase();
-    if(walletMode==="live"&&(!email||!receiptInput.checkValidity()))return;
+    if(walletMode==="live"&&(!email||!receiptInput.checkValidity())){topupMessage("Проверьте адрес почты для чека.");receiptInput.focus();return;}
     const accountId=current.id;
     const method=walletMode==="live"?(ownerSmartCheckout?(savedInput.checked&&savedMethodVersion?"saved":"smart"):methodRadios.find(input=>input.checked).value):"bank_card";
     const abort=new AbortController();
@@ -541,7 +542,8 @@
     pay.textContent="Готовим оплату…";
     walletPaymentNotice="";
     paymentLaunch.hidden=true;
-    topupMessage("");
+    pay.hidden=false;
+    topupMessage("Готовим ссылку на оплату…");
     let refreshBalance=false;
     try{
       const intent=directIntent(amount,method,email);
@@ -573,7 +575,8 @@
         if(window.Telegram?.WebApp?.initData&&typeof window.Telegram.WebApp.openLink==="function"){
           paymentLaunch.href=paymentUrl;
           paymentLaunch.hidden=false;
-          topupMessage("Открой страницу оплаты. После оплаты вернись сюда — баланс обновится автоматически.");
+          pay.hidden=true;
+          topupMessage("Ссылка готова. После оплаты вернись сюда — баланс обновится автоматически.");
         }else location.assign(paymentUrl);
       }
     }catch(error){
