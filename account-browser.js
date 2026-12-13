@@ -263,6 +263,7 @@
   // Keep the dashboard hidden if Telegram identification completes after top-up opens.
   topupStyle.textContent+="\n#account-dialog.numi-wallet-topup-active #account-overview{display:none!important}";
   topupStyle.textContent+="\n#account-dialog .numi-wallet-payment-hint[hidden]{display:none!important}";
+  topupStyle.textContent+="\n#account-dialog .numi-wallet-main-button[hidden]{display:none!important}";
   topupStyle.textContent+="\n#account-dialog .numi-wallet-external-pay{display:block;box-sizing:border-box;width:100%;margin:12px 0 0;padding:14px 18px;border-radius:14px;background:#1d614b;color:#fff;text-align:center;text-decoration:none;font:700 16px/1.35 system-ui}\n#account-dialog .numi-wallet-external-pay[hidden]{display:none!important}";
   dialog.append(topupStyle);
   const walletMain=document.createElement("div");walletMain.className="numi-wallet-main";
