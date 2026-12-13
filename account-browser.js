@@ -353,9 +353,6 @@
   topupTitle.textContent="Пополнение баланса";
   const topupIntro=document.createElement("p");topupIntro.className="numi-wallet-topup-intro";
   topupIntro.textContent="Введите сумму и выберите способ оплаты.";
-  const paymentHint=document.createElement("aside");paymentHint.className="numi-wallet-payment-hint";
-  paymentHint.hidden=true;
-  paymentHint.textContent="Через СБП вы подтверждаете платёж в приложении банка. Оставьте VPN включённым и после оплаты вернитесь в Telegram.";
   const topupCurrent=document.createElement("div");topupCurrent.className="numi-wallet-topup-current";
   const topupCurrentLabel=document.createElement("small");topupCurrentLabel.textContent="Текущий баланс";
   const topupCurrentAmount=document.createElement("strong");topupCurrentAmount.textContent="0 ₽";
@@ -375,7 +372,7 @@
       app.openLink(paymentLaunch.href);
     }
   });
-  topupPage.append(topupBack,topupTitle,topupIntro,paymentHint,topupCurrent,walletForm,paymentLaunch,topupFeedback);
+  topupPage.append(topupBack,topupTitle,topupIntro,topupCurrent,walletForm,paymentLaunch,topupFeedback);
   profile.append(topupPage);
   function showTopupPage(){
     overview.hidden=true;
@@ -572,7 +569,7 @@
         if(window.Telegram?.WebApp?.initData&&typeof window.Telegram.WebApp.openLink==="function"){
           paymentLaunch.href=paymentUrl;
           paymentLaunch.hidden=false;
-          topupMessage("Открой оплату в браузере и подтверди её в приложении банка. Потом вернись в мини-приложение — баланс проверится автоматически.");
+          topupMessage("Открой страницу оплаты. После оплаты вернись сюда — баланс обновится автоматически.");
         }else location.assign(paymentUrl);
       }
     }catch(error){
@@ -842,7 +839,6 @@
       receiptLabel.hidden=walletMode!=="live";
       receiptInput.required=walletMode==="live";
       testNote.textContent=walletMode==="test"?"Тестовый режим · без настоящих списаний":ownerSmartCheckout?"Способ оплаты можно выбрать на странице ЮKassa. Доступны карты Белкарт, АПРА, Корти Милли, Express Pay и карты «Мир» поддерживаемых банков.":"Оплата через ЮKassa · картой или СБП";
-      paymentHint.hidden=walletMode!=="live"||!telegramCheckout;
       walletAmount.textContent=(Number(response.balance_kopeks)/100).toLocaleString("ru-RU")+" ₽";
       topupCurrentAmount.textContent=walletAmount.textContent;
       if(!receiptInput.value && typeof response.receipt_email_suggestion==="string"){
