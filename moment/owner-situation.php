@@ -411,6 +411,29 @@ h1{gap:4px;margin-bottom:0}
 <div class="signature footer-signature" aria-hidden="true">9 9 6 6</div></main><script>
 'use strict';
 const get=id=>document.getElementById(id);
+
+/* Dismiss the iOS/Telegram keyboard on a tap outside editable controls.
+   Do not intercept scrolling, selecting text, or tapping labels/other inputs. */
+const keyboardEditable='textarea,input:not([type="button"]):not([type="submit"]),[contenteditable="true"]';
+function dismissKeyboardOutside(target){
+ const active=document.activeElement;
+ if(!(active instanceof HTMLElement)||!active.matches(keyboardEditable))return;
+ if(target instanceof Element&&target.closest(keyboardEditable+',label'))return;
+ active.blur();
+}
+let keyboardTouch=null;
+document.addEventListener('touchstart',e=>{
+ keyboardTouch=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
+},{capture:true,passive:true});
+document.addEventListener('touchcancel',()=>{keyboardTouch=null;},{capture:true,passive:true});
+document.addEventListener('touchend',e=>{
+ const start=keyboardTouch;keyboardTouch=null;const t=e.changedTouches[0];
+ if(!start||!t||e.touches.length||Math.hypot(t.clientX-start.x,t.clientY-start.y)>10)return;
+ if(e.target instanceof Element&&e.target.closest('button,a,summary,label'))return;
+ dismissKeyboardOutside(e.target);
+},{capture:true,passive:true});
+document.addEventListener('click',e=>dismissKeyboardOutside(e.target));
+
 const form=get('form'),btn=get('submit'),statusEl=get('status'),answer=get('answer'),result=get('result'),dialog=get('dialog-step'),question=get('question'),other=get('other'),birth=get('birth'),situation=get('situation'),clarification=get('clarification'),skip=get('skip');
 const followForm=get('follow-form'),follow=get('follow'),followOther=get('follow-other'),followBtn=get('follow-submit'),followStatus=get('follow-status'),conversation=get('conversation'),restart=get('restart'),panel=get('safety-panel'),safetyStatus=get('safety-status');
 let initial=null,stage=null,busy=false,basePayload=null,firstAnswer='',history=[],step=0,cid=newId(),pending=null,stopped=false;
