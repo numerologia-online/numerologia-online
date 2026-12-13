@@ -254,7 +254,7 @@
     "#numi-wallet-account-badge .numi-club-status{margin:4px 0 0;display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;color:#5b6961;font:12px/1.3 system-ui}",
     "#numi-wallet-account-badge .numi-wallet-links .numi-wallet-caption{flex:0 0 100%;text-align:center;line-height:1.25}",
     "#numi-wallet-account-badge .numi-club-status > span{display:block;max-width:100%;white-space:nowrap;letter-spacing:-.15px;font-size:clamp(9px,2.55vw,11px)}",
-    "#numi-wallet-account-badge .numi-club-status > button.numi-club-join{display:block;width:100%;min-height:48px;margin-top:8px;padding:12px 16px;border:0;border-radius:12px;background:#176048;color:#fff;text-decoration:none;text-align:center;font:700 16px/1.3 system-ui;cursor:pointer}",
+    "#numi-wallet-account-badge .numi-club-status > button.numi-club-join{display:block;width:100%;min-height:56px;margin-top:12px;padding:14px 18px;border:0;border-radius:12px;background:#176048;color:#fff;text-decoration:none;text-align:center;font:700 16px/1.3 system-ui;cursor:pointer}",
     "#numi-wallet-account-badge [hidden]{display:none!important}"
   ].join("");
   dialog.append(walletStyle);
@@ -329,7 +329,7 @@
   const clubLine=document.createElement("div");clubLine.className="numi-club-status";
   const clubText=document.createElement("span");clubText.textContent="Проверяем подписку…";
   const clubJoin=document.createElement("button");clubJoin.type="button";
-  clubJoin.className="numi-club-join";clubJoin.textContent="Вступить в Клуб";clubJoin.hidden=true;
+  clubJoin.className="numi-club-join";clubJoin.textContent="Подробности клуба";clubJoin.hidden=true;
   clubJoin.addEventListener("click",()=>{
     // Inform first: show the existing club benefits and tariff comparison,
     // not the purchase flow.
@@ -341,7 +341,7 @@
   clubLine.append(clubText,clubJoin);
   const ledger=document.createElement("ul");ledger.className="numi-wallet-operations";ledger.hidden=true;
   const walletFeedback=document.createElement("p");walletFeedback.className="numi-wallet-feedback";walletFeedback.hidden=true;
-  walletBadge.append(walletMain,walletLinks,clubLine,ledger,walletFeedback);
+  walletBadge.append(walletMain,clubLine,walletLinks,ledger,walletFeedback);
   // Show a dedicated cabinet screen: no nested expanding top-up window.
   const topupPage=document.createElement("section");
   topupPage.className="numi-wallet-topup-page";topupPage.hidden=true;
@@ -835,7 +835,7 @@
         const until=expiry&&!Number.isNaN(expiry.getTime())
           ? " до "+expiry.toLocaleDateString("ru-RU",{timeZone:"UTC",day:"numeric",month:"long",year:"numeric"}) : "";
         clubText.textContent="Клуб активен"+until+" · скидка 50% на разборы";
-        clubJoin.hidden=true;
+        clubJoin.hidden=false;
       }else{
         clubText.textContent="Клуб не подключён · участникам разборы вдвое дешевле";
         clubJoin.hidden=false;
