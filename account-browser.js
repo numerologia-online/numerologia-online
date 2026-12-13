@@ -353,6 +353,10 @@
   topupTitle.textContent="Пополнение баланса";
   const topupIntro=document.createElement("p");topupIntro.className="numi-wallet-topup-intro";
   topupIntro.textContent="Введите сумму и выберите способ оплаты.";
+  const vpnTip=document.createElement("small");
+  vpnTip.className="numi-wallet-vpn-tip";
+  vpnTip.textContent="Если оплата не проходит, попробуйте отключить VPN на странице ЮKassa.";
+  vpnTip.style.cssText="display:block;margin:10px 0 0;color:#6b7b70;font:12px/1.35 system-ui";
   const topupCurrent=document.createElement("div");topupCurrent.className="numi-wallet-topup-current";
   const topupCurrentLabel=document.createElement("small");topupCurrentLabel.textContent="Текущий баланс";
   const topupCurrentAmount=document.createElement("strong");topupCurrentAmount.textContent="0 ₽";
@@ -372,7 +376,7 @@
       app.openLink(paymentLaunch.href);
     }
   });
-  topupPage.append(topupBack,topupTitle,topupIntro,topupCurrent,walletForm,paymentLaunch,topupFeedback);
+  topupPage.append(topupBack,topupTitle,topupIntro,topupCurrent,walletForm,vpnTip,paymentLaunch,topupFeedback);
   profile.append(topupPage);
   function showTopupPage(){
     overview.hidden=true;
