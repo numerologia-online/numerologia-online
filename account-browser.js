@@ -313,11 +313,11 @@
   const savedInput=document.createElement("input");savedInput.type="checkbox";
   savedChoice.append(savedInput,document.createTextNode(" Использовать сохранённый способ оплаты"));
   let topupSubmitting=false;
-  const pay=document.createElement("button");pay.type="submit";pay.className="numi-wallet-main-button";pay.textContent="Продолжить";pay.disabled=true;
+  const pay=document.createElement("button");pay.type="submit";pay.className="numi-wallet-main-button";pay.textContent="Перейти к оплате";pay.disabled=true;
   function updateTopupAction(){
     const value=Number(amountInput.value);
     pay.textContent=savedInput.checked&&savedMethodVersion&&Number.isInteger(value)&&value>0
-      ? "Оплатить "+value.toLocaleString("ru-RU")+" ₽" : "Продолжить";
+      ? "Оплатить "+value.toLocaleString("ru-RU")+" ₽" : "Перейти к оплате";
   }
   savedInput.addEventListener("change",updateTopupAction);
   amountInput.addEventListener("input",updateTopupAction);
@@ -364,23 +364,9 @@
   topupCurrent.append(topupCurrentLabel,topupCurrentAmount);
   const topupFeedback=document.createElement("p");topupFeedback.className="numi-wallet-topup-feedback";
   topupFeedback.setAttribute("role","status");topupFeedback.hidden=true;
-  const paymentLaunch=document.createElement("a");
-  paymentLaunch.className="numi-wallet-external-pay";
-  paymentLaunch.textContent="Открыть оплату во внешнем браузере";
-  paymentLaunch.target="_blank";
-  paymentLaunch.rel="noopener noreferrer";
-  paymentLaunch.hidden=true;
-  paymentLaunch.addEventListener("click",event=>{
-    const app=window.Telegram?.WebApp;
-    if(app?.initData&&typeof app.openLink==="function"){
-      event.preventDefault();
-      app.openLink(paymentLaunch.href);
-    }
-  });
-  topupPage.append(topupBack,topupTitle,topupIntro,topupCurrent,walletForm,vpnTip,paymentLaunch,topupFeedback);
+  topupPage.append(topupBack,topupTitle,topupIntro,topupCurrent,walletForm,vpnTip,topupFeedback);
   profile.append(topupPage);
   function showTopupPage(){
-    pay.hidden=!paymentLaunch.hidden;
     overview.hidden=true;
     topupPage.hidden=false;
     dialog.classList.add("numi-wallet-topup-active");
@@ -428,7 +414,6 @@
     topupFeedback.textContent=message;
   }
   function walletTopupNotice(status){
-    if(status!=="pending"){paymentLaunch.hidden=true;pay.hidden=false;}
     walletPaymentNotice={
       credited:"Пополнение подтверждено. Баланс обновлён.",
       canceled:"ЮKassa отменила платёж. Можно попробовать снова или выбрать другой способ.",
@@ -542,9 +527,7 @@
     amountInput.disabled=receiptInput.disabled=methodGroup.disabled=savedInput.disabled=true;
     pay.textContent="Готовим оплату…";
     walletPaymentNotice="";
-    paymentLaunch.hidden=true;
-    pay.hidden=false;
-    topupMessage("Готовим ссылку на оплату…");
+    topupMessage("Открываем страницу оплаты…");
     let refreshBalance=false;
     try{
       const intent=directIntent(amount,method,email);
@@ -573,12 +556,7 @@
       }
       if(dialog.open&&!topupPage.hidden){
         const paymentUrl=directPaymentUrl(result.confirmation_url);
-        if(window.Telegram?.WebApp?.initData&&typeof window.Telegram.WebApp.openLink==="function"){
-          paymentLaunch.href=paymentUrl;
-          paymentLaunch.hidden=false;
-          pay.hidden=true;
-          topupMessage("Ссылка готова. После оплаты вернись сюда — баланс обновится автоматически.");
-        }else location.assign(paymentUrl);
+        location.assign(paymentUrl);
       }
     }catch(error){
       if(current?.id===accountId)topupMessage(error?.name==="AbortError"?
