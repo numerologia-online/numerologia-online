@@ -90,9 +90,9 @@ function render(state){
   if(state.recurringAvailable){
     const option=el("label"),check=el("input");check.type="checkbox";check.checked=state.autoRenew!==false;
     option.className="ncc-renew";
-    option.style.cssText="display:flex;align-items:flex-start;gap:10px;margin:12px 0;font-weight:650";
-    check.style.cssText="width:22px;height:22px;flex-shrink:0;accent-color:#176048";
-    option.append(check,document.createTextNode(" Автопродление Клуба: 490 ₽ каждый месяц"));body.append(option);
+    option.style.cssText="display:flex;align-items:flex-start;gap:7px;margin:8px 0 12px;color:#526f60;font:400 12px/1.35 system-ui";
+    check.style.cssText="width:17px;height:17px;flex-shrink:0;accent-color:#176048";
+    option.append(check,document.createTextNode(" Автопродление: 490 ₽ в месяц."));
     check.addEventListener("change",()=>{state.autoRenew=check.checked;render(state);});
     if(state.autoRenew){
       text("490 ₽ списываются каждый месяц до отмены. Карта сохраняется в ЮKassa. Отключить можно в личном кабинете.","ncc-muted");
@@ -100,6 +100,7 @@ function render(state){
       email.setAttribute("aria-label","Email для электронного чека");email.value=state.receiptEmail;
       email.style.cssText="width:100%;min-height:44px;margin:8px 0 12px;padding:10px;border:1px solid #d1dbcc;border-radius:10px;background:#fff;color:#173e31;font:16px system-ui";
       email.addEventListener("input",()=>{state.receiptEmail=email.value;});body.append(email);
+      body.append(option);
       button("Продолжить Клуб",async()=>{
         if(busy)return;
         const address=email.value.trim().toLowerCase();
@@ -134,6 +135,7 @@ function render(state){
       });
       return;
     }
+    body.append(option);
   }
   showBalance(state.balance);
   if(state.missing>0){
