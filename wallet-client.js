@@ -172,17 +172,15 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   }
   if(quote.ready!==true){unavailable("Этот ответ сейчас недоступен для покупки. Деньги не списаны.");return;}
   const amount=Number(quote.price_kopeks);
-  const giftLimit=Number.isSafeInteger(quote.club_gift_limit)&&quote.club_gift_limit===10?10:5;
-  const isGift=item?.product_code==="moment_question"&&quote.test===false&&amount===0&&Number.isSafeInteger(quote.club_gift_remaining)&&quote.club_gift_remaining>0&&quote.club_gift_remaining<=giftLimit;
-  if(!Number.isSafeInteger(amount)||amount<0||(amount===0&&!isGift)){unavailable("Не удалось проверить стоимость.");return;}
+  if(!Number.isSafeInteger(amount)||amount<=0){unavailable("Не удалось проверить стоимость.");return;}
   const availableBonus=quote.test===false&&quote.kind!=="subscription"?Math.min(amount,Math.max(0,Number(quote.bonus_available_kopeks)||0)):0;
   let selectedBonus=0;
   const regular=Number(quote.regular_price_kopeks);
   const isClubDeal=quote.club_active===true&&regular>amount;
-  container.replaceChildren(el("p",isGift?"Подарок от Клуба. Осталось бесплатных вопросов: "+quote.club_gift_remaining+" из "+giftLimit+".":isClubDeal
+  container.replaceChildren(el("p",isClubDeal
     ? "Ваша цена по клубу: "+rub(amount)+" (обычно "+rub(regular)+")."
     : "Стоимость ответа: "+rub(amount)+"."));
-  const buyButton=action(container,(isGift?"Получить бесплатный ответ":quote.kind==="subscription"?"Подключить подписку за "+rub(amount):"Списать "+rub(amount)+" и открыть ответ"),async function(){
+  const buyButton=action(container,(quote.kind==="subscription"?"Подключить подписку за "+rub(amount):"Списать "+rub(amount)+" и открыть ответ"),async function(){
     if(Number(quote.balance_kopeks)<amount-selectedBonus){
       note(container,"Недостаточно средств. К оплате "+rub(amount-selectedBonus)+".");
       action(container,"Пополнить баланс",openWalletTopup);
@@ -195,7 +193,7 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
     const previousKey=pending.get(id);
     let key=previousKey;
     if(!key){key=repeatable?checkoutKey:crypto.randomUUID();pending.set(id,key);}
-    note(container,isGift?"Готовим подарочный ответ…":"Открываем оплаченный ответ…");
+    note(container,"Открываем оплаченный ответ…");
     let purchaseReturned=false;
     let paymentConfirmed=false;
     try{
