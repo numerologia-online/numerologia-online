@@ -11,6 +11,9 @@ const isTelegram=()=>Boolean(signed()||window.TelegramWebviewProxy||window.webki
 function storageGet(key){try{return sessionStorage.getItem(key);}catch(_){return null;}}
 function storageSet(key,value){try{sessionStorage.setItem(key,value);}catch(_){}}
 function storageRemove(key){try{sessionStorage.removeItem(key);}catch(_){}}
+const receiptKey=id=>"numi-receipt-email-v1:"+id;
+function savedReceipt(id){try{const value=localStorage.getItem(receiptKey(id))||"";return value.length<=254&&/^[^\s@]+@[^\s@]+$/.test(value)?value:"";}catch(_){return "";}}
+function rememberReceipt(id,value){const email=String(value||"").trim().toLowerCase();if(email.length>254||!/^[^\s@]+@[^\s@]+$/.test(email))return;try{localStorage.setItem(receiptKey(id),email);}catch(_){}}
 const pending=new Map();
 function purchaseKey(accountId){const key="numi-club-wallet-purchase-"+accountId;let value=pending.get(key)||storageGet(key);if(!ID.test(value||""))value=crypto.randomUUID();pending.set(key,value);storageSet(key,value);return {key,value};}
 function clearKey(key){pending.delete(key);storageRemove(key);}
@@ -34,7 +37,7 @@ export async function readClub(request=walletRequest){
   if(!integer(available))throw Error("WALLET_UNAVAILABLE");
   if(quote.club_active===true)return {accountId,balance:available,active:true,expires,test:wallet.test};
   if(quote.ready!==true||!integer(amount)||amount===0)throw Error("QUOTE_UNAVAILABLE");
-  return {accountId,balance:available,amount,bonusAvailable:0,missing:Math.max(0,amount-available),active:false,test:wallet.test,recurringAvailable,autoRenew:recurringAvailable,receiptEmail:wallet.receipt_email_suggestion||""};
+  return {accountId,balance:available,amount,bonusAvailable:0,missing:Math.max(0,amount-available),active:false,test:wallet.test,recurringAvailable,autoRenew:recurringAvailable,receiptEmail:savedReceipt(accountId)||wallet.receipt_email_suggestion||""};
 }
 export async function confirmClub(state,request=walletRequest){
   if(!state||state.active||state.missing!==0||!integer(state.amount)||state.amount===0||state.balance<state.amount)throw Error("NOT_CONFIRMED");
@@ -99,12 +102,13 @@ function render(state){
       const email=el("input");email.type="email";email.autocomplete="email";email.placeholder="Email для электронного чека";
       email.setAttribute("aria-label","Email для электронного чека");email.value=state.receiptEmail;
       email.style.cssText="width:100%;min-height:44px;margin:8px 0 12px;padding:10px;border:1px solid #d1dbcc;border-radius:10px;background:#fff;color:#173e31;font:16px system-ui";
-      email.addEventListener("input",()=>{state.receiptEmail=email.value;});body.append(email);
+      email.addEventListener("input",()=>{state.receiptEmail=email.value;if(email.checkValidity())rememberReceipt(state.accountId,email.value);});body.append(email);
       body.append(option);
       button("Продолжить Клуб",async()=>{
         if(busy)return;
         const address=email.value.trim().toLowerCase();
         if(!address||!email.checkValidity()){email.focus();email.reportValidity();return;}
+        rememberReceipt(state.accountId,address);
         busy=true;close.disabled=true;const token=version;
         body.replaceChildren(el("p","Открываем оплату ЮKassa…"));
         try{
