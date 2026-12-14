@@ -1,4 +1,4 @@
-name: Publish compact Club payment form
+name: Publish Club receipt email autofill
 on:
   push:
     branches: [main]
@@ -31,6 +31,7 @@ jobs:
           grep -Fq "email,pay);" club-plans.js
           grep -Fq "if(plan.recurring)form.append(label);" club-plans.js
           grep -Fq "ncp-payment-note" club-plans.js
+          node --test tests/club-receipt-email.test.mjs
           python3 -m py_compile scripts/publish-club-grid-20261214.py
       - name: Publish only interface files and verify live site
         env:

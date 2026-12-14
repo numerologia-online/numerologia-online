@@ -32,6 +32,15 @@ function message(e){
   if(m==='REAL_INSUFFICIENT_BALANCE')return 'На денежном балансе недостаточно средств.';
   return 'Не удалось подтвердить оплату. Повторная попытка проверит тот же заказ. '+(/^[A-Z][A-Z0-9_]{2,100}$/.test(m||'')?m:'');
 }
+export function preferredReceiptEmail(response){
+  for(const candidate of [response?.linked_receipt_email,response?.receipt_email_suggestion,response?.saved_receipt_email]){
+    if(typeof candidate==='string'){
+      const email=candidate.trim();
+      if(email.length<=254&&/^[^\s@]+@[^\s@]+$/.test(email))return email;
+    }
+  }
+  return '';
+}
 export function renderClubPlans(response,{request,accountId,onPaid}){
   const host=document.getElementById('numi-club-plan-list');if(!host)return;
   host.dataset.initialized='1';
@@ -41,7 +50,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
   legacy.forEach(n=>{n.hidden=Boolean(enabled);n.style.display=enabled?'none':'';});
   if(!enabled){host.replaceChildren();delete host.dataset.snapshot;return;}
   if(host.dataset.busy==='1')return;
-  const fingerprint=JSON.stringify([accountId,response.balance_kopeks,response.club_active,response.subscriptions,response.receipt_email_suggestion]);
+  const fingerprint=JSON.stringify([accountId,response.balance_kopeks,response.club_active,response.subscriptions,preferredReceiptEmail(response)]);
   if(host.dataset.snapshot===fingerprint)return;
   host.dataset.snapshot=fingerprint;host.replaceChildren();
   const style=el('style');style.textContent=`
@@ -118,7 +127,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     });
     const email=el('input');email.type='email';email.placeholder='Email для чека';email.autocomplete='email';email.maxLength=254;
     email.setAttribute('aria-label','Email для электронного чека');
-    email.value=response.receipt_email_suggestion||'';
+    email.value=preferredReceiptEmail(response);
     const check=el('input');check.type='checkbox';check.checked=plan.recurring;
     const label=el('label','','ncp-renewal');label.append(check,document.createTextNode('Автопродление: '+money(plan.price_kopeks)+' в месяц до отмены. Карту сохраняет ЮKassa. Отключить можно в кабинете.'));
     const pay=el('button','','ncp-button');pay.type='button';

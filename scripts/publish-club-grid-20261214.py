@@ -1,9 +1,9 @@
 import ftplib,io,os,ssl,pathlib,subprocess,time,json
 from urllib.request import Request,urlopen
 DOMAIN="xn----8sbhhqijddjgdebdz2c2o.xn--p1ai"
-BASE="2433a5a892ff89fe07004eb9b850e7589aad8f76"
+BASE="9739f253876a453dd166850398579a1c46b029ed"
 PATHS=["club-plans.js","account-browser.js","index.html"]
-VERSION={"account-browser.js":("club-plans.js?v=20261214-5","club-plans.js?v=20261214-6"),"index.html":("account-browser.js?v=club-maximum-20261214","account-browser.js?v=club-compact-payment-20261214")}
+VERSION={"account-browser.js":("club-plans.js?v=20261214-6","club-plans.js?v=20261214-7"),"index.html":("account-browser.js?v=club-compact-payment-20261214","account-browser.js?v=club-receipt-email-20261214")}
 def http(path):
     with urlopen(Request("https://"+DOMAIN+"/"+path+"?club_grid="+str(time.time_ns()),headers={"Cache-Control":"no-cache","User-Agent":"Numi release verification"}),timeout=25) as r:
         if r.status!=200:raise RuntimeError("HTTP_STATUS "+path)
@@ -51,6 +51,12 @@ def main():
                 if old[p].count(b)==1:new[p]=old[p]
                 elif old[p].count(a)==1:new[p]=old[p].replace(a,b,1)
                 else:raise RuntimeError("LIVE_VERSION_CONFLICT "+p)
+            if p=="account-browser.js":
+                a="m.renderClubPlans(response,{request,accountId:planAccount,onPaid:async()=>{".encode()
+                b="m.renderClubPlans(response?{...response,linked_receipt_email:current?.email_verified===true?current.email:null,saved_receipt_email:savedReceipt(planAccount)}:response,{request,accountId:planAccount,onPaid:async()=>{".encode()
+                if new[p].count(b)==1:pass
+                elif new[p].count(a)==1:new[p]=new[p].replace(a,b,1)
+                else:raise RuntimeError("LIVE_RECEIPT_EMAIL_ANCHOR")
             if p.endswith(".js"):subprocess.run(["node","--input-type=module","--check"],input=new[p],check=True)
             print("PREFLIGHT_OK",p,flush=True)
         backup=home+"/private/numi-club-grid-backup-"+stamp;ftp.mkd(backup)
