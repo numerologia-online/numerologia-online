@@ -497,6 +497,27 @@ document.addEventListener("DOMContentLoaded",()=>{
   <script type="module" src="/club-checkout.js?v=club-remaining-20261214"></script>
 <script defer src="/assets/numi-date-mask-20261206.js"></script>
 <script defer src="/moment/numi-date-fields-20261206.js?v=date-format-20261206"></script>
+<!-- NUMI METRIKA 115081167: opt-in, public pages only -->
+<script>
+(function(){
+  try {
+    if(localStorage.getItem('numi_analytics_permission')!=='allow') return;
+    if(location.search || location.hash || window.top!==window.self) return;
+    if(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) return;
+    if(window.__numiMetrika115081167) return;
+    window.__numiMetrika115081167=true;
+    (function(m,e,t,r,i,k,a){
+      m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+      m[i].l=1*new Date();
+      for(var j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r)return;}
+      k=e.createElement(t);a=e.getElementsByTagName(t)[0];k.async=1;k.src=r;k.referrerPolicy='origin';a.parentNode.insertBefore(k,a);
+    })(window,document,'script','https://mc.yandex.ru/metrika/tag.js?id=115081167','ym');
+    var ref='';try{if(document.referrer)ref=new URL(document.referrer).origin+'/';}catch(_){}
+    ym(115081167,'init',{ssr:true,webvisor:false,clickmap:false,ecommerce:false,trackLinks:false,trackHash:false,disableYtm:true,sendTitle:false,accurateTrackBounce:false,url:location.origin+location.pathname,referrer:ref});
+  }catch(_){}
+})();
+</script>
+<!-- /NUMI METRIKA -->
 </head>
   <body>
     <main class="app-shell">
