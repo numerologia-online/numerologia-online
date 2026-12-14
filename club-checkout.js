@@ -123,7 +123,13 @@ function render(state){
           if(url.protocol!=="https:"||url.port||url.username||url.password||!["yookassa.ru","yoomoney.ru"].some(host=>url.hostname===host||url.hostname.endsWith("."+host)))throw Error("UNSAFE_CHECKOUT_URL");
           location.assign(url.href);
         }catch(e){
-          if(token===version&&modal.open){body.replaceChildren(el("p",e.message==="PAYMENT_PENDING"?"Платёж ещё проверяется ЮKassa. Повторного списания не создаём.":"Не удалось открыть оплату. Списания не подтверждены."));button("Проверить и повторить",()=>load(token));}
+          if(token===version&&modal.open){
+            const code=typeof e?.message==="string"&&/^[A-Z][A-Z0-9_]{2,100}$/.test(e.message)?e.message:"SERVICE_UNAVAILABLE";
+            body.replaceChildren(el("p",code==="PAYMENT_PENDING"
+              ?"Платёж ещё проверяется ЮKassa. Повторный платёж не создаётся."
+              :"Не удалось создать ссылку на оплату. Код ошибки: "+code+". Покажите его поддержке."));
+            button("Проверить оплату",()=>load(token));
+          }
         }finally{busy=false;close.disabled=false;}
       });
       return;
