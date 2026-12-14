@@ -44,28 +44,70 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
   const fingerprint=JSON.stringify([accountId,response.balance_kopeks,response.club_active,response.subscriptions,response.receipt_email_suggestion]);
   if(host.dataset.snapshot===fingerprint)return;
   host.dataset.snapshot=fingerprint;host.replaceChildren();
-  const style=el('style');style.textContent='#numi-club-plan-list{display:grid;gap:12px;margin:12px 0 18px}#numi-club-plan-list[hidden]{display:none}#numi-club-plan-list .ncp-card{border:1px solid #d5dfd4;border-radius:17px;padding:17px;background:#fff;text-align:center;color:#173f30}#numi-club-plan-list .ncp-max{border-color:#b89a58;background:#fffcf3}#numi-club-plan-list .ncp-title{font:650 17px/1.3 system-ui;margin:0 0 6px}#numi-club-plan-list .ncp-price{font:750 36px/1.1 system-ui;margin:0 0 4px}#numi-club-plan-list .ncp-bonus{font:750 20px/1.25 system-ui;color:#205d40;margin:8px 0}#numi-club-plan-list .ncp-trust{display:block;font:750 16px/1.4 system-ui;margin:12px 0;color:#173f30}#numi-club-plan-list p{font:400 14px/1.45 system-ui;margin:8px 0}#numi-club-plan-list .ncp-button{width:100%;border:0;border-radius:11px;min-height:48px;padding:10px;margin:7px 0 0;background:#214b39;color:#fff;font:650 15px/1.3 system-ui}#numi-club-plan-list .ncp-button:disabled{opacity:.55}#numi-club-plan-list .ncp-secondary{background:#edf3ed;color:#173f30}#numi-club-plan-list .ncp-form{display:grid;gap:7px;margin-top:12px;text-align:left}#numi-club-plan-list .ncp-form input[type=email]{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #d5dfd4;border-radius:8px;padding:8px;font:16px system-ui}#numi-club-plan-list .ncp-form label{font:400 13px/1.45 system-ui;display:flex;align-items:flex-start;gap:7px}';
-  host.append(style,el('p','Выберите, на какой срок открыть клубные цены. Все три тарифа дают доступ к преимуществам Клуба.'));
+  const style=el('style');style.textContent=`
+#numi-club-plan-list{display:grid;gap:8px;margin:6px 0 16px;min-width:0}
+#numi-club-plan-list[hidden],#numi-club-plan-list [hidden]{display:none!important}
+#numi-club-plan-list .ncp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:100%;align-items:stretch}
+#numi-club-plan-list .ncp-card{display:flex;flex-direction:column;align-items:center;min-width:0;box-sizing:border-box;border:1px solid #d5dfd4;border-radius:12px;padding:10px 3px 7px;background:#fff;text-align:center;color:#173f30}
+#numi-club-plan-list .ncp-max{border-color:#b89a58;background:#fffcf3}
+#numi-club-plan-list .ncp-title{display:flex;align-items:center;justify-content:center;min-height:32px;font:700 clamp(10px,2.9vw,15px)/1.15 system-ui;margin:0 0 4px;overflow-wrap:anywhere}
+#numi-club-plan-list .ncp-price{font:800 clamp(18px,5.9vw,32px)/1.1 system-ui;margin:0;white-space:nowrap;letter-spacing:-.045em}
+#numi-club-plan-list .ncp-period{font:400 11px/1.2 system-ui;margin:4px 0 8px}
+#numi-club-plan-list .ncp-benefit{display:flex;flex-direction:column;justify-content:center;min-height:49px;align-items:center;width:100%;margin:0 0 7px}
+#numi-club-plan-list .ncp-bonus{font:800 clamp(16px,4.7vw,25px)/1.05 system-ui;color:#205d40;white-space:nowrap;letter-spacing:-.035em}
+#numi-club-plan-list .ncp-small{font:500 10px/1.2 system-ui;display:block;margin-top:3px}
+#numi-club-plan-list .ncp-day-copy{font:650 10px/1.25 system-ui}
+#numi-club-plan-list .ncp-button{width:100%;box-sizing:border-box;border:0;border-radius:8px;min-height:44px;padding:6px 2px;margin:0;background:#214b39;color:#fff;font:650 clamp(10px,2.8vw,14px)/1.2 system-ui;white-space:normal;overflow-wrap:anywhere}
+#numi-club-plan-list .ncp-card .ncp-button{margin-top:auto}
+#numi-club-plan-list .ncp-button:disabled{opacity:.55}
+#numi-club-plan-list .ncp-button[aria-expanded=true]{outline:2px solid #b89a58;outline-offset:1px}
+#numi-club-plan-list .ncp-secondary{background:#edf3ed;color:#173f30}
+#numi-club-plan-list .ncp-experiment{color:#c70b20;text-align:center;margin:0;position:relative;padding:16px 3px 1px;font:650 12px/1.3 system-ui}
+#numi-club-plan-list .ncp-arrow{position:absolute;right:13%;top:-4px;width:28px;height:24px;overflow:visible}
+#numi-club-plan-list .ncp-experiment strong{display:block;color:#c70b20;font:800 15px/1.2 system-ui;margin-bottom:3px}
+#numi-club-plan-list .ncp-intro{font:500 13px/1.3 system-ui;margin:0 0 2px}
+#numi-club-plan-list .ncp-trust{font:400 12px/1.35 system-ui;color:#173f30;margin:2px 0}
+#numi-club-plan-list .ncp-trust strong{font-weight:750}
+#numi-club-plan-list .ncp-form{display:grid;gap:8px;margin-top:4px;text-align:left;background:#fff;border:1px solid #d5dfd4;border-radius:12px;padding:12px;min-width:0}
+#numi-club-plan-list .ncp-form .ncp-button{font-size:14px;padding:10px}
+#numi-club-plan-list .ncp-form p,#numi-club-plan-list .ncp-status{font:400 13px/1.4 system-ui;margin:2px 0}
+#numi-club-plan-list .ncp-form input[type=email]{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #d5dfd4;border-radius:8px;padding:8px;font:16px system-ui}
+#numi-club-plan-list .ncp-form label{font:400 13px/1.45 system-ui;display:flex;align-items:flex-start;gap:7px}
+@media(min-width:500px){#numi-club-plan-list .ncp-grid{gap:9px}#numi-club-plan-list .ncp-card{padding:12px 7px}#numi-club-plan-list .ncp-small,#numi-club-plan-list .ncp-day-copy{font-size:12px}}
+`;
+  const grid=el('div','','ncp-grid');
+  const warning=el('div','','ncp-experiment');
+  const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  arrow.setAttribute('viewBox','0 0 28 24');arrow.setAttribute('class','ncp-arrow');arrow.setAttribute('aria-hidden','true');
+  const stroke=document.createElementNS('http://www.w3.org/2000/svg','path');
+  stroke.setAttribute('d','M4 22 Q19 21 17 2 M10 9 L17 2 L24 9');stroke.setAttribute('stroke','currentColor');stroke.setAttribute('stroke-width','2.5');stroke.setAttribute('fill','none');stroke.setAttribute('stroke-linecap','round');stroke.setAttribute('stroke-linejoin','round');arrow.append(stroke);
+  warning.append(arrow,el('strong','Экспериментальный тариф'),el('span','Предложение временное и может завершиться в любой момент. Уже начисленные бонусы сохраняются.'));
+  const trust=el('p','','ncp-trust');trust.append(el('strong','За 1 ₽ — никаких скрытых платежей и автоподписок. '),document.createTextNode('Мы не сохраняем карту для будущих списаний. Доступ закончится через 24 часа.'));
+  const forms=el('div');
+  host.append(style,el('p','Выберите тариф. Все преимущества Клуба доступны в каждом.','ncp-intro'),grid,warning,trust,forms);
   const balance=Number(response.balance_kopeks);
   const autoActive=response.subscriptions?.some(s=>s.product_code==='club_month'&&s.auto_renew===true);
   const active=response.club_active===true;
   for(const id of ['day','month','max']){
     const plan=response.club_plans.find(p=>p.id===id);
     const card=el('article','','ncp-card'+(id==='max'?' ncp-max':''));
-    card.append(el('h4',names[id],'ncp-title'),el('div',money(plan.price_kopeks),'ncp-price'),el('p',id==='day'?'на 24 часа':'на месяц'));
-    if(id==='day'){
-      card.append(el('p','Все преимущества Клуба и клубные цены на 24 часа.'),el('strong','Никаких скрытых платежей и автоподписок','ncp-trust'),el('p','Это настоящая ознакомительная подписка. Мы не сохраняем вашу карту для будущих списаний. Через 24 часа доступ закончится сам. Новый платёж — только по вашему решению.'));
-    }else{
-      card.append(el('div','+'+(plan.bonus_kopeks/100).toLocaleString('ru-RU')+' ₽ на бонусный счёт','ncp-bonus'),el('p','Бонусами можно оплачивать вопросы и большие разборы. Начисляем при каждой подтверждённой оплате.'));
-    }
-    const choose=el('button',id==='day'?'Попробовать за 1 ₽':'Подключить за '+money(plan.price_kopeks),'ncp-button');choose.type='button';
+    card.append(el('h4',names[id],'ncp-title'),el('div',money(plan.price_kopeks),'ncp-price'),el('p',id==='day'?'24 часа':'1 месяц','ncp-period'));
+    const benefit=el('div','','ncp-benefit');
+    if(id==='day')benefit.append(el('span','Без скрытых платежей и автопродления','ncp-day-copy'));
+    else benefit.append(el('div','+'+(plan.bonus_kopeks/100).toLocaleString('ru-RU'),'ncp-bonus'),el('span','на бонусный счёт','ncp-small'));
+    card.append(benefit);
+    const choose=el('button',id==='day'?'Попробовать':id==='month'?'Подключить':'Выбрать','ncp-button');choose.type='button';choose.setAttribute('aria-expanded','false');
     choose.disabled=autoActive||(id==='day'&&active);
     const form=el('div','','ncp-form');form.hidden=true;form.style.display='none';
-    const note=el('p');note.setAttribute('role','status');
-    if(choose.disabled)note.textContent=autoActive?'Автопродление уже включено. Управление Клубом — ниже.':'Клуб уже активен.';
+    const note=el('p','','ncp-status');note.setAttribute('role','status');
+    if(choose.disabled)choose.title=autoActive?'Автопродление уже включено. Управление Клубом — ниже.':'Клуб уже активен.';
     choose.addEventListener('click',()=>{
-      for(const other of host.querySelectorAll('.ncp-form'))if(other!==form){other.hidden=true;other.style.display='none';}
-      form.hidden=!form.hidden;form.style.display=form.hidden?'none':'grid';
+      if(host.dataset.busy==='1')return;
+      const opening=form.hidden;
+      for(const other of forms.querySelectorAll('.ncp-form')){other.hidden=true;other.style.display='none';}
+      for(const button of grid.querySelectorAll('.ncp-button'))button.setAttribute('aria-expanded','false');
+      form.hidden=!opening;form.style.display=opening?'grid':'none';choose.setAttribute('aria-expanded',String(opening));
+      if(opening)form.scrollIntoView({block:'nearest',behavior:'smooth'});
     });
     const email=el('input');email.type='email';email.placeholder='Email для чека';email.autocomplete='email';email.maxLength=254;
     email.setAttribute('aria-label','Email для электронного чека');
@@ -112,9 +154,10 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     };
     pay.addEventListener('click',()=>void perform('card'));
     wallet.addEventListener('click',()=>void perform('wallet'));
-    form.append(email);if(plan.recurring)form.append(label);form.append(pay,wallet);
+    form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)),email);if(plan.recurring)form.append(label);form.append(pay,wallet);
     if(!canWallet)form.append(el('p','Для оплаты с баланса недостаточно живых денег. Можно оплатить напрямую через ЮKassa.'));
     form.append(el('p','Подписка оплачивается только живыми деньгами. Бонусы не списываются.'));
-    card.append(choose,form,note);host.append(card);
+    form.append(note);card.append(choose);grid.append(card);forms.append(form);
   }
+  if(autoActive)host.append(el('p','Автопродление уже включено. Управление Клубом — ниже.','ncp-status'));
 }
