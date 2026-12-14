@@ -877,6 +877,18 @@ function naRealPaymentTransport(array $config,string $idempotenceKey,array $payl
     } finally {
         curl_close($curl);
     }
+    // A definitive 4xx response cannot create a payment. Keep only a safe
+    // provider code and parameter; never log customer details or credentials.
+    if (is_string($raw) && in_array($status,[400,401,403,404,429],true)) {
+        $failure=json_decode($raw,true);
+        $code=is_array($failure)?($failure['code']??'unknown'):'unknown';
+        $code=is_string($code)&&preg_match('/^[a-z_]{1,48}$/D',$code)===1?$code:'unknown';
+        $parameter=is_array($failure)?($failure['parameter']??''):'';
+        $parameter=is_string($parameter)&&preg_match('/^[A-Za-z0-9_.-]{1,80}$/D',$parameter)===1
+            ?$parameter:'none';
+        error_log('NUMI_PROVIDER_REJECTED '.$status.' '.$code.' '.$parameter);
+        throw new RuntimeException('REAL_PROVIDER_REJECTED_'.$status.'_'.strtoupper($code));
+    }
     // 500/timeout are ambiguous. Retry only with the SAME key within 23h.
     if (!is_string($raw)||!in_array($status,[200,201],true))
         throw new RuntimeException('REAL_PROVIDER_CREATION_UNCERTAIN');
