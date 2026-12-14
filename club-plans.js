@@ -76,7 +76,10 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
 #numi-club-plan-list .ncp-form .ncp-button{font-size:14px;padding:10px}
 #numi-club-plan-list .ncp-form p,#numi-club-plan-list .ncp-status{font:400 13px/1.4 system-ui;margin:2px 0}
 #numi-club-plan-list .ncp-form input[type=email]{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #d5dfd4;border-radius:8px;padding:8px;font:16px system-ui}
-#numi-club-plan-list .ncp-form label{font:400 13px/1.45 system-ui;display:flex;align-items:flex-start;gap:7px}
+#numi-club-plan-list .ncp-form label.ncp-renewal{font:400 12px/1.35 system-ui;color:#52675d;display:flex;align-items:flex-start;gap:6px;padding:3px 0;margin:0;cursor:pointer}
+#numi-club-plan-list .ncp-renewal input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;accent-color:#527264;flex:none;width:15px;height:15px;min-width:15px;margin:2px 0 0;padding:0}
+#numi-club-plan-list .ncp-form p.ncp-payment-note{font:400 12px/1.4 system-ui;color:#52675d;margin:1px 0}
+#numi-club-plan-list .ncp-status:empty{display:none}
 @media(min-width:500px){#numi-club-plan-list .ncp-grid{gap:9px}#numi-club-plan-list .ncp-card{padding:12px 7px}#numi-club-plan-list .ncp-small,#numi-club-plan-list .ncp-day-copy{font-size:12px}}
 `;
   const grid=el('div','','ncp-grid');
@@ -117,7 +120,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     email.setAttribute('aria-label','Email для электронного чека');
     email.value=response.receipt_email_suggestion||'';
     const check=el('input');check.type='checkbox';check.checked=plan.recurring;
-    const label=el('label');label.append(check,document.createTextNode(' Автопродление '+money(plan.price_kopeks)+' каждый месяц до отмены. Способ оплаты сохраняет ЮKassa. Отключить можно в личном кабинете.'));
+    const label=el('label','','ncp-renewal');label.append(check,document.createTextNode('Автопродление: '+money(plan.price_kopeks)+' в месяц до отмены. Карту сохраняет ЮKassa. Отключить можно в кабинете.'));
     const pay=el('button','','ncp-button');pay.type='button';
     const update=()=>{pay.textContent='Оплатить '+money(plan.price_kopeks);};
     check.addEventListener('change',update);update();
@@ -158,9 +161,10 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     };
     pay.addEventListener('click',()=>void perform('card'));
     wallet.addEventListener('click',()=>void perform('wallet'));
-    form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)),email);if(plan.recurring)form.append(label);form.append(pay,wallet);if(plan.recurring)form.append(el('p','При оплате с денежного баланса доступ продлевается разово, без автопродления.'));
-    if(!canWallet)form.append(el('p','Для оплаты с баланса недостаточно живых денег. Можно оплатить напрямую через ЮKassa.'));
-    form.append(el('p','Подписка оплачивается только живыми деньгами. Бонусы не списываются.'));
+    form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)),email,pay);
+    if(plan.recurring)form.append(label);
+    form.append(wallet);
+    form.append(el('p',(canWallet?'Оплата с баланса разовая. ':'На денежном балансе недостаточно средств. ')+'Бонусы не используются для оплаты подписки.','ncp-payment-note'));
     form.append(note);card.append(choose);grid.append(card);forms.append(form);
   }
   if(autoActive)host.append(el('p','Автопродление уже включено. Управление Клубом — ниже.','ncp-status'));

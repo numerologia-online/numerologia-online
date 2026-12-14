@@ -1,4 +1,4 @@
-name: Publish Club Maximum visual highlight
+name: Publish compact Club payment form
 on:
   push:
     branches: [main]
@@ -28,6 +28,9 @@ jobs:
           grep -Fq "pay.textContent='Оплатить '+money(plan.price_kopeks)" club-plans.js
           grep -Fq "el('button','Оплатить с баланса'" club-plans.js
           grep -Fq '.ncp-max .ncp-benefit{background:#c70b20' club-plans.js
+          grep -Fq "email,pay);" club-plans.js
+          grep -Fq "if(plan.recurring)form.append(label);" club-plans.js
+          grep -Fq "ncp-payment-note" club-plans.js
           python3 -m py_compile scripts/publish-club-grid-20261214.py
       - name: Publish only interface files and verify live site
         env:
