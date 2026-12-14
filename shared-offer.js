@@ -95,7 +95,7 @@ export async function openSharedOffer({
     .find(row => row.querySelector('th[scope="row"]')?.textContent?.includes("Мужчина или Red Flag"));
   if (redFlagRow) {
     const amount = redFlagRow.querySelector("td strong");
-    if (amount) amount.textContent = "40–79 ₽";
+    if (amount) amount.textContent = "40 / 60 / 79 ₽";
   }
   const note = findNode(dialog, "#pro-paywall-checkout-note");
   note.hidden = true;
