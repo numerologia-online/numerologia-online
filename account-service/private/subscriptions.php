@@ -183,6 +183,97 @@ function naLiveSubscriptionCheckoutData(PDO $db,string $checkoutId,string $accou
     if(!$row)throw new RuntimeException('REAL_SUBSCRIPTION_CHECKOUT_NOT_FOUND');
     return $row;
 }
+/** Exhaustively find a provider payment when a response was lost before its ID was saved. */
+function naLiveSubscriptionFindUnlinkedPayment(
+    array $config,string $checkoutId,string $createdAt,?callable $testPage=null
+): ?array {
+    naRealWalletRequireLive($config);
+    $start=(new DateTimeImmutable($createdAt,new DateTimeZone('UTC')))
+        ->modify('-1 hour')->format('Y-m-d\TH:i:s\Z');
+    $cursor=null;$found=null;$seen=[];
+    for($page=0;$page<100;$page++){
+        $query=['created_at.gte'=>$start,'limit'=>100];
+        if($cursor!==null)$query['cursor']=$cursor;
+        if($testPage!==null)$list=$testPage($query);
+        else{
+            $curl=curl_init('https://api.yookassa.ru/v3/payments?'.http_build_query($query));
+            if($curl===false)throw new RuntimeException('REAL_PROVIDER_UNAVAILABLE');
+            curl_setopt_array($curl,[
+                CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>20,
+                CURLOPT_FOLLOWLOCATION=>false,
+                CURLOPT_USERPWD=>$config['shop_id'].':'.$config['secret_key'],
+                CURLOPT_HTTPHEADER=>['Content-Type: application/json'],
+            ]);
+            $raw=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_HTTP_CODE);curl_close($curl);
+            if(!is_string($raw)||$status!==200)
+                throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+            $list=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+        }
+        if(!is_array($list)||($list['type']??null)!=='list'
+            || !isset($list['items'])||!is_array($list['items']))
+            throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+        foreach($list['items'] as $payment){
+            if(!is_array($payment))throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+            if(($payment['metadata']['numi_subscription_checkout']??null)===$checkoutId){
+                if($found!==null)throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+                $found=$payment;
+            }
+        }
+        $next=$list['next_cursor']??null;
+        if($next===null)return $found;
+        if(!is_string($next)||$next===''||strlen($next)>200||isset($seen[$next]))
+            throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+        $seen[$next]=true;$cursor=$next;
+    }
+    throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+}
+/** Restore the missing ID, or cancel only when the complete provider list has no match. */
+function naLiveSubscriptionRecoverUnlinked(
+    PDO $db,array $config,string $checkoutId,string $accountId
+): void {
+    $checkout=naLiveSubscriptionCheckoutData($db,$checkoutId,$accountId);
+    if($checkout['provider_payment_id']!==null)return;
+    $payment=naLiveSubscriptionFindUnlinkedPayment(
+        $config,$checkoutId,$checkout['created_at']);
+    if($payment!==null){
+        naLiveSubscriptionPaymentCheck($payment,$checkout,[
+            'provider'=>$checkout['provider'],'amount_kopeks'=>$checkout['order_amount'],
+        ]);
+        $id=$payment['id']??null;
+        if(!is_string($id)||preg_match('/^[A-Za-z0-9-]{1,191}$/D',$id)!==1)
+            throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+        $url=naRealPaymentConfirmationUrl($payment);
+        $db->beginTransaction();
+        try{
+            $lock=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
+            $lock->execute([$accountId]);
+            $db->prepare("UPDATE numi_checkouts SET provider_payment_id=?,confirmation_url=?
+                WHERE id=? AND account_id=? AND provider_payment_id IS NULL")
+                ->execute([$id,$url,$checkoutId,$accountId]);
+            $db->prepare("UPDATE numi_orders SET provider_payment_id=?
+                WHERE id=? AND account_id=? AND status='pending' AND provider_payment_id IS NULL")
+                ->execute([$id,$checkout['order_id'],$accountId]);
+            $db->commit();
+        }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+        return;
+    }
+    $db->beginTransaction();
+    try{
+        $lock=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
+        $lock->execute([$accountId]);
+        $fresh=naLiveSubscriptionCheckoutData($db,$checkoutId,$accountId);
+        if($fresh['provider_payment_id']!==null)
+            throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+        $db->prepare("UPDATE numi_orders SET status='cancelled'
+            WHERE id=? AND account_id=? AND status='pending' AND provider_payment_id IS NULL")
+            ->execute([$fresh['order_id'],$accountId]);
+        $db->prepare("UPDATE numi_subscription_settings SET auto_renew=0,
+            payment_method_id=NULL,cancelled_at=UTC_TIMESTAMP()
+            WHERE account_id=? AND product_code=? AND source_order_id=?")
+            ->execute([$accountId,$fresh['product_code'],$fresh['order_id']]);
+        $db->commit();
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
 /** Explicitly consented *initial* purchase, not a wallet top-up. */
 function naLiveSubscriptionStart(
     PDO $db,array $account,array $config,string $code,string $email,string $requestKey,
@@ -206,11 +297,31 @@ function naLiveSubscriptionStart(
     if($earlier){
         $earlierId=$earlier['id'];
         if($earlier['provider_payment_id']===null){
-            // Same checkout and provider idempotency key: safe within the replay window.
-            $retry=naLiveSubscriptionCreatePayment($db,$config,$earlierId,$account['id'],null,$testTransport);
-            if(($retry['status']??null)==='canceled')
-                naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
-            else return $retry;
+            $old=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
+            $age=time()-(new DateTimeImmutable($old['created_at'],new DateTimeZone('UTC')))->getTimestamp();
+            if($age>23*3600){
+                naLiveSubscriptionRecoverUnlinked($db,$config,$earlierId,$account['id']);
+                $earlier=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
+                if($earlier['provider_payment_id']!==null){
+                    $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                    if(($status['status']??null)==='paid')
+                        return ['checkout_id'=>$earlierId,'status'=>'succeeded',
+                            'confirmation_url'=>null,'reused'=>true];
+                    if(in_array($status['status']??null,['pending','pending_receipt'],true)){
+                        $url=$earlier['confirmation_url'];
+                        if(is_string($url)&&$url!=='')
+                            return ['checkout_id'=>$earlierId,'status'=>'pending',
+                                'confirmation_url'=>$url,'reused'=>true];
+                        throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
+                    }
+                }
+            }else{
+                // Same checkout and provider idempotency key within the replay window.
+                $retry=naLiveSubscriptionCreatePayment($db,$config,$earlierId,$account['id'],null,$testTransport);
+                if(($retry['status']??null)==='canceled')
+                    naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                else return $retry;
+            }
         }else{
             $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
             if(($status['status']??null)==='paid')
