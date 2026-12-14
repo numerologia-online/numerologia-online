@@ -1,0 +1,31 @@
+name: Publish shared Club remaining time
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/numi-club-remaining-20261214.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Test remaining time and validate interface
+        run: |
+          set -euo pipefail
+          node --test tests/club-remaining.test.mjs
+          node --input-type=module --check < club-checkout.js
+          node --check account-browser.js
+          python3 -m py_compile scripts/publish-club-remaining-20261214.py
+      - name: Publish and verify REG.RU
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: python3 -u scripts/publish-club-remaining-20261214.py
