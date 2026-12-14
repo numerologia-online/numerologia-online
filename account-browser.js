@@ -92,6 +92,9 @@
   };
   const isTelegram = () => Boolean(signedTelegram());
   let current = null;
+  const receiptKey=id=>"numi-receipt-email-v1:"+id;
+  function savedReceipt(id){try{const value=localStorage.getItem(receiptKey(id))||"";return value.length<=254&&/^[^\s@]+@[^\s@]+$/.test(value)?value:"";}catch(_){return "";}}
+  function rememberReceipt(id,value){const email=String(value||"").trim().toLowerCase();if(email.length>254||!/^[^\s@]+@[^\s@]+$/.test(email))return;try{localStorage.setItem(receiptKey(id),email);}catch(_){}}
   let busy = false;
   let selected = "login";
   let initialized = false;
@@ -321,7 +324,7 @@
   }
   savedInput.addEventListener("change",()=>{updateTopupAction();scheduleExternalPayment();});
   amountInput.addEventListener("input",()=>{updateTopupAction();scheduleExternalPayment();});
-  receiptInput.addEventListener("input",scheduleExternalPayment);
+  receiptInput.addEventListener("input",()=>{if(current?.id&&receiptInput.checkValidity())rememberReceipt(current.id,receiptInput.value);scheduleExternalPayment();});
   methodRadios.forEach(input=>input.addEventListener("change",scheduleExternalPayment));
   walletForm.append(amountLabel,receiptLabel,methodGroup,savedChoice,pay);
   const walletLinks=document.createElement("div");walletLinks.className="numi-wallet-links";
@@ -902,8 +905,8 @@
       testNote.textContent=walletMode==="test"?"Тестовый режим · без настоящих списаний":ownerSmartCheckout?"Способ оплаты можно выбрать на странице ЮKassa. Доступны карты Белкарт, АПРА, Корти Милли, Express Pay и карты «Мир» поддерживаемых банков.":"Оплата через ЮKassa · картой или СБП";
       walletAmount.textContent=(Number(response.balance_kopeks)/100).toLocaleString("ru-RU")+" ₽";
       topupCurrentAmount.textContent=walletAmount.textContent;
-      if(!receiptInput.value && typeof response.receipt_email_suggestion==="string"){
-        receiptInput.value=response.receipt_email_suggestion;
+      if(!receiptInput.value){
+        receiptInput.value=savedReceipt(current.id)||(typeof response.receipt_email_suggestion==="string"?response.receipt_email_suggestion:"");
       }
       scheduleWalletPendingRefresh(response);
       walletFeedback.hidden=!walletPaymentNotice;
@@ -1084,7 +1087,9 @@
   async function refresh() {
     try {
       const session=await request("session");
+      const previousId=current?.id||null;
       current=session.authenticated?session.account:null;
+      if(previousId!==(current?.id||null))receiptInput.value="";
       render();
       window.dispatchEvent(new Event("numi:account-session-changed"));
       if (current) {
@@ -1094,7 +1099,7 @@
       } else walletBadge.hidden=true;
       return current;
     } catch (err) {
-      current=null;walletBadge.hidden=true;render();window.dispatchEvent(new Event("numi:account-session-changed"));return null;
+      current=null;receiptInput.value="";walletBadge.hidden=true;render();window.dispatchEvent(new Event("numi:account-session-changed"));return null;
     }
   }
   const referralPanel=document.createElement("section");
