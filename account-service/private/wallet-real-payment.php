@@ -387,6 +387,30 @@ function naRealRefundReconcile(
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 
+/** Reconcile only the signed-in customer's existing Club payment.
+ * No payment creation, renewal intent or debit is allowed on this read path.
+ */
+function naLiveClubSyncOwnPending(PDO $db,array $config,array $account,?callable $testReader=null): array {
+    $q=$db->prepare("SELECT c.id FROM numi_checkouts c
+        JOIN numi_checkout_items i ON i.checkout_id=c.id
+        JOIN numi_orders o ON o.id=i.order_id AND o.account_id=c.account_id
+        WHERE c.account_id=? AND o.product_code='club_month'
+          AND o.provider='real_subscription' AND o.status='pending'
+          AND c.provider_payment_id IS NOT NULL
+        ORDER BY c.created_at DESC,c.id DESC LIMIT 1");
+    $q->execute([$account['id']]);$id=$q->fetchColumn();
+    if(!$id)return ['pending_subscriptions'=>0,'subscription_check'=>null];
+    try{
+        $result=naLiveSubscriptionSync($db,$config,(string)$id,$account['id'],$testReader);
+        $state=$result['status']??'pending';
+        $pending=in_array($state,['pending','pending_receipt'],true)?1:0;
+        return ['pending_subscriptions'=>$pending,'subscription_check'=>$state];
+    }catch(Throwable $e){
+        error_log('NUMI_CLUB_STATUS_RECONCILE '.get_class($e).' '.(preg_match('/^[A-Z_0-9]{3,100}$/D',$e->getMessage())?$e->getMessage():'EXCEPTION'));
+        return ['pending_subscriptions'=>1,'subscription_check'=>'review'];
+    }
+}
+
 /** This route is called only after the private live-mode switch AND all gates. */
 function naRealWalletServe(PDO $db,string $action,array $body,array $account,array $config): never {
     if(!naRealWalletGate($config))
@@ -402,7 +426,8 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             // The normal cabinet status endpoint also reconciles a signed-in
             // customer's pending card/SBP payment. No new payment is created.
             $pending=naRealWalletSyncOwnPending($db,$config,$account);
-            $result=naRealWalletStatus($db,$account);
+            $clubPending=naLiveClubSyncOwnPending($db,$config,$account);
+            $result=array_merge(naRealWalletStatus($db,$account),$clubPending);
             $result['pending_topups']=$pending['pending_topups'];
             $result['credited_now']=$pending['credited_now'];
             $q=$db->prepare("SELECT MAX(e.expires_at) FROM numi_entitlements e

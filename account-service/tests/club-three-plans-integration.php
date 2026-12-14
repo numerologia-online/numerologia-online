@@ -58,6 +58,18 @@ foreach(['day'=>[100,0,false],'month'=>[49000,49000,true],'max'=>[99000,200000,t
  $same=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',$key,$send,$id,$renew,$read);
  verify($same['checkout_id']===$order['checkout_id']&&count($requests)===$before+1,'idempotent card request '.$id);
  verify(!naRealWalletHasAccess($db,$a,'club_month','club'),'no access before payment '.$id);
+ // Cabinet status must reconcile a confirmed existing charge even without the return URL.
+ $beforeRead=count($requests);
+ $waiting=naLiveClubSyncOwnPending($db,$config,$a,$read);
+ verify($waiting['pending_subscriptions']===1&&$waiting['subscription_check']==='pending','cabinet shows pending '.$id);
+ $pid=$order['payment_id'];$payments[$pid]['status']='succeeded';$payments[$pid]['paid']=true;
+ $payments[$pid]['receipt_registration']='pending';
+ $waiting=naLiveClubSyncOwnPending($db,$config,$a,$read);
+ verify($waiting['subscription_check']==='pending_receipt'&&!naRealWalletHasAccess($db,$a,'club_month','club'),'cabinet shows receipt pending '.$id);
+ $payments[$pid]['receipt_registration']='succeeded';
+ $payments[$pid]['payment_method']=['type'=>'bank_card','saved'=>true,'id'=>'mock-method-'.$pid];
+ $paid=naLiveClubSyncOwnPending($db,$config,$a,$read);
+ verify($paid['subscription_check']==='paid'&&$paid['pending_subscriptions']===0&&count($requests)===$beforeRead,'cabinet reconciles without new charge '.$id);
  $paid=$settle($order,$a,true);
  verify($paid['status']==='paid'&&$paid['auto_renew']===$renew,'paid access and auto renewal '.$id);
  verify(naRealWalletHasAccess($db,$a,'club_month','club'),'common club access '.$id);$assertExpiry($a,$id==='day');

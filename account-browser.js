@@ -782,7 +782,9 @@
         ?"Активна"+(until?" до "+until:"")+
           (info.auto_renew===true?" · автопродление включено":
            info.payment_method_attached===true?" · автосписаний нет, карту можно отвязать":" · автосписаний нет")
-        : "Не подключена"+(until?" · предыдущий период закончился "+until:"");
+        : entry.code==='club_month'&&Number(response?.pending_subscriptions)>0
+          ?(response.subscription_check==="pending_receipt"?"Оплата подтверждена, ожидаем регистрацию чека.":"Проверяем оплату Клуба.")
+          : "Не подключена"+(until?" · предыдущий период закончился "+until:"");
       renew.textContent=info.active===true
         ?"Продлить с баланса"
         :"Разовая оплата с баланса";
@@ -884,7 +886,7 @@
   let pendingWalletRefreshTimer=null;
   let pendingWalletRefreshCount=0;
   function scheduleWalletPendingRefresh(response){
-    const pending=response?.test===false && Number(response.pending_topups)>0;
+    const pending=response?.test===false && (Number(response.pending_topups)>0||Number(response.pending_subscriptions)>0);
     if(!pending){
       pendingWalletRefreshCount=0;
       if(pendingWalletRefreshTimer!==null){
@@ -941,12 +943,17 @@
       if(response?.club_active===true){
         const expiry=typeof response.club_expires_at==="string"
           ? new Date(response.club_expires_at.replace(" ","T")+"Z") : null;
+        const clubInfo=response.subscriptions?.find(s=>s.product_code==="club_month");
         const until=expiry&&!Number.isNaN(expiry.getTime())
-          ? " до "+expiry.toLocaleDateString("ru-RU",{timeZone:"UTC",day:"numeric",month:"long",year:"numeric"}) : "";
+          ? " до "+expiry.toLocaleString("ru-RU",clubInfo?.price_kopeks===100?{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}:{day:"numeric",month:"long",year:"numeric"}) : "";
         clubText.textContent="Клуб активен"+until+" · скидка 50% на разборы";
         clubJoin.hidden=false;
       }else{
-        clubText.textContent="Клуб не подключён · участникам разборы вдвое дешевле";
+        clubText.textContent=response.subscription_check==="pending_receipt"
+          ?"Оплата Клуба подтверждена. Ожидаем регистрацию чека; доступ подключится автоматически."
+          :Number(response.pending_subscriptions)>0
+            ?"Проверяем платёж за Клуб. Повторно оплачивать не нужно, если деньги уже списаны."
+            :"Клуб не подключён · участникам разборы вдвое дешевле";
         clubJoin.hidden=false;
       }
       window.dispatchEvent(new Event("numi:club-status-updated"));
@@ -961,6 +968,7 @@
       if(!ledger.childElementCount){const li=document.createElement("li");li.textContent="Операций пока нет";ledger.append(li);}
     }catch(_){
       if(pendingWalletRefreshTimer!==null){clearTimeout(pendingWalletRefreshTimer);pendingWalletRefreshTimer=null;}
+      clubText.textContent="Не удалось проверить статус Клуба. Если платёж уже прошёл, повторно не оплачивайте.";
       renderSubscriptions(null);walletAmount.textContent="Недоступен";walletFeedback.hidden=false;
       walletFeedback.textContent="Не получилось проверить баланс. Покупки без подтверждения сервера не выполняются.";}
   }
@@ -1531,9 +1539,9 @@
   },true);
 
   ownerButton.addEventListener("click",()=>{
-    if(isTelegram())return;
-    // The legacy cabinet opens first. After that, restore the server-verified identity.
-    queueMicrotask(()=>{ render();if(!initialized){initialized=true;void refresh();} });
+    // Opening the cabinet again must refresh paid access, including Telegram.
+    if(isTelegram()){if(current)void refreshWalletBadge();return;}
+    queueMicrotask(()=>{ render();if(!initialized){initialized=true;void refresh();}else if(current)void refreshWalletBadge(); });
   });
   render();
   if(isTelegram()){
