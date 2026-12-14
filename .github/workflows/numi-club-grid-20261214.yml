@@ -1,0 +1,33 @@
+name: Publish compact three-column Club tariff layout
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/numi-club-grid-20261214.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate layout and syntax
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < club-plans.js
+          node --input-type=module --check < account-browser.js
+          grep -Fq 'grid-template-columns:repeat(3,minmax(0,1fr))' club-plans.js
+          grep -Fq 'Экспериментальный тариф' club-plans.js
+          grep -Fq 'forms.append(form)' club-plans.js
+          python3 -m py_compile scripts/publish-club-grid-20261214.py
+      - name: Publish only interface files and verify live site
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: python3 -u scripts/publish-club-grid-20261214.py
