@@ -53,9 +53,9 @@ foreach(['day'=>[100,0,false],'month'=>[49000,49000,true],'max'=>[99000,200000,t
  [$price,$bonus,$renew]=$v;$a=newAccount($db);$key=naUuid();
  $item=naCatalogResolve(['product_code'=>'club_month','club_plan'=>$id],false);verify($item['price_kopeks']===$price,'server price '.$id);
  if($id==='day')refuses(fn()=>naLiveSubscriptionStart($db,$a,$config,'club_month','day@example.test',naUuid(),$send,'day',true),'CLUB_DAY_NO_RENEWAL');
- $before=count($requests);$order=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',$key,$send,$id,$renew);
+ $before=count($requests);$order=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',$key,$send,$id,$renew,$read);
  $body=end($requests);verify($body['amount']['value']===naStoreAmount($price)&&$body['save_payment_method']===$renew&&!isset($body['payment_method_id']),'card amount and consent '.$id);
- $same=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',$key,$send,$id,$renew);
+ $same=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',$key,$send,$id,$renew,$read);
  verify($same['checkout_id']===$order['checkout_id']&&count($requests)===$before+1,'idempotent card request '.$id);
  verify(!naRealWalletHasAccess($db,$a,'club_month','club'),'no access before payment '.$id);
  $paid=$settle($order,$a,true);
@@ -68,7 +68,7 @@ foreach(['day'=>[100,0,false],'month'=>[49000,49000,true],'max'=>[99000,200000,t
  $intent=naLiveSubscriptionRenewIntent($db,$config,$a['id'],'club_month');
  if(!$renew){
    verify($intent===null,'day never renews automatically');
-   $again=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',naUuid(),$send,'day',false);
+   $again=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',naUuid(),$send,'day',false,$read);
    verify($again['checkout_id']!==$order['checkout_id'],'day can be bought again after expiry');
    $settle($again,$a,false);verify(nrRedemptionBalance($db,$a['id'])===0,'repeat day no bonus');
  }else{

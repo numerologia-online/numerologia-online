@@ -296,7 +296,7 @@ function naLiveSubscriptionRecoverUnlinked(
 /** Explicitly consented *initial* purchase, not a wallet top-up. */
 function naLiveSubscriptionStart(
     PDO $db,array $account,array $config,string $code,string $email,string $requestKey,
-    ?callable $testTransport=null,?string $clubPlan=null,bool $autoRenew=true
+    ?callable $testTransport=null,?string $clubPlan=null,bool $autoRenew=true,?callable $testReader=null
 ): array {
     if(!naLiveRecurringAllowed($config))throw new RuntimeException('REAL_RECURRING_NOT_APPROVED');
     if($clubPlan!==null&&!naClubPlansEnabled($config))throw new RuntimeException('CLUB_PLANS_NOT_ENABLED');
@@ -324,7 +324,7 @@ function naLiveSubscriptionStart(
             $consent->execute([$earlierId,$code]);$version=$consent->fetchColumn();
             if((int)$previous['amount_kopeks']!==$item['price_kopeks'] || ($version!==false&&$version!==($autoRenew?'live-subscription-v1':'live-club-once-v1'))){
                 if($previous['provider_payment_id']!==null){
-                    $oldState=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                    $oldState=naLiveSubscriptionSync($db,$config,$earlierId,$account['id'],$testReader);
                     if(in_array($oldState['status']??null,['cancelled','canceled','refunded'],true))$earlier=null;
                     else throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
                 }else{
@@ -333,7 +333,7 @@ function naLiveSubscriptionStart(
                     naLiveSubscriptionRecoverUnlinked($db,$config,$earlierId,$account['id']);
                     $previous=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
                     if($previous['provider_payment_id']!==null){
-                        $oldState=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                        $oldState=naLiveSubscriptionSync($db,$config,$earlierId,$account['id'],$testReader);
                         if(!in_array($oldState['status']??null,['cancelled','canceled','refunded'],true))
                             throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
                     }elseif($previous['order_status']!=='cancelled')throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
@@ -348,7 +348,7 @@ function naLiveSubscriptionStart(
                 naLiveSubscriptionRecoverUnlinked($db,$config,$earlierId,$account['id']);
                 $earlier=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
                 if($earlier['provider_payment_id']!==null){
-                    $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                    $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id'],$testReader);
                     if(($status['status']??null)==='paid')
                         return ['checkout_id'=>$earlierId,'status'=>'succeeded',
                             'confirmation_url'=>null,'reused'=>true];
@@ -364,11 +364,11 @@ function naLiveSubscriptionStart(
                 // Same checkout and provider idempotency key within the replay window.
                 $retry=naLiveSubscriptionCreatePayment($db,$config,$earlierId,$account['id'],null,$testTransport);
                 if(($retry['status']??null)==='canceled')
-                    naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                    naLiveSubscriptionSync($db,$config,$earlierId,$account['id'],$testReader);
                 else return $retry;
             }
         }elseif($earlier){
-            $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+            $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id'],$testReader);
             if(($status['status']??null)==='paid')
                 return ['checkout_id'=>$earlierId,'status'=>'succeeded',
                     'confirmation_url'=>null,'reused'=>true];
