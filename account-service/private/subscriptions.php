@@ -194,6 +194,37 @@ function naLiveSubscriptionStart(
     $email=naRealWalletReceiptEmail($email);
     $key=naWalletKey($requestKey);
     $hash=hash('sha256',json_encode(['real_subscription_v1',$code,$item['price_kopeks'],$email],JSON_THROW_ON_ERROR));
+    // Reconcile an earlier attempt before creating another order or charging again.
+    $pending=$db->prepare("SELECT c.id,c.provider_payment_id,c.confirmation_url
+        FROM numi_checkouts c JOIN numi_checkout_items i ON i.checkout_id=c.id
+        JOIN numi_orders o ON o.id=i.order_id
+        WHERE c.account_id=? AND o.account_id=? AND o.product_code=?
+          AND o.provider='real_subscription' AND o.status='pending'
+        ORDER BY c.created_at LIMIT 1");
+    $pending->execute([$account['id'],$account['id'],$code]);
+    $earlier=$pending->fetch(PDO::FETCH_ASSOC);
+    if($earlier){
+        $earlierId=$earlier['id'];
+        if($earlier['provider_payment_id']===null){
+            // Same checkout and provider idempotency key: safe within the replay window.
+            $retry=naLiveSubscriptionCreatePayment($db,$config,$earlierId,$account['id'],null,$testTransport);
+            if(($retry['status']??null)==='canceled')
+                naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+            else return $retry;
+        }else{
+            $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+            if(($status['status']??null)==='paid')
+                return ['checkout_id'=>$earlierId,'status'=>'succeeded',
+                    'confirmation_url'=>null,'reused'=>true];
+            if(in_array($status['status']??null,['pending','pending_receipt'],true)){
+                $url=$earlier['confirmation_url'];
+                if(is_string($url)&&$url!=='')
+                    return ['checkout_id'=>$earlierId,'status'=>'pending',
+                        'confirmation_url'=>$url,'reused'=>true];
+                throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
+            }
+        }
+    }
     $db->beginTransaction();
     try{
         $q=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
