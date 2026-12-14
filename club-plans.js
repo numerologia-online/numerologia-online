@@ -1,5 +1,5 @@
 // Three real Club offers, visible only when the authenticated live API enables them.
-const names={day:'Клуб на сутки',month:'Клуб',max:'Клуб Максимум'};
+const names={day:'Клуб на сутки',month:'Клуб',max:'Клуб Премиум'};
 const money=n=>(n/100).toLocaleString('ru-RU')+' ₽';
 const expected={day:[100,0,false,'day'],month:[49000,49000,true,'month'],max:[99000,200000,true,'month']};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -99,8 +99,8 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
   arrow.setAttribute('viewBox','0 0 28 24');arrow.setAttribute('class','ncp-arrow');arrow.setAttribute('aria-hidden','true');
   const stroke=document.createElementNS('http://www.w3.org/2000/svg','path');
   stroke.setAttribute('d','M4 22 Q19 21 17 2 M10 9 L17 2 L24 9');stroke.setAttribute('stroke','currentColor');stroke.setAttribute('stroke-width','2.5');stroke.setAttribute('fill','none');stroke.setAttribute('stroke-linecap','round');stroke.setAttribute('stroke-linejoin','round');arrow.append(stroke);
-  warning.append(arrow,el('strong','Экспериментальный тариф'),el('span','Предложение временное и может завершиться в любой момент. Уже начисленные бонусы сохраняются.'));
-  const trust=el('p','','ncp-trust');trust.append(el('strong','За 1 ₽ — никаких скрытых платежей и автоподписок. '),document.createTextNode('Мы не сохраняем карту для будущих списаний. Доступ закончится через 24 часа.'));
+  warning.append(arrow,el('strong','Экспериментальный тариф'),el('span','Предложение временное и может завершиться в любой момент. Даже если тариф станет недоступен, начисленные бонусы сохранятся.'));
+  const trust=el('p','','ncp-trust');trust.append(el('strong','1 бонус = 1 ₽. '),document.createTextNode('Бонусами можно оплатить до 100% стоимости вопросов и разборов на сайте. Подписку бонусами оплатить нельзя.'));
   const forms=el('div');
   host.append(style,el('p','Выберите тариф. Все преимущества Клуба доступны в каждом.','ncp-intro'),grid,warning,trust,forms);
   const balance=Number(response.balance_kopeks);
