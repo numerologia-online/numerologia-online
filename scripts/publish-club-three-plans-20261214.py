@@ -20,6 +20,27 @@ def http(p):
     with urlopen(req,timeout=25) as r:
         if r.status!=200:raise RuntimeError("HTTP_STATUS "+p)
         return r.read(LIMIT+1)
+def patch_core(live,baseline,desired):
+    # This file has unrelated production edits. Apply the three exact reviewed changes,
+    # leaving every other byte of the live account service in place.
+    crlf=b"\r\n" in live
+    if crlf and live.count(b"\r\n")!=live.count(b"\n"):raise RuntimeError("MIXED_LINE_ENDINGS core.php")
+    text=live.decode("utf-8").replace("\r\n","\n")
+    old=baseline.decode("utf-8").replace("\r\n","\n")
+    new=desired.decode("utf-8").replace("\r\n","\n")
+    edits=[
+        ("const NUMI_ACCOUNT_COOKIE", "require_once __DIR__.'/club-plans.php';\n\nconst NUMI_ACCOUNT_COOKIE"),
+        ("$resource='club';$price=49000;$kind='subscription';","$resource='club';$price=naClubPlan($input['club_plan']??'month')['price_kopeks'];$kind='subscription';"),
+        ("if ($action==='health') naReply(200,['ok'=>true,'service'=>'numi-account','database'=>true]);",
+         "if ($action==='health') {\n            require_once __DIR__.'/wallet-real.php';\n            $clubConfig=naRealWalletConfig();\n            naReply(200,['ok'=>true,'service'=>'numi-account','database'=>true,\n                'club_plans_ready'=>naLiveRecurringAllowed($clubConfig),\n                'club_plans_enabled'=>naClubPlansEnabled($clubConfig)]);\n        }")
+    ]
+    for i,(before,after) in enumerate(edits):
+        if before not in old or after not in new:raise RuntimeError("CORE_SOURCE_PATCH_INVALID "+str(i))
+        if text.count(after)==1:continue
+        if text.count(before)!=1:raise RuntimeError("CORE_LIVE_ANCHOR_CONFLICT "+str(i))
+        text=text.replace(before,after,1)
+    if "[10=>[4000,1900],29=>[6000,2900],49=>[7900,3900]]" not in text:raise RuntimeError("LIVE_REDFLAG_PRICE_REGRESSION")
+    return (text.replace("\n","\r\n") if crlf else text).encode("utf-8")
 def merge(path,live):
     desired=pathlib.Path(path).read_bytes()
     if path in NEW:
@@ -28,6 +49,7 @@ def merge(path,live):
     if live is None:raise RuntimeError("LIVE_FILE_MISSING "+path)
     baseline=subprocess.check_output(["git","show",BASE+":"+path])
     if live==baseline or live==desired:return desired
+    if path=="account-service/private/core.php":return patch_core(live,baseline,desired)
     # Preserve unrelated REG.RU edits, reject overlaps rather than overwriting.
     crlf=b"\r\n" in live
     if crlf and live.count(b"\r\n")!=live.count(b"\n"):raise RuntimeError("MIXED_LINE_ENDINGS "+path)

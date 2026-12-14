@@ -47,3 +47,5 @@ jobs:
         run: python3 -u scripts/publish-club-three-plans-20261214.py
 
 # Include isolated reader for reconciliation retries (no provider HTTP in tests).
+
+# Preserve independent live core changes with exact guarded edits.
