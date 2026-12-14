@@ -100,7 +100,7 @@ function render(state){
       email.setAttribute("aria-label","Email для электронного чека");email.value=state.receiptEmail;
       email.style.cssText="width:100%;min-height:44px;margin:8px 0 12px;padding:10px;border:1px solid #d1dbcc;border-radius:10px;background:#fff;color:#173e31;font:16px system-ui";
       email.addEventListener("input",()=>{state.receiptEmail=email.value;});body.append(email);
-      button("Оформить Клуб за "+rub(state.amount)+" с автопродлением",async()=>{
+      button("Продолжить Клуб",async()=>{
         if(busy)return;
         const address=email.value.trim().toLowerCase();
         if(!address||!email.checkValidity()){email.focus();email.reportValidity();return;}
