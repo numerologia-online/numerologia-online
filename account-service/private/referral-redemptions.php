@@ -6,6 +6,7 @@ declare(strict_types=1);
  * Caller must reserve and create the order in one account-locked transaction.
  */
 require_once __DIR__.'/referrals.php';
+require_once __DIR__.'/club-plans.php';
 
 /** Bonus discounts are only for questions and reports, never subscriptions. */
 const NR_BONUS_PRODUCTS=['year_full','life_full','compatibility_full','child_full_v1','redflag_question','moment_question'];
@@ -14,17 +15,20 @@ const NR_BONUS_PRODUCTS=['year_full','life_full','compatibility_full','child_ful
  * is the idempotency key. A refunded order stops contributing to the balance. */
 function nrClubSubscriptionGrant(PDO $db,string $account,string $order): void {
     if(!$db->inTransaction())throw new RuntimeException('CLUB_BONUS_TRANSACTION_REQUIRED');
-    $q=$db->prepare("SELECT 1 FROM numi_orders WHERE id=? AND account_id=?
-        AND product_code='club_month' AND amount_kopeks=49000 AND currency='RUB'
+    $q=$db->prepare("SELECT amount_kopeks FROM numi_orders WHERE id=? AND account_id=?
+        AND product_code='club_month' AND amount_kopeks IN (100,49000,99000) AND currency='RUB'
         AND provider IN ('real_wallet','real_subscription') AND status='paid'
         AND verified_at IS NOT NULL FOR UPDATE");
     $q->execute([$order,$account]);
-    if(!$q->fetchColumn())throw new RuntimeException('CLUB_BONUS_ORDER_NOT_SETTLED');
+    $price=$q->fetchColumn();
+    if($price===false)throw new RuntimeException('CLUB_BONUS_ORDER_NOT_SETTLED');
+    $bonus=naClubPlanFromPrice((int)$price)['bonus_kopeks'];
+    if($bonus===0)return;
     $q=$db->prepare("INSERT INTO numi_referral_pilot_grants
         (grant_key,account_id,bonus_kopeks,created_at)
-        VALUES(?,?,49000,UTC_TIMESTAMP())
+        VALUES(?,?,?,UTC_TIMESTAMP())
         ON DUPLICATE KEY UPDATE grant_key=grant_key");
-    $q->execute(['club-subscription-'.$order,$account]);
+    $q->execute(['club-subscription-'.$order,$account,$bonus]);
 }
 
 function nrRedemptionSplit(int $gross,int $available,bool $useBonus): array {
@@ -53,7 +57,7 @@ function nrRedemptionBalance(PDO $db,string $account): int {
         WHERE g.account_id=? AND
           (g.grant_key NOT LIKE 'club-subscription-%' OR
            (o.status='paid' AND o.verified_at IS NOT NULL
-            AND o.product_code='club_month' AND o.amount_kopeks=49000
+            AND o.product_code='club_month' AND o.amount_kopeks IN (49000,99000)
             AND o.provider IN ('real_wallet','real_subscription')))");
     $q->execute([$account]);$earned+=(int)$q->fetchColumn();
     $q=$db->prepare("SELECT COALESCE(SUM(d.bonus_kopeks),0)
@@ -141,7 +145,7 @@ function nrBonusSnapshot(PDO $db): array {
         AND o.account_id=g.account_id
       WHERE g.grant_key NOT LIKE 'club-subscription-%' OR
         (o.status='paid' AND o.verified_at IS NOT NULL
-         AND o.product_code='club_month' AND o.amount_kopeks=49000
+         AND o.product_code='club_month' AND o.amount_kopeks IN (49000,99000)
          AND o.provider IN ('real_wallet','real_subscription'))
       GROUP BY g.account_id");
     $pilotGranted=0;

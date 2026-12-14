@@ -6,6 +6,8 @@ declare(strict_types=1);
  * No password secrets, session bearer values or personal records in source control.
  * Payments are never accepted or marked paid from this endpoint.
  */
+require_once __DIR__.'/club-plans.php';
+
 const NUMI_ACCOUNT_COOKIE = '__Host-numi_session';
 const NUMI_ACCOUNT_ORIGIN = 'https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai';
 
@@ -752,7 +754,7 @@ function naCatalogResolve(array $input,bool $club): array {
         $price=$club?4900:10000;
         $kind='question';$availability='NOT_LAUNCHED';
     } elseif ($code==='club_month') {
-        $resource='club';$price=49000;$kind='subscription';
+        $resource='club';$price=naClubPlan($input['club_plan']??'month')['price_kopeks'];$kind='subscription';
     } elseif ($code==='school_week') {
         $resource='school';$price=14900;$kind='subscription';
     } elseif ($code==='money_rituals') {
@@ -829,7 +831,13 @@ function naServe(): never {
         $body=naReadPost();
         $action=$body['action']??'';
         if (!is_string($action)) naReply(400,['ok'=>false,'error'=>'INVALID_ACTION']);
-        if ($action==='health') naReply(200,['ok'=>true,'service'=>'numi-account','database'=>true]);
+        if ($action==='health') {
+            require_once __DIR__.'/wallet-real.php';
+            $clubConfig=naRealWalletConfig();
+            naReply(200,['ok'=>true,'service'=>'numi-account','database'=>true,
+                'club_plans_ready'=>naLiveRecurringAllowed($clubConfig),
+                'club_plans_enabled'=>naClubPlansEnabled($clubConfig)]);
+        }
         if ($action==='session') {
             $current=naCurrent($db);
             naReply(200,['ok'=>true,'authenticated'=>(bool)$current,'account'=>$current?array_merge(naPublicAccount($current),['telegram_linked'=>naHasLinkedTelegram($db,(string)$current['id'])]):null]);

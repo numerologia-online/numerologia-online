@@ -392,6 +392,12 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
     if(!naRealWalletGate($config))
         naReply(503,['ok'=>false,'error'=>'REAL_PAYMENTS_DISABLED']);
     try {
+        $clubPlans=naClubPlansEnabled($config);
+        if(in_array($action,['wallet_quote','wallet_buy'],true)&&is_array($body['item']??null)&&array_key_exists('club_plan',$body['item'])){
+            if(!$clubPlans)throw new RuntimeException('CLUB_PLANS_NOT_ENABLED');
+            if(($body['item']['product_code']??null)!=='club_month')throw new InvalidArgumentException('INVALID_CLUB_PLAN');
+            naClubPlan($body['item']['club_plan']);
+        }
         if($action==='wallet_status'){
             // The normal cabinet status endpoint also reconciles a signed-in
             // customer's pending card/SBP payment. No new payment is created.
@@ -417,9 +423,9 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             $byPeriod=[];
             foreach($periods->fetchAll(PDO::FETCH_ASSOC) as $row)
                 $byPeriod[$row['product_code']]=$row['expires_at'];
-            $prefs=$db->prepare("SELECT product_code,auto_renew,payment_method_id,consent_at,cancelled_at
-                FROM numi_subscription_settings
-                WHERE account_id=? AND product_code IN ('club_month','school_week')");
+            $prefs=$db->prepare("SELECT s.product_code,s.auto_renew,s.payment_method_id,s.consent_at,s.cancelled_at,o.amount_kopeks AS source_price
+                FROM numi_subscription_settings s LEFT JOIN numi_orders o ON o.id=s.source_order_id AND o.account_id=s.account_id
+                WHERE s.account_id=? AND s.product_code IN ('club_month','school_week')");
             $prefs->execute([$account['id']]);
             $byPref=[];
             foreach($prefs->fetchAll(PDO::FETCH_ASSOC) as $row)
@@ -437,6 +443,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 $enabled=naLiveRecurringAllowed($config)
                     && $attached && ($byPref[$code]['cancelled_at']??null)===null
                     && (bool)($byPref[$code]['auto_renew']??false);
+                if($code==='club_month'&&in_array((int)($byPref[$code]['source_price']??0),[100,49000,99000],true))$price=(int)$byPref[$code]['source_price'];
                 $subs[]=['product_code'=>$code,'active'=>$active,
                     'expires_at'=>$until,'price_kopeks'=>$price,
                     'auto_renew'=>$enabled,'renewal'=>$enabled?'provider':'manual',
@@ -445,6 +452,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                     'cancelled_at'=>$byPref[$code]['cancelled_at']??null];
             }
             $result['subscriptions']=$subs;
+            if($clubPlans)$result['club_plans']=array_values(naClubPlans());
             // Last receipt address belongs to this authenticated account only.
             // It is NOT a login identity and never verifies or links email.
             $mail=$db->prepare("SELECT receipt_email
@@ -460,13 +468,18 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
         // Card subscription payments require separate, recorded consent.
         // They never debit or credit the ordinary RUB wallet.
         if($action==='subscription_checkout'){
-            if(($body['auto_renew_consent']??null)!==true)
-                throw new InvalidArgumentException('REAL_SUBSCRIPTION_CONSENT_REQUIRED');
+            $plan=null;$auto=$body['auto_renew_consent']??null;
+            if(array_key_exists('club_plan',$body)){
+                if(!$clubPlans)throw new RuntimeException('CLUB_PLANS_NOT_ENABLED');
+                $plan=naClubPlan($body['club_plan'])['id'];
+                if(!is_bool($auto))throw new InvalidArgumentException('REAL_SUBSCRIPTION_CONSENT_REQUIRED');
+                naClubPlanAssertConsent(naClubPlan($plan),$auto);
+            }elseif($auto!==true)throw new InvalidArgumentException('REAL_SUBSCRIPTION_CONSENT_REQUIRED');
             $code=$body['product_code']??null;
-            if(!is_string($code))throw new InvalidArgumentException('INVALID_SUBSCRIPTION');
+            if(!is_string($code)||($plan!==null&&$code!=='club_month'))throw new InvalidArgumentException('INVALID_SUBSCRIPTION');
             $email=naRealWalletReceiptEmail($body['receipt_email']??null);
             $key=naWalletKey($body['request_key']??null);
-            $payment=naLiveSubscriptionStart($db,$account,$config,$code,$email,$key);
+            $payment=naLiveSubscriptionStart($db,$account,$config,$code,$email,$key,null,$plan,$auto);
             naReply(200,array_merge(['ok'=>true,'test'=>false],$payment));
         }
         if($action==='subscription_status'){
@@ -778,6 +791,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             'REAL_MATERIAL_NOT_READY','REAL_WALLET_FROZEN',
             'REAL_RECURRING_NOT_APPROVED','REAL_SUBSCRIPTION_PENDING_REVIEW',
             'REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED','REAL_SUBSCRIPTION_CONSENT_REVOKED',
+            'CLUB_PLANS_NOT_ENABLED','CLUB_ALREADY_ACTIVE','CLUB_DAY_NO_RENEWAL','REAL_SUBSCRIPTION_ALREADY_AUTO_RENEWING','REAL_SUBSCRIPTION_ORDER_CANCELED',
         ],true))naReply(409,['ok'=>false,'error'=>$e->getMessage()]);
         throw $e;
     }

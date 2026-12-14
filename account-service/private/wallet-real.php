@@ -496,7 +496,8 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
         $club=naRealWalletHasAccess($db,$account,'club_month','club');
         $item=naCatalogResolve($input,$club);
         if($prior){
-            if($prior['product_code']!==$item['product_code'] || $prior['resource_id']!==$item['resource_id'])
+            if($prior['product_code']!==$item['product_code'] || $prior['resource_id']!==$item['resource_id']
+                || (isset($input['club_plan'])&&(int)$prior['kopeks']!==$item['price_kopeks']))
                 throw new InvalidArgumentException('REAL_REQUEST_KEY_REUSED');
             $db->commit();
             return ['already_purchased'=>true,'entitlement_id'=>$prior['entitlement_id'],
@@ -507,12 +508,24 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
             $materialReady);
         $item=$quote['items'][0];
         $price=(int)$item['price_kopeks'];
+        if($item['product_code']==='club_month'&&(isset($input['club_plan'])||naClubPlansEnabled($config))){
+            if(isset($input['club_plan'])&&!naClubPlansEnabled($config))throw new RuntimeException('CLUB_PLANS_NOT_ENABLED');
+            if(isset($input['club_plan'])&&$confirmedPrice!==$price)throw new RuntimeException('REAL_PRICE_CHANGED');
+            if(($input['club_plan']??'month')==='day'&&$club)throw new RuntimeException('CLUB_ALREADY_ACTIVE');
+            $pending=$db->prepare("SELECT 1 FROM numi_orders WHERE account_id=? AND product_code='club_month' AND provider='real_subscription' AND status='pending' LIMIT 1");
+            $pending->execute([$account['id']]);
+            if($pending->fetchColumn())throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
+            $pref=$db->prepare("SELECT auto_renew FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month' FOR UPDATE");
+            $pref->execute([$account['id']]);
+            if((bool)$pref->fetchColumn())throw new RuntimeException('REAL_SUBSCRIPTION_ALREADY_AUTO_RENEWING');
+        }
         if($confirmedPrice!==null&&$price>$confirmedPrice)throw new RuntimeException('REAL_PRICE_CHANGED');
         if($item['kind']!=='subscription' && naRealWalletHasAccess($db,$account,$item['product_code'],$item['resource_id']))
             throw new RuntimeException('REAL_ALREADY_PURCHASED');
         if(!$quote['fulfillment_ready'] || $price<1
            || !in_array($item['kind'],['question','report','subscription'],true))
             throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+        if($item['kind']==='subscription'&&($input['use_bonus']??false)===true)throw new RuntimeException('REAL_PRICE_CHANGED');
         $split=nrCheckoutSplit($db,(string)$account['id'],$input,$price);
         $gross=$price;$price=$split['cash_kopeks'];
         $balance=naRealWalletBalance($db,$account['id'],true);
@@ -539,7 +552,7 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
             if($expiry && new DateTimeImmutable($expiry,new DateTimeZone('UTC'))>$starts)
                 $starts=new DateTimeImmutable($expiry,new DateTimeZone('UTC'));
         }
-        $expiry=naStoreExpiry($item['product_code'],$starts);
+        $expiry=$item['product_code']==='club_month'?naClubPlanExpiry($gross,$starts):naStoreExpiry($item['product_code'],$starts);
         $db->prepare("INSERT INTO numi_entitlements(id,account_id,order_id,product_code,resource_id,status,expires_at)
             VALUES(?,?,?,?,?,'active',?)")
             ->execute([$entitlementId,$account['id'],$orderId,$item['product_code'],$item['resource_id'],$expiry]);

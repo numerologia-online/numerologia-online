@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/referral-redemptions.php';
+require_once __DIR__.'/club-plans.php';
 /** Billing preferences only; access and expiry remain exclusively in numi_entitlements. */
 function naSubscriptionSchema(PDO $db): void {
     $db->exec("CREATE TABLE IF NOT EXISTS numi_subscription_settings (
@@ -139,9 +140,11 @@ function naLiveRecurringAllowed(array $config): bool {
         && $config['offset_receipt_vat_code']>=1
         && $config['offset_receipt_vat_code']<=12;
 }
-function naLiveSubscriptionItem(string $code): array {
+function naLiveSubscriptionItem(string $code,?string $clubPlan=null): array {
     if(!naSubscriptionCode($code))throw new InvalidArgumentException('INVALID_SUBSCRIPTION');
-    $item=naCatalogResolve(['product_code'=>$code],false);
+    $input=['product_code'=>$code];
+    if($clubPlan!==null){if($code!=='club_month')throw new InvalidArgumentException('INVALID_CLUB_PLAN');$input['club_plan']=$clubPlan;}
+    $item=naCatalogResolve($input,false);
     if(($item['kind']??null)!=='subscription' || ($item['price_kopeks']??0)<1)
         throw new RuntimeException('SUBSCRIPTION_PRODUCT_UNAVAILABLE');
     return $item;
@@ -151,8 +154,11 @@ function naLiveSubscriptionReceipt(array $config,string $code,int $kopeks,string
     $email=naRealWalletReceiptEmail($email);
     $vat=$config['offset_receipt_vat_code'];
     if($vat<1 || $vat>12)throw new RuntimeException('REAL_SUBSCRIPTION_VAT_NOT_REVIEWED');
-    $label=$code==='club_month'?'Подписка Нумерология онлайн, 1 месяц'
-        :'Самоучитель нумерологии, 7 дней';
+    $label=$code==='club_month'?match(naClubPlanFromPrice($kopeks)['id']){
+        'day'=>'Клуб Нумерология онлайн, 24 часа',
+        'max'=>'Клуб Максимум Нумерология онлайн, 1 месяц',
+        default=>'Подписка Нумерология онлайн, 1 месяц',
+    }:'Самоучитель нумерологии, 7 дней';
     return ['customer'=>['email'=>$email],'items'=>[[
         'description'=>$label,'quantity'=>1.0,
         'amount'=>['value'=>naStoreAmount($kopeks),'currency'=>'RUB'],
@@ -290,14 +296,17 @@ function naLiveSubscriptionRecoverUnlinked(
 /** Explicitly consented *initial* purchase, not a wallet top-up. */
 function naLiveSubscriptionStart(
     PDO $db,array $account,array $config,string $code,string $email,string $requestKey,
-    ?callable $testTransport=null
+    ?callable $testTransport=null,?string $clubPlan=null,bool $autoRenew=true
 ): array {
     if(!naLiveRecurringAllowed($config))throw new RuntimeException('REAL_RECURRING_NOT_APPROVED');
+    if($clubPlan!==null&&!naClubPlansEnabled($config))throw new RuntimeException('CLUB_PLANS_NOT_ENABLED');
+    if($clubPlan!==null)naClubPlanAssertConsent(naClubPlan($clubPlan),$autoRenew);
+    elseif(!$autoRenew)throw new InvalidArgumentException('REAL_SUBSCRIPTION_CONSENT_REQUIRED');
     if($code==='school_week')throw new RuntimeException('SUBSCRIPTION_PRODUCT_UNAVAILABLE');
-    $item=naLiveSubscriptionItem($code);
+    $item=naLiveSubscriptionItem($code,$clubPlan);
     $email=naRealWalletReceiptEmail($email);
     $key=naWalletKey($requestKey);
-    $hash=hash('sha256',json_encode(['real_subscription_v1',$code,$item['price_kopeks'],$email],JSON_THROW_ON_ERROR));
+    $hash=hash('sha256',json_encode([$autoRenew?'real_subscription_v1':'real_subscription_once_v1',$code,$item['price_kopeks'],$email],JSON_THROW_ON_ERROR));
     // Reconcile an earlier attempt before creating another order or charging again.
     $pending=$db->prepare("SELECT c.id,c.provider_payment_id,c.confirmation_url
         FROM numi_checkouts c JOIN numi_checkout_items i ON i.checkout_id=c.id
@@ -309,7 +318,30 @@ function naLiveSubscriptionStart(
     $earlier=$pending->fetch(PDO::FETCH_ASSOC);
     if($earlier){
         $earlierId=$earlier['id'];
-        if($earlier['provider_payment_id']===null){
+        if($code==='club_month'){
+            $previous=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
+            $consent=$db->prepare('SELECT version FROM numi_checkout_consents WHERE checkout_id=? AND product_code=?');
+            $consent->execute([$earlierId,$code]);$version=$consent->fetchColumn();
+            if((int)$previous['amount_kopeks']!==$item['price_kopeks'] || ($version!==false&&$version!==($autoRenew?'live-subscription-v1':'live-club-once-v1'))){
+                if($previous['provider_payment_id']!==null){
+                    $oldState=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                    if(in_array($oldState['status']??null,['cancelled','canceled','refunded'],true))$earlier=null;
+                    else throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
+                }else{
+                    if(naLiveSubscriptionAge($db,$previous['created_at'])<=23*3600)
+                        throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
+                    naLiveSubscriptionRecoverUnlinked($db,$config,$earlierId,$account['id']);
+                    $previous=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
+                    if($previous['provider_payment_id']!==null){
+                        $oldState=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
+                        if(!in_array($oldState['status']??null,['cancelled','canceled','refunded'],true))
+                            throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
+                    }elseif($previous['order_status']!=='cancelled')throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
+                    $earlier=null;
+                }
+            }
+        }
+        if($earlier && $earlier['provider_payment_id']===null){
             $old=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
             $age=naLiveSubscriptionAge($db,$old['created_at']);
             if($age>23*3600){
@@ -335,7 +367,7 @@ function naLiveSubscriptionStart(
                     naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
                 else return $retry;
             }
-        }else{
+        }elseif($earlier){
             $status=naLiveSubscriptionSync($db,$config,$earlierId,$account['id']);
             if(($status['status']??null)==='paid')
                 return ['checkout_id'=>$earlierId,'status'=>'succeeded',
@@ -368,6 +400,7 @@ function naLiveSubscriptionStart(
                 AND product_code=? AND provider='real_subscription' AND status='pending' LIMIT 1");
             $q->execute([$account['id'],$code]);
             if($q->fetchColumn())throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
+            if($clubPlan==='day'&&naRealWalletHasAccess($db,$account,'club_month','club'))throw new RuntimeException('CLUB_ALREADY_ACTIVE');
             $id=naUuid();$orderId=naUuid();
             $db->prepare('INSERT INTO numi_checkouts
                 (id,account_id,request_key,cart_hash,amount_kopeks) VALUES(?,?,?,?,?)')
@@ -380,8 +413,8 @@ function naLiveSubscriptionStart(
                 ->execute([$id,$orderId]);
             $db->prepare("INSERT INTO numi_checkout_consents
                 (checkout_id,product_code,consent_at,version,receipt_email)
-                VALUES(?,?,UTC_TIMESTAMP(),'live-subscription-v1',?)")
-                ->execute([$id,$code,$email]);
+                VALUES(?,?,UTC_TIMESTAMP(),?,?)")
+                ->execute([$id,$code,$autoRenew?'live-subscription-v1':'live-club-once-v1',$email]);
             $db->prepare("INSERT IGNORE INTO numi_subscription_settings
                 (account_id,product_code) VALUES(?,?)")->execute([$account['id'],$code]);
             $pref=$db->prepare("SELECT auto_renew FROM numi_subscription_settings
@@ -441,14 +474,16 @@ function naLiveSubscriptionCreatePayment(
         $pref->execute([$accountId,$code]);$state=$pref->fetch(PDO::FETCH_ASSOC);
         if(!$state || $state['cancelled_at']!==null)
             throw new RuntimeException('REAL_SUBSCRIPTION_CONSENT_REVOKED');
-        $consent=$db->prepare("SELECT receipt_email FROM numi_checkout_consents
-            WHERE checkout_id=? AND product_code=? AND version='live-subscription-v1'");
-        $consent->execute([$checkoutId,$code]);$firstEmail=$consent->fetchColumn();
-        $initial=$firstEmail!==false;
+        $consent=$db->prepare("SELECT receipt_email,version FROM numi_checkout_consents
+            WHERE checkout_id=? AND product_code=? AND version IN ('live-subscription-v1','live-club-once-v1')");
+        $consent->execute([$checkoutId,$code]);$first=$consent->fetch(PDO::FETCH_ASSOC);
+        $initial=$first!==false;
+        $oneOff=$initial&&$first['version']==='live-club-once-v1';
+        if($code==='club_month'&&(int)$checkout['amount_kopeks']===100&&!$oneOff)throw new RuntimeException('CLUB_DAY_NO_RENEWAL');
         if($initial){
             if($renewMethod!==null || $state['source_order_id']!==$checkout['order_id'])
                 throw new RuntimeException('REAL_SUBSCRIPTION_INVALID_MODE');
-            $email=naRealWalletReceiptEmail($firstEmail);
+            $email=naRealWalletReceiptEmail($first['receipt_email']);
         }else{
             if(!(bool)$state['auto_renew']
                 || !is_string($state['payment_method_id'])
@@ -467,7 +502,7 @@ function naLiveSubscriptionCreatePayment(
         ];
         if($initial){
             $payload['payment_method_data']=['type'=>'bank_card'];
-            $payload['save_payment_method']=true;
+            $payload['save_payment_method']=!$oneOff;
             $payload['confirmation']=['type'=>'redirect',
                 'return_url'=>naPublicOrigin().'/?account=1&subscription_checkout='.$checkoutId];
         }else{
@@ -547,7 +582,7 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
             }
             $db->prepare("UPDATE numi_subscription_settings
                 SET auto_renew=0,payment_method_id=NULL,cancelled_at=UTC_TIMESTAMP()
-                WHERE account_id=? AND product_code=?")->execute([$accountId,$code]);
+                WHERE account_id=? AND product_code=? AND source_order_id=?")->execute([$accountId,$code,$fresh['order_id']]);
             $db->commit();
             return ['checkout_id'=>$checkoutId,'status'=>$status,'auto_renew'=>false];
         }
@@ -564,7 +599,7 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
             if(is_string($oldUntil) && $oldUntil!=='' &&
                 new DateTimeImmutable($oldUntil,new DateTimeZone('UTC'))>$start)
                 $start=new DateTimeImmutable($oldUntil,new DateTimeZone('UTC'));
-            $expires=naStoreExpiry($code,$start);
+            $expires=$code==='club_month'?naClubPlanExpiry((int)$fresh['amount_kopeks'],$start):naStoreExpiry($code,$start);
             $db->prepare("UPDATE numi_orders SET status='paid',verified_at=UTC_TIMESTAMP()
                 WHERE id=? AND status='pending'")->execute([$fresh['order_id']]);
             $db->prepare("INSERT IGNORE INTO numi_entitlements
@@ -572,13 +607,13 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                 VALUES(?,?,?,?,?,'active',?)")
                 ->execute([naUuid(),$accountId,$fresh['order_id'],$code,$fresh['resource_id'],$expires]);
             if($code==='club_month')nrClubSubscriptionGrant($db,$accountId,$fresh['order_id']);
-            $consent=$db->prepare("SELECT receipt_email,consent_at FROM numi_checkout_consents
-                WHERE checkout_id=? AND product_code=? AND version='live-subscription-v1'");
+            $consent=$db->prepare("SELECT receipt_email,consent_at,version FROM numi_checkout_consents
+                WHERE checkout_id=? AND product_code=? AND version IN ('live-subscription-v1','live-club-once-v1')");
             $consent->execute([$checkoutId,$code]);$first=$consent->fetch(PDO::FETCH_ASSOC);
             if($first){
                 $method=$payment['payment_method']??[];
                 $savedId=$method['id']??null;
-                $valid=($method['saved']??null)===true
+                $valid=$first['version']==='live-subscription-v1' && ($code!=='club_month'||naClubPlanFromPrice((int)$fresh['amount_kopeks'])['recurring']) && ($method['saved']??null)===true
                     && ($method['type']??null)==='bank_card'
                     && is_string($savedId)
                     && preg_match('/^[A-Za-z0-9-]{1,191}$/D',$savedId)===1;
@@ -595,8 +630,8 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                     // or user revoked consent while the initial payment was pending.
                     $db->prepare("UPDATE numi_subscription_settings
                         SET auto_renew=0,payment_method_id=NULL,source_order_id=?
-                        WHERE account_id=? AND product_code=?")
-                        ->execute([$fresh['order_id'],$accountId,$code]);
+                        WHERE account_id=? AND product_code=? AND source_order_id=?")
+                        ->execute([$fresh['order_id'],$accountId,$code,$fresh['order_id']]);
                 }
             }else{
                 // A renewal never grants fresh consent or reactivates a cancelled card.
@@ -629,6 +664,15 @@ function naLiveSubscriptionRenewIntent(PDO $db,array $config,string $accountId,s
             || !is_string($setting['payment_method_id']) || $setting['payment_method_id']===''
             || !is_string($setting['source_order_id'])){
             $db->commit();return null;
+        }
+        if($code==='club_month'){
+            $source=$db->prepare("SELECT amount_kopeks FROM numi_orders WHERE id=? AND account_id=?
+                AND product_code='club_month' AND status='paid' AND verified_at IS NOT NULL AND provider='real_subscription'");
+            $source->execute([$setting['source_order_id'],$accountId]);$sourcePrice=$source->fetchColumn();
+            if($sourcePrice===false){$db->commit();return null;}
+            $plan=naClubPlanFromPrice((int)$sourcePrice);
+            if(!$plan['recurring']){$db->commit();return null;}
+            $item['price_kopeks']=$plan['price_kopeks'];
         }
         $email=naRealWalletReceiptEmail($setting['receipt_email']);
         $q=$db->prepare("SELECT MAX(e.expires_at) FROM numi_entitlements e
