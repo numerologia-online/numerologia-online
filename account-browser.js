@@ -770,7 +770,7 @@
     const plans=Array.isArray(response?.club_plans)&&response.club_plans.length===3;
     const planAccount=current?.id;
     if(plans||document.getElementById('numi-club-plan-list')?.dataset.initialized){
-      void import('/club-plans.js?v=20261214-8').then(m=>{
+      void import('/club-plans.js?v=20261215-bonus').then(m=>{
         if(current?.id!==planAccount)return;
         m.renderClubPlans(response?{...response,linked_receipt_email:current?.email_verified===true?current.email:null,saved_receipt_email:savedReceipt(planAccount)}:response,{request,accountId:planAccount,onPaid:async()=>{
           await refreshWalletBadge();void refreshReferral(true);window.dispatchEvent(new Event('numi:club-activated'));
@@ -797,7 +797,7 @@
       }
       if(entry.code==='club_month'){
         const title=document.getElementById('numi-club-subscription-title');
-        if(title)title.textContent=info.active===true?(info.price_kopeks===100?'Клуб на сутки — 1 ₽':info.price_kopeks===99000?'Клуб Максимум — 990 ₽ в месяц':'Клуб — 490 ₽ в месяц'):'Клуб';
+        if(title)title.textContent=info.active===true?(info.price_kopeks===100?'Клуб на сутки — 1 ₽':info.price_kopeks===99000?'Клуб Премиум — 990 ₽ в месяц':'Клуб — 490 ₽ в месяц'):'Клуб';
       }
       const until=info.price_kopeks===100&&info.expires_at
         ?new Date(info.expires_at.replace(' ','T')+'Z').toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})
