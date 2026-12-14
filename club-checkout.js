@@ -114,8 +114,16 @@ function render(state){
         try{
           const session=await walletRequest("session");
           if(session.authenticated!==true||String(session.account?.id)!==state.accountId)throw Error("ACCOUNT_CHANGED");
-          const {key,value}=cardKey(state.accountId);
-          const result=await walletRequest("subscription_checkout",{product_code:"club_month",receipt_email:address,auto_renew_consent:true,request_key:value});
+          let {key,value}=cardKey(state.accountId);
+          let result;
+          try{
+            result=await walletRequest("subscription_checkout",{product_code:"club_month",receipt_email:address,auto_renew_consent:true,request_key:value});
+          }catch(error){
+            if(error?.message!=="REAL_SUBSCRIPTION_ORDER_CANCELED")throw error;
+            storageRemove(key);
+            ({key,value}=cardKey(state.accountId));
+            result=await walletRequest("subscription_checkout",{product_code:"club_month",receipt_email:address,auto_renew_consent:true,request_key:value});
+          }
           if(result.test!==false||!ID.test(result.checkout_id||""))throw Error("PURCHASE_UNCONFIRMED");
           if(!result.confirmation_url){
             const verified=await walletRequest("subscription_status",{checkout_id:result.checkout_id});
