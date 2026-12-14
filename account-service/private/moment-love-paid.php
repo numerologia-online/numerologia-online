@@ -241,86 +241,23 @@ function momPaidMaterial(string $resource): array {
     return ['title'=>$title,'sections'=>[['title'=>$title,'paragraphs'=>preg_split('/\n\s*\n/u',$text)]],
         'links'=>[],'pdf_available'=>false];
 }
-// A one-time welcome allowance; derived from verified orders, not wallet money.
+// Retired welcome allowance. Existing redeemed entitlements remain readable; no new gifts.
 function momClubGiftLimit(array $account): int {
-    $path=__DIR__.'/manual-club-question-grants-20261206.json';
-    if(!is_file($path)||is_link($path)||filesize($path)>4096)return 5;
-    $raw=file_get_contents($path);
-    if(!is_string($raw))return 5;
-    $limits=json_decode($raw,true);
-    if(!is_array($limits))return 5;
-    return ($limits[(string)($account['id']??'')]??null)===10?10:5;
+    return 0;
 }
 
 function momClubGiftRemaining(PDO $db,array $account): int {
-    $q=$db->prepare("SELECT (o.status='paid' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP()) AS eligible
-        FROM numi_orders o LEFT JOIN numi_entitlements e ON e.order_id=o.id AND e.account_id=o.account_id
-          AND e.product_code='club_month' AND e.resource_id='club'
-        WHERE o.account_id=? AND o.product_code='club_month' AND o.resource_id='club'
-          AND ((o.provider IN ('real_wallet','real_subscription') AND o.amount_kopeks>0) OR o.provider='referral_bonus') AND o.verified_at IS NOT NULL
-          AND (o.verified_at < '2026-12-12 14:50:52' OR EXISTS (SELECT 1 FROM numi_orders gifted
-              WHERE gifted.account_id=o.account_id AND gifted.provider='club_question_gift'
-                AND gifted.status='paid' AND gifted.verified_at IS NOT NULL))
-        ORDER BY o.verified_at,o.created_at,o.id LIMIT 1");
-    $q->execute([$account['id']]);
-    $eligible=(int)$q->fetchColumn()===1;
-    if(!$eligible){
-        // Fixed launch cohort: the earliest paid period covering the original welcome launch.
-        // Never advance this cutoff or select a later renewal.
-        $cutoff='2026-12-06 09:24:16';
-        $q=$db->prepare("SELECT (o.status='paid' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP()) AS eligible
-            FROM numi_orders o JOIN numi_entitlements e ON e.order_id=o.id AND e.account_id=o.account_id
-              AND e.product_code='club_month' AND e.resource_id='club'
-            WHERE o.account_id=? AND o.product_code='club_month' AND o.resource_id='club'
-              AND ((o.provider IN ('real_wallet','real_subscription') AND o.amount_kopeks>0) OR o.provider='referral_bonus') AND o.verified_at IS NOT NULL
-              AND o.verified_at<=? AND e.expires_at>?
-            ORDER BY e.expires_at,o.verified_at,o.id LIMIT 1");
-        $q->execute([$account['id'],$cutoff,$cutoff]);
-        if((int)$q->fetchColumn()!==1)return 0;
-    }
-    $q=$db->prepare("SELECT COUNT(*) FROM numi_orders WHERE account_id=? AND product_code='moment_question' AND provider='club_question_gift'");
-    $q->execute([$account['id']]);
-    return max(0,momClubGiftLimit($account)-(int)$q->fetchColumn());
+    return 0;
 }
 function momClubGiftQuote(PDO $db,array $account,array $quote): array {
-    if(($quote['product_code']??null)!=='moment_question'||($quote['ready']??false)!==true||($quote['owned']??false)||naTestOwner($account))return $quote;
-    $remaining=momClubGiftRemaining($db,$account);
-    if($remaining>0){
-        $quote['club_gift_remaining']=$remaining;
-        $quote['club_gift_limit']=momClubGiftLimit($account);
-        $quote['price_kopeks']=0;
-    }
+    unset($quote['club_gift_remaining'],$quote['club_gift_limit']);
     return $quote;
 }
 function momClubGiftRequestId(array $account,string $key): string {
     return hash('sha256',(string)$account['id']."\0".$key);
 }
 function momClubGiftRedeem(PDO $db,array $account,array $input,string $key,string $resource,array $material): array {
-    // All five claims share the existing account row lock. No debit or fiscal event.
-    $db->beginTransaction();
-    try{
-        $q=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
-        $q->execute([$account['id']]);
-        if(!$q->fetchColumn())throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-        $quote=naCatalogResolve($input,naRealWalletHasAccess($db,$account,'club_month','club'));
-        if(!momPaidReady($quote)||$quote['resource_id']!==$resource)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-        if(naRealWalletHasAccess($db,$account,'moment_question',$resource))throw new RuntimeException('REAL_ALREADY_PURCHASED');
-        if(momClubGiftRemaining($db,$account)<1)throw new RuntimeException('REAL_PRICE_CHANGED');
-        $fresh=momPaidMaterial($resource);
-        if(empty($fresh['sections'])||$fresh!==$material)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-        $order=naUuid();$entitlement=naUuid();
-        $db->prepare("INSERT INTO numi_orders(id,account_id,product_code,resource_id,amount_kopeks,provider,provider_payment_id,status,verified_at)
-            VALUES(?,?,'moment_question',?,0,'club_question_gift',?,'paid',UTC_TIMESTAMP())")
-            ->execute([$order,$account['id'],$resource,momClubGiftRequestId($account,$key)]);
-        $db->prepare("INSERT INTO numi_entitlements(id,account_id,order_id,product_code,resource_id,status,expires_at)
-            VALUES(?,?,?,'moment_question',?,'active',NULL)")
-            ->execute([$entitlement,$account['id'],$order,$resource]);
-        $remaining=momClubGiftRemaining($db,$account);
-        $balance=naRealWalletBalance($db,$account['id']);
-        $db->commit();
-        return ['already_purchased'=>false,'entitlement_id'=>$entitlement,'balance_kopeks'=>$balance,'price_kopeks'=>0,
-            'club_gift_remaining'=>$remaining,'club_gift_limit'=>momClubGiftLimit($account),'material'=>$material];
-    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+    throw new RuntimeException('REAL_PRICE_CHANGED');
 }
 
 function momPaidPurchase(PDO $db,array $account,array $config,array $input,string $key,int $confirmed,?callable $generate=null): array {

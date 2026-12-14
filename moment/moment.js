@@ -363,8 +363,7 @@
     }catch(_){loveSales=false;}
     finally{
       salesChecked=true;
-      const note=document.querySelector('.moment-preview-status');
-      if(note)note.textContent=loveSales?'Цена за ответ. Любовь и чувства: 25 вопросов доступны.':'Цена за ответ. Доступность разделов уточняется.';
+
       if(catalog){
         updateTopicLabels();
         if(active==='love'&&!panel.hidden&&!ownerMode)renderQuestions();
