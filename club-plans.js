@@ -49,7 +49,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
 #numi-club-plan-list[hidden],#numi-club-plan-list [hidden]{display:none!important}
 #numi-club-plan-list .ncp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:100%;align-items:stretch}
 #numi-club-plan-list .ncp-card{display:flex;flex-direction:column;align-items:center;min-width:0;box-sizing:border-box;border:1px solid #d5dfd4;border-radius:12px;padding:10px 3px 7px;background:#fff;text-align:center;color:#173f30}
-#numi-club-plan-list .ncp-max{border-color:#b89a58;background:#fffcf3}
+#numi-club-plan-list .ncp-max{border:2px solid #d5a12c;padding:9px 2px 6px;background:linear-gradient(165deg,#fff1ad 0%,#ffdf78 58%,#fff5ce 100%);box-shadow:0 2px 8px #ad771b33}
 #numi-club-plan-list .ncp-title{display:flex;align-items:center;justify-content:center;min-height:32px;font:700 clamp(10px,2.9vw,15px)/1.15 system-ui;margin:0 0 4px;overflow-wrap:anywhere}
 #numi-club-plan-list .ncp-price{font:800 clamp(18px,5.9vw,32px)/1.1 system-ui;margin:0;white-space:nowrap;letter-spacing:-.045em}
 #numi-club-plan-list .ncp-period{font:400 11px/1.2 system-ui;margin:4px 0 8px}
@@ -58,6 +58,10 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
 #numi-club-plan-list .ncp-small{font:500 10px/1.2 system-ui;display:block;margin-top:3px}
 #numi-club-plan-list .ncp-day-copy{font:650 10px/1.25 system-ui}
 #numi-club-plan-list .ncp-button{width:100%;box-sizing:border-box;border:0;border-radius:8px;min-height:44px;padding:6px 2px;margin:0;background:#214b39;color:#fff;font:650 clamp(10px,2.8vw,14px)/1.2 system-ui;white-space:normal;overflow-wrap:anywhere}
+#numi-club-plan-list .ncp-max .ncp-price{font-size:clamp(20px,6.6vw,35px);font-weight:900;color:#173f30;letter-spacing:-.055em}
+#numi-club-plan-list .ncp-max .ncp-benefit{background:#c70b20;color:#fff;border-radius:8px;box-sizing:border-box;padding:5px 1px;min-height:49px}
+#numi-club-plan-list .ncp-max .ncp-bonus{color:#fff;font-size:clamp(19px,5.8vw,30px);font-weight:900;letter-spacing:-.055em}
+#numi-club-plan-list .ncp-max .ncp-small{color:#fff;font-weight:650;line-height:1.15}
 #numi-club-plan-list .ncp-card .ncp-button{margin-top:auto}
 #numi-club-plan-list .ncp-button:disabled{opacity:.55}
 #numi-club-plan-list .ncp-button[aria-expanded=true]{outline:2px solid #b89a58;outline-offset:1px}

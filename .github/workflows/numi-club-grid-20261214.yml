@@ -1,4 +1,4 @@
-name: Publish compact three-column Club tariff layout
+name: Publish Club Maximum visual highlight
 on:
   push:
     branches: [main]
@@ -27,6 +27,7 @@ jobs:
           grep -Fq 'forms.append(form)' club-plans.js
           grep -Fq "pay.textContent='Оплатить '+money(plan.price_kopeks)" club-plans.js
           grep -Fq "el('button','Оплатить с баланса'" club-plans.js
+          grep -Fq '.ncp-max .ncp-benefit{background:#c70b20' club-plans.js
           python3 -m py_compile scripts/publish-club-grid-20261214.py
       - name: Publish only interface files and verify live site
         env:
