@@ -743,6 +743,21 @@
     });
   }
   function renderSubscriptions(response){
+    const plans=Array.isArray(response?.club_plans)&&response.club_plans.length===3;
+    const planAccount=current?.id;
+    if(plans||document.getElementById('numi-club-plan-list')?.dataset.initialized){
+      void import('/club-plans.js?v=20261214-2').then(m=>{
+        if(current?.id!==planAccount)return;
+        m.renderClubPlans(response,{request,accountId:planAccount,onPaid:async()=>{
+          await refreshWalletBadge();void refreshReferral(true);window.dispatchEvent(new Event('numi:club-activated'));
+        }});
+        const url=new URL(location.href);
+        if(plans&&url.searchParams.get('club_plans')==='1'){
+          overview.querySelector('[data-account-panel="prices"]')?.click();
+          url.searchParams.delete('club_plans');history.replaceState(null,'',url.pathname+url.search+url.hash);
+        }
+      }).catch(()=>{});
+    }
     const subs=Array.isArray(response?.subscriptions)?response.subscriptions:[];
     for(const entry of subscriptionEntries){
       const info=subs.find(item=>item?.product_code===entry.code);
@@ -756,7 +771,13 @@
         const ui=subscriptionAutopay.get(entry.code);
         if(ui){ui.available=false;ui.payAuto.disabled=true;ui.row.hidden=true;}continue;
       }
-      const until=subscriptionUntil(info.expires_at);
+      if(entry.code==='club_month'){
+        const title=document.getElementById('numi-club-subscription-title');
+        if(title)title.textContent=info.active===true?(info.price_kopeks===100?'Клуб на сутки — 1 ₽':info.price_kopeks===99000?'Клуб Максимум — 990 ₽ в месяц':'Клуб — 490 ₽ в месяц'):'Клуб';
+      }
+      const until=info.price_kopeks===100&&info.expires_at
+        ?new Date(info.expires_at.replace(' ','T')+'Z').toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})
+        :subscriptionUntil(info.expires_at);
       status.textContent=info.active===true
         ?"Активна"+(until?" до "+until:"")+
           (info.auto_renew===true?" · автопродление включено":
@@ -765,11 +786,12 @@
       renew.textContent=info.active===true
         ?"Продлить с баланса"
         :"Разовая оплата с баланса";
+      if(plans&&entry.code==='club_month')renew.textContent='Выбрать тариф';
       renew.disabled=subscriptionBusy;
       const auto=subscriptionAutopay.get(entry.code);
       if(auto){
         auto.available=info.recurring_available===true;
-        auto.row.hidden=walletMode!=="live"||info.auto_renew===true;
+        auto.row.hidden=(plans&&entry.code==='club_month')||walletMode!=="live"||info.auto_renew===true;
         auto.payAuto.disabled=!auto.available||subscriptionBusy;
 
       }
@@ -781,11 +803,11 @@
     }
     const clubNote=document.getElementById("numi-personal-club-price-note");
     if(clubNote){
-      clubNote.textContent=response.club_active===true
+      clubNote.textContent=response?.club_active===true
         ?"Подписка активна. Клубные цены уже действуют."
         :"Клубные цены действуют при активной подписке.";
     }
-    document.documentElement.classList.toggle("numi-club-active",response.club_active===true);
+    document.documentElement.classList.toggle("numi-club-active",response?.club_active===true);
   }
   function subscriptionMessage(message){
     if(subscriptionFeedback)subscriptionFeedback.textContent=message;
@@ -805,12 +827,13 @@
           ?"Автопродление активно. Отключить его можно в личном кабинете."
           :"Автопродление не включено; доступ оплачен.")
         :state==="pending_receipt"?"Платёж принят, ожидаем регистрацию чека."
-        :state==="canceled"?"Оплата подписки отменена."
+        :["canceled","cancelled"].includes(state)?"Оплата подписки отменена."
         :state==="refunded"?"Оплата подписки возвращена."
         :"Проверяем подтверждение платежа ЮKassa.");
-      if(["paid","canceled","refunded"].includes(state)){
+      if(["paid","canceled","cancelled","refunded"].includes(state)){
         for(const entry of subscriptionEntries)
           sessionStorage.removeItem("numi-subscription-card-"+entry.code);
+        try{for(const key of Object.keys(sessionStorage))if(key.startsWith('numi-club-plan-v1:'+current?.id+':card:'))sessionStorage.removeItem(key);}catch(_){}
         params.delete("subscription_checkout");
         history.replaceState(null,"",location.pathname+
           (params.toString()?"?"+params:"")+location.hash);
@@ -825,6 +848,9 @@
   for(const entry of subscriptionEntries){
     document.getElementById("numi-"+entry.short+"-subscription-renew")?.addEventListener("click",async()=>{
       if(subscriptionBusy||!current)return;
+      if(entry.code==='club_month'&&document.getElementById('numi-club-plan-list')?.dataset.enabled==='1'){
+        overview.querySelector('[data-account-panel="prices"]')?.click();return;
+      }
       subscriptionBusy=true;subscriptionMessage("Проверяем цену и баланс…");
       try{
         const module=await import("/wallet-client.js?v=reports-bonus-20261130");
@@ -912,7 +938,7 @@
       walletFeedback.hidden=!walletPaymentNotice;
       walletFeedback.textContent=walletPaymentNotice;
       renderSubscriptions(response);
-      if(response.club_active===true){
+      if(response?.club_active===true){
         const expiry=typeof response.club_expires_at==="string"
           ? new Date(response.club_expires_at.replace(" ","T")+"Z") : null;
         const until=expiry&&!Number.isNaN(expiry.getTime())

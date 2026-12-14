@@ -28,6 +28,8 @@ export async function readClub(request=walletRequest){
   const wallet=await request("wallet_status");
   const balance=Number(wallet.balance_kopeks);
   if(typeof wallet.test!=="boolean"||!integer(balance)||typeof wallet.club_active!=="boolean")throw Error("WALLET_UNAVAILABLE");
+  const plans=wallet.test===false&&Array.isArray(wallet.club_plans)&&wallet.club_plans.length===3;
+  if(plans)return {accountId,balance,active:wallet.club_active,plans:true,test:false,expires:wallet.club_expires_at||null};
   const expires=wallet.club_expires_at||wallet.subscriptions?.find(s=>s.product_code==="club_month"&&s.active===true)?.expires_at||null;
   const recurringAvailable=wallet.subscriptions?.some(s=>s.product_code==="club_month"&&s.recurring_available===true)===true;
   if(wallet.club_active)return {accountId,balance,active:true,expires,test:wallet.test};
@@ -83,6 +85,10 @@ function openTopup(state){
 function render(state){
   body.replaceChildren();
   if(state.test)text("Тестовый режим · без настоящих списаний","ncc-muted");
+  if(state.plans){
+    text(state.active?'Клуб уже подключён. Можно посмотреть условия и управлять подпиской.':'Три тарифа Клуба: сутки за 1 ₽ без автопродления, месяц за 490 ₽ с 490 бонусами, Максимум за 990 ₽ с 2 000 бонусами.');
+    button('Посмотреть все тарифы',()=>{modal.close();location.assign('/?account=1&club_plans=1');});return;
+  }
   if(state.active){
     showBalance(state.balance);
     const until=expiryLabel(state.expires);
