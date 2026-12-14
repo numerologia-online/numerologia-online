@@ -345,7 +345,9 @@
     walletFeedback.hidden=false;
     walletFeedback.textContent="Не удалось открыть преимущества клуба.";
   });
-  clubLine.append(clubText,clubJoin);
+  const clubRemaining=document.createElement("strong");
+  clubRemaining.style.cssText="display:block;color:#c70b20;font:750 15px/1.35 system-ui;text-align:center;margin:3px 0";
+  clubRemaining.hidden=true;clubLine.append(clubText,clubRemaining,clubJoin);
   const ledger=document.createElement("ul");ledger.className="numi-wallet-operations";ledger.hidden=true;
   const walletFeedback=document.createElement("p");walletFeedback.className="numi-wallet-feedback";walletFeedback.hidden=true;
   walletBadge.append(walletMain,clubLine,walletLinks,ledger,walletFeedback);
@@ -742,7 +744,29 @@
       timeZone:"UTC",day:"numeric",month:"long",year:"numeric"
     });
   }
+  let lastClubExpiry=null;
+  function paintClubRemaining(){
+    const label=lastClubExpiry?globalThis.numiClubRemaining?.(lastClubExpiry)||"":"";
+    clubRemaining.textContent=label;clubRemaining.hidden=!label;
+    for(const node of dialog.querySelectorAll("[data-club-remaining]")){
+      node.textContent=label;node.hidden=!label;
+    }
+  }
+  dialog.addEventListener("click",event=>{
+    if(event.target.closest?.("[data-account-panel],[data-account-back]"))paintClubRemaining();
+  });
   function renderSubscriptions(response){
+    lastClubExpiry=response?.club_active===true
+      ?response.club_expires_at||response.subscriptions?.find(s=>s.product_code==="club_month"&&s.active===true)?.expires_at||null:null;
+    const summary=dialog.querySelector('[data-account-content="club"] .account-plan-summary');
+    if(summary){
+      const title=summary.querySelector("strong"),desc=summary.querySelector("p:not([data-club-remaining])");
+      if(title)title.textContent=response?.club_active===true?"Клуб активен":response&&Number(response.pending_subscriptions)>0?"Проверяем оплату":response?"Клуб не подключён":"Проверяем подписку";
+      if(desc)desc.textContent=response?.club_active===true
+        ?(lastClubExpiry?"Доступ до "+new Date(lastClubExpiry.replace(" ","T")+"Z").toLocaleString("ru-RU",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}):"Клубные цены действуют.")
+        :response&&Number(response.pending_subscriptions)>0?"Повторно оплачивать не нужно, если деньги уже списаны.":"Здесь отображается срок оплаченного доступа.";
+    }
+    paintClubRemaining();
     const plans=Array.isArray(response?.club_plans)&&response.club_plans.length===3;
     const planAccount=current?.id;
     if(plans||document.getElementById('numi-club-plan-list')?.dataset.initialized){

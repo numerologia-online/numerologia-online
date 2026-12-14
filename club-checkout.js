@@ -1,5 +1,6 @@
 /* One Club checkout for every section. Uses the existing verified account and wallet API. */
 import {walletRequest} from "/wallet-client.js?v=reports-bonus-20261130";
+import "/club-remaining.js?v=20261214-1";
 const PRODUCT=Object.freeze({product_code:"club_month"});
 const RETURN_KEY="numi-club-topup-return-v1";
 const ID=/^[a-f0-9-]{36}$/i;
@@ -85,6 +86,10 @@ function openTopup(state){
 function render(state){
   body.replaceChildren();
   if(state.test)text("Тестовый режим · без настоящих списаний","ncc-muted");
+  if(state.active){
+    const remaining=globalThis.numiClubRemaining?.(state.expires);
+    if(remaining){const line=text(remaining);line.style.cssText="color:#c70b20;font-weight:750;font-size:16px";}
+  }
   if(state.plans){
     text(state.active?'Клуб уже подключён. Можно посмотреть условия и управлять подпиской.':'Три тарифа Клуба: сутки за 1 ₽ без автопродления, месяц за 490 ₽ с 490 бонусами, Максимум за 990 ₽ с 2 000 бонусами.');
     button('Посмотреть все тарифы',()=>{modal.close();location.assign('/?account=1&club_plans=1');});return;

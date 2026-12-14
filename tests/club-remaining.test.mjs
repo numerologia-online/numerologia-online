@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import '../club-remaining.js';
+const f=globalThis.numiClubRemaining,now=Date.parse('2026-12-14T10:00:00Z');
+assert.equal(f('2026-12-15 09:45:00',now),'Осталось 23 ч 45 мин');
+assert.equal(f('2027-01-13 12:05:00',now),'Осталось 30 дн. 2 ч 5 мин');
+assert.equal(f('2026-12-14 10:00:30',now),'Осталось меньше 1 мин');
+assert.equal(f('2026-12-14 10:00:00',now),'');
+assert.equal(f(null,now),'');
+assert.equal(f('invalid',now),'');
+assert.equal(f('2026-12-14T14:10:00+04:00',now),'Осталось 10 мин');
+console.log('Club remaining time tests passed');
