@@ -717,7 +717,7 @@ function naCatalogResolve(array $input,bool $club): array {
             || !is_bool($meta['ready']??null))
             throw new InvalidArgumentException('UNKNOWN_QUESTION');
         $tier=$meta['tier'];$isPreview=$meta['free'];$isReady=$meta['ready'];
-        $prices=[10=>[2000,1000],29=>[3900,1900],49=>[7900,3900]];
+        $prices=[10=>[4000,1900],29=>[6000,2900],49=>[7900,3900]];
         $price=$isPreview?0:($club?$prices[$tier][1]:$prices[$tier][0]);
         $resource='redflag:'.$category.':'.$question.':'.$date;
         $kind='question';

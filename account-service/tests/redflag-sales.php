@@ -9,7 +9,7 @@ foreach(naRedFlagCatalog() as $c=>$questions)foreach($questions as $id=>$q){
     checkSales($q['ready']===true,'not ready '.$c.'/'.$id);
     foreach([false,true] as $club){
         $item=['product_code'=>'redflag_question','category'=>$c,'question_id'=>$id,'birth_date'=>'1988-07-15','price_kopeks'=>1];
-        $quote=naCatalogResolve($item,$club);$prices=[10=>[2000,1000],29=>[3900,1900],49=>[7900,3900]];
+        $quote=naCatalogResolve($item,$club);$prices=[10=>[4000,1900],29=>[6000,2900],49=>[7900,3900]];
         checkSales($quote['price_kopeks']===($q['free']?0:$prices[$q['tier']][$club?1:0]),'price');
         checkSales(naCartResolve([$item],$club,static fn()=>false,[],static fn()=>true)['fulfillment_ready']===!$q['free'],'free/paid');
     }

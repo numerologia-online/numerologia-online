@@ -752,7 +752,7 @@ const ensureAnswerResolved = (question, state, {forceNew = false} = {}) => {
   });
 };
 
-// Prices are explicit pairs: keep the agreed 39/19 and 79/39 rounding.
+// Prices are explicit pairs: 40/19, 60/29 and 79/39.
 // Do not infer club status from a badge, email, or local storage.
 let activeClubMember=null; // null = guest / status not yet verified.
 async function refreshClubPrices(){
@@ -783,8 +783,8 @@ window.addEventListener("numi:account-session-changed",()=>{void refreshClubPric
 void refreshClubPrices();
 
 const REDFLAG_PRICE_PAIRS = {
-  10: { regular: 20, subscription: 10 },
-  29: { regular: 39, subscription: 19 },
+  10: { regular: 40, subscription: 19 },
+  29: { regular: 60, subscription: 29 },
   49: { regular: 79, subscription: 39 }
 };
 const priceStyles = document.createElement("style");
