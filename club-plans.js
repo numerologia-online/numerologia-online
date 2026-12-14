@@ -115,9 +115,9 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     const check=el('input');check.type='checkbox';check.checked=plan.recurring;
     const label=el('label');label.append(check,document.createTextNode(' Автопродление '+money(plan.price_kopeks)+' каждый месяц до отмены. Способ оплаты сохраняет ЮKassa. Отключить можно в личном кабинете.'));
     const pay=el('button','','ncp-button');pay.type='button';
-    const update=()=>{pay.textContent=check.checked?'Оплатить '+money(plan.price_kopeks)+' с автопродлением':'Разово оплатить '+money(plan.price_kopeks)+' через ЮKassa';};
+    const update=()=>{pay.textContent='Оплатить '+money(plan.price_kopeks);};
     check.addEventListener('change',update);update();
-    const wallet=el('button','Разово с денежного баланса (без автопродления)','ncp-button ncp-secondary');wallet.type='button';
+    const wallet=el('button','Оплатить с баланса','ncp-button ncp-secondary');wallet.type='button';
     const canWallet=Number.isSafeInteger(balance)&&balance>=plan.price_kopeks;
     wallet.disabled=!canWallet;
     const perform=async(mode)=>{
@@ -154,7 +154,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     };
     pay.addEventListener('click',()=>void perform('card'));
     wallet.addEventListener('click',()=>void perform('wallet'));
-    form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)),email);if(plan.recurring)form.append(label);form.append(pay,wallet);
+    form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)),email);if(plan.recurring)form.append(label);form.append(pay,wallet);if(plan.recurring)form.append(el('p','При оплате с денежного баланса доступ продлевается разово, без автопродления.'));
     if(!canWallet)form.append(el('p','Для оплаты с баланса недостаточно живых денег. Можно оплатить напрямую через ЮKassa.'));
     form.append(el('p','Подписка оплачивается только живыми деньгами. Бонусы не списываются.'));
     form.append(note);card.append(choose);grid.append(card);forms.append(form);

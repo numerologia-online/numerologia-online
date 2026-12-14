@@ -25,6 +25,8 @@ jobs:
           grep -Fq 'grid-template-columns:repeat(3,minmax(0,1fr))' club-plans.js
           grep -Fq 'Экспериментальный тариф' club-plans.js
           grep -Fq 'forms.append(form)' club-plans.js
+          grep -Fq "pay.textContent='Оплатить '+money(plan.price_kopeks)" club-plans.js
+          grep -Fq "el('button','Оплатить с баланса'" club-plans.js
           python3 -m py_compile scripts/publish-club-grid-20261214.py
       - name: Publish only interface files and verify live site
         env:
