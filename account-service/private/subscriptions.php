@@ -183,6 +183,17 @@ function naLiveSubscriptionCheckoutData(PDO $db,string $checkoutId,string $accou
     if(!$row)throw new RuntimeException('REAL_SUBSCRIPTION_CHECKOUT_NOT_FOUND');
     return $row;
 }
+/** TIMESTAMP is returned in the MySQL session timezone, while PHP uses UTC. */
+function naLiveSubscriptionClockOffset(PDO $db): int {
+    if($db->getAttribute(PDO::ATTR_DRIVER_NAME)!=='mysql')return 0;
+    $seconds=(int)$db->query('SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW())')->fetchColumn();
+    if(abs($seconds)>14*3600)throw new RuntimeException('REAL_SUBSCRIPTION_CLOCK_INVALID');
+    return $seconds;
+}
+function naLiveSubscriptionAge(PDO $db,string $createdAt): int {
+    $timestamp=(new DateTimeImmutable($createdAt,new DateTimeZone('UTC')))->getTimestamp();
+    return time()-$timestamp+naLiveSubscriptionClockOffset($db);
+}
 /** Exhaustively find a provider payment when a response was lost before its ID was saved. */
 function naLiveSubscriptionFindUnlinkedPayment(
     array $config,string $checkoutId,string $createdAt,?callable $testPage=null
@@ -234,7 +245,9 @@ function naLiveSubscriptionRecoverUnlinked(
     $checkout=naLiveSubscriptionCheckoutData($db,$checkoutId,$accountId);
     if($checkout['provider_payment_id']!==null)return;
     $payment=naLiveSubscriptionFindUnlinkedPayment(
-        $config,$checkoutId,$checkout['created_at']);
+        $config,$checkoutId,
+        gmdate('Y-m-d H:i:s',(new DateTimeImmutable($checkout['created_at'],new DateTimeZone('UTC')))
+            ->getTimestamp()-naLiveSubscriptionClockOffset($db)));
     if($payment!==null){
         naLiveSubscriptionPaymentCheck($payment,$checkout,[
             'provider'=>$checkout['provider'],'amount_kopeks'=>$checkout['order_amount'],
@@ -298,7 +311,7 @@ function naLiveSubscriptionStart(
         $earlierId=$earlier['id'];
         if($earlier['provider_payment_id']===null){
             $old=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
-            $age=time()-(new DateTimeImmutable($old['created_at'],new DateTimeZone('UTC')))->getTimestamp();
+            $age=naLiveSubscriptionAge($db,$old['created_at']);
             if($age>23*3600){
                 naLiveSubscriptionRecoverUnlinked($db,$config,$earlierId,$account['id']);
                 $earlier=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
@@ -420,7 +433,7 @@ function naLiveSubscriptionCreatePayment(
                 'confirmation_url'=>$checkout['confirmation_url'],
                 'reused'=>true,'status'=>'pending'];
         }
-        $age=time()-(new DateTimeImmutable($checkout['created_at'],new DateTimeZone('UTC')))->getTimestamp();
+        $age=naLiveSubscriptionAge($db,$checkout['created_at']);
         if($age>23*3600 || $age<(-60))
             throw new RuntimeException('REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED');
         $pref=$db->prepare("SELECT auto_renew,payment_method_id,cancelled_at,receipt_email,source_order_id
