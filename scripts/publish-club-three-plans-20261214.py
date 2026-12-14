@@ -118,7 +118,27 @@ def main():
             shutil.copyfile("account-service/tests/club-three-plans-integration.php",tmp/"tests/club-three-plans-integration.php")
             for path,data in after.items():
                 if path.startswith("account-service/private/"):(tmp/"private"/path.split("/")[-1]).write_bytes(data)
-            env=dict(os.environ,NUMI_TEST_MYSQL_DSN="mysql:host=127.0.0.1;port=3306;dbname=numi_club_merge_test;charset=utf8mb4")
+            # The live core includes additional private source files not tracked in Git.
+            # Copy only literal sibling PHP dependencies missing from the test checkout.
+            # Never copy configs, credentials, data or customer records.
+            import re
+            pending=[tmp/"private"/p for p in PRIVATE]
+            scanned=set()
+            while pending:
+                dep=pending.pop()
+                if dep.name in scanned:continue
+                scanned.add(dep.name)
+                source=dep.read_text(encoding="utf-8")
+                for name in re.findall(r"__DIR__\s*\.\s*['\"]/([a-zA-Z0-9_-]+\.php)['\"]",source):
+                    target=tmp/"private"/name
+                    if not target.is_file():
+                        if any(word in name.lower() for word in ("config","secret","credential","password")):raise RuntimeError("PRIVATE_CONFIG_DEPENDENCY_REFUSED")
+                        data=read(private+name)
+                        lint(name,data);target.write_bytes(data)
+                        print("LIVE_TEST_DEPENDENCY",name,flush=True)
+                        pending.append(target)
+            env={k:v for k,v in os.environ.items() if not k.startswith("REG_FTP_")}
+            env["NUMI_TEST_MYSQL_DSN"]="mysql:host=127.0.0.1;port=3306;dbname=numi_club_merge_test;charset=utf8mb4"
             subprocess.run(["php",str(tmp/"tests/club-three-plans-integration.php")],env=env,check=True)
         backup=home+"/private/numi-club-three-plans-backup-"+stamp;ftp.mkd(backup)
         for path,data in before.items():

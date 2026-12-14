@@ -49,3 +49,5 @@ jobs:
 # Include isolated reader for reconciliation retries (no provider HTTP in tests).
 
 # Preserve independent live core changes with exact guarded edits.
+
+# Include existing live-only source dependencies in isolated merge test.
