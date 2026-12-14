@@ -1,9 +1,9 @@
 import ftplib,io,os,ssl,pathlib,subprocess,time,json
 from urllib.request import Request,urlopen
 DOMAIN="xn----8sbhhqijddjgdebdz2c2o.xn--p1ai"
-BASE="9739f253876a453dd166850398579a1c46b029ed"
+BASE="26fdc07cf328d92880fbcf460c367a59fcf592cb"
 PATHS=["club-plans.js","account-browser.js","index.html"]
-VERSION={"account-browser.js":("club-plans.js?v=20261214-6","club-plans.js?v=20261214-7"),"index.html":("account-browser.js?v=club-compact-payment-20261214","account-browser.js?v=club-receipt-email-20261214")}
+VERSION={"account-browser.js":("club-plans.js?v=20261214-7","club-plans.js?v=20261214-8"),"index.html":("account-browser.js?v=club-receipt-email-20261214","account-browser.js?v=club-bonus-label-20261214")}
 def http(path):
     with urlopen(Request("https://"+DOMAIN+"/"+path+"?club_grid="+str(time.time_ns()),headers={"Cache-Control":"no-cache","User-Agent":"Numi release verification"}),timeout=25) as r:
         if r.status!=200:raise RuntimeError("HTTP_STATUS "+path)

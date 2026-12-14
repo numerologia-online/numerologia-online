@@ -1,4 +1,4 @@
-name: Publish Club receipt email autofill
+name: Publish clearer Club bonus labels
 on:
   push:
     branches: [main]
@@ -31,6 +31,7 @@ jobs:
           grep -Fq "email,pay);" club-plans.js
           grep -Fq "if(plan.recurring)form.append(label);" club-plans.js
           grep -Fq "ncp-payment-note" club-plans.js
+          grep -Fq "el('span','Начислим','ncp-small ncp-credit-label'),el('div',money(plan.bonus_kopeks)" club-plans.js
           node --test tests/club-receipt-email.test.mjs
           python3 -m py_compile scripts/publish-club-grid-20261214.py
       - name: Publish only interface files and verify live site
