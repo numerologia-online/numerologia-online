@@ -865,6 +865,14 @@ function naServe(): never {
     } catch (JsonException|InvalidArgumentException $e) {
         naReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
     } catch (Throwable $e) {
+        if ($action==='subscription_checkout') {
+            $reason=$e->getMessage();
+            $safe=preg_match('/^[A-Z][A-Z0-9_]{2,100}$/D',$reason)===1
+                ? $reason : 'SUBSCRIPTION_SERVER_ERROR';
+            if ($e instanceof PDOException) $safe='SUBSCRIPTION_DATABASE_ERROR';
+            error_log('NUMI_SUBSCRIPTION_CHECKOUT:'.$safe.' '.get_class($e));
+            naReply(503,['ok'=>false,'error'=>$safe]);
+        }
         error_log('NUMI_ACCOUNT_SERVER:'.get_class($e));
         naReply(503,['ok'=>false,'error'=>'ACCOUNT_TEMPORARILY_UNAVAILABLE']);
     }
