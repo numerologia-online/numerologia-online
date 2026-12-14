@@ -1,0 +1,32 @@
+name: Publish Red Flag prices 40-19 60-29 79-39
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/numi-redflag-prices-20261214.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate approved prices and source syntax
+        run: |
+          set -euo pipefail
+          php -l account-service/private/core.php
+          node --input-type=module --check < redflag-feature.js
+          node --input-type=module --check < app.js
+          python3 -m py_compile scripts/publish-redflag-prices-20261214.py
+          grep -Fq '[10=>[4000,1900],29=>[6000,2900],49=>[7900,3900]]' account-service/private/core.php
+          grep -Fq '10: { regular: 40, subscription: 19 }' redflag-feature.js
+          grep -Fq '29: { regular: 60, subscription: 29 }' redflag-feature.js
+      - name: Publish targeted prices, back up, verify live and roll back on failure
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: python3 -u scripts/publish-redflag-prices-20261214.py
