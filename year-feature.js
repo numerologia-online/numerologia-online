@@ -373,21 +373,21 @@ form.addEventListener("submit", async (event) => {
     const monthYearEnergy = isBeforeBirthdayMonth ? energyBeforeBirthday : energyAfterBirthday;
     const monthEnergy = personalMonth(monthYearEnergy, calendarMonth);
     const month = { title: `Энергия ${monthEnergy}`, text: "Авторская карточка этой связки ещё готовится." };
-    const item = document.createElement("details");
-    item.className = "month-card";
+    const monthCard = document.createElement("details");
+    monthCard.className = "month-card";
     if (!hasVerifiedYearAccess() && !isFreeYearMonth(reportYearValue, calendarMonth)) {
-      item.classList.add("month-card--locked");
+      monthCard.classList.add("month-card--locked");
       const energyLabel = isBirthdayMonth
         ? personalMonth(energyBeforeBirthday, calendarMonth) + "→" + personalMonth(energyAfterBirthday, calendarMonth)
         : String(monthEnergy);
-      item.innerHTML = `<summary><span>${monthName}</span><strong>${energyLabel}</strong><i aria-hidden="true">🔒</i></summary>
+      monthCard.innerHTML = `<summary><span>${monthName}</span><strong>${energyLabel}</strong><i aria-hidden="true">🔒</i></summary>
         <div class="month-content"><div class="year-month-lock">
           <p class="year-month-lock-title">🔒 Прогноз на ${monthName.toLowerCase()} закрыт</p>
           <p>Прошедшие месяцы доступны бесплатно. Чтобы узнать о текущем и будущих месяцах, откройте полный разбор года.</p>
           <button class="year-paywall-open" type="button">Открыть полный разбор года</button>
         </div></div>`;
-      item.querySelector(".year-paywall-open").addEventListener("click", showYearPaywall);
-      monthContainer.append(item);
+      monthCard.querySelector(".year-paywall-open").addEventListener("click", showYearPaywall);
+      monthContainer.append(monthCard);
       continue;
     }
     if (isBirthdayMonth) {
@@ -399,19 +399,19 @@ form.addEventListener("submit", async (event) => {
       const afterFullLink = monthlyLinkFor(energyAfterBirthday, afterMonthEnergy);
       const beforeContent = beforeFullLink ? fullLinkMarkup(beforeFullLink, energyBeforeBirthday, beforeMonthEnergy) : `<p class="month-kicker">До ${formatDate(birthdayInReportYear)} · связка ${energyBeforeBirthday} × ${beforeMonthEnergy}</p><h3>${beforeMonth.title}</h3><p>${beforeMonth.text}</p>`;
       const afterContent = afterFullLink ? fullLinkMarkup(afterFullLink, energyAfterBirthday, afterMonthEnergy) : `<p class="month-kicker">С ${formatDate(birthdayInReportYear)} · связка ${energyAfterBirthday} × ${afterMonthEnergy}</p><h3>${afterMonth.title}</h3><p>${afterMonth.text}</p>`;
-      item.innerHTML = `<summary><span><small>Переход</small>${monthName}</span><strong>${beforeMonthEnergy}→${afterMonthEnergy}</strong><i>+</i></summary><div class="month-content"><div class="month-period">${beforeContent}</div><div class="month-period">${afterContent}</div></div>`;
+      monthCard.innerHTML = `<summary><span><small>Переход</small>${monthName}</span><strong>${beforeMonthEnergy}→${afterMonthEnergy}</strong><i>+</i></summary><div class="month-content"><div class="month-period">${beforeContent}</div><div class="month-period">${afterContent}</div></div>`;
       calculatedPdfMonths.push(pdfMonthBlock(monthName, [
         pdfLinkEntry(beforeFullLink, `До ${formatDate(birthdayInReportYear)} · связка ${energyBeforeBirthday} × ${beforeMonthEnergy}`, beforeMonth.title, beforeMonth.text),
         pdfLinkEntry(afterFullLink, `С ${formatDate(birthdayInReportYear)} · связка ${energyAfterBirthday} × ${afterMonthEnergy}`, afterMonth.title, afterMonth.text)
       ]));
     } else {
       const fullLink = monthlyLinkFor(monthYearEnergy, monthEnergy);
-      item.innerHTML = `<summary><span>${monthName}</span><strong>${monthEnergy}</strong><i>+</i></summary><div class="month-content">${fullLink ? fullLinkMarkup(fullLink, monthYearEnergy, monthEnergy) : `<p class="month-kicker">Связка ${monthYearEnergy} × ${monthEnergy}</p><h3>${month.title}</h3><p>${month.text}</p><p class="draft-note">Это короткий черновик. Здесь появится отдельная авторская карточка для связки ${monthYearEnergy} × ${monthEnergy}: деньги, работа, отношения, ресурс, опасность и главный совет.</p>`}</div>`;
+      monthCard.innerHTML = `<summary><span>${monthName}</span><strong>${monthEnergy}</strong><i>+</i></summary><div class="month-content">${fullLink ? fullLinkMarkup(fullLink, monthYearEnergy, monthEnergy) : `<p class="month-kicker">Связка ${monthYearEnergy} × ${monthEnergy}</p><h3>${month.title}</h3><p>${month.text}</p><p class="draft-note">Это короткий черновик. Здесь появится отдельная авторская карточка для связки ${monthYearEnergy} × ${monthEnergy}: деньги, работа, отношения, ресурс, опасность и главный совет.</p>`}</div>`;
       calculatedPdfMonths.push(pdfMonthBlock(monthName, [
         pdfLinkEntry(fullLink, `Связка ${monthYearEnergy} × ${monthEnergy}`, month.title, month.text)
       ]));
     }
-    monthContainer.append(item);
+    monthContainer.append(monthCard);
   }
 
   const canDownloadPdf = hasVerifiedYearAccess();
