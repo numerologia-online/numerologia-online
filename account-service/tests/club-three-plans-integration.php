@@ -181,5 +181,22 @@ $db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->exec
 $db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([naClubPlanExpiry(99000,$oldEnd),$latestId]);
 verify(naClubCorrectStackedPeriod($db,$repeat['id']),'same tariff stacked repeat corrected');
 $q->execute([$repeat['id']]);verify($q->fetchColumn()===naClubPlanExpiry(99000,$at)&&nrRedemptionBalance($db,$repeat['id'])===400000,'same tariff period reset; bonuses preserved');
+// A verified overlapping repeat may have an imported 46-day expiry which
+// does not exactly match the old stacking expression.
+$priorEnd=$at->modify('+12 days')->format('Y-m-d H:i:s');
+$invalidEnd=$at->modify('+46 days')->format('Y-m-d H:i:s');
+$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([$priorEnd,$priorId]);
+$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([$invalidEnd,$latestId]);
+verify(naClubCorrectStackedPeriod($db,$repeat['id']),'overlong 46-day repeat corrected from verified purchase');
+$q->execute([$repeat['id']]);verify($q->fetchColumn()===naClubPlanExpiry(99000,$at),'overlong repeat uses real paid date');
+verify(nrRedemptionBalance($db,$repeat['id'])===400000,'overlong correction preserves bonuses');
+verify(!naClubCorrectStackedPeriod($db,$repeat['id']),'overlong correction idempotent');
+// A valid monthly period never exceeds 31 days, including leap years.
+foreach(['2024-01-31 12:00:00','2024-02-29 12:00:00','2026-12-15 12:00:00','2026-04-30 12:00:00'] as $date){
+  $start=new DateTimeImmutable($date,new DateTimeZone('UTC'));
+  $end=new DateTimeImmutable(naClubPlanExpiry(99000,$start),new DateTimeZone('UTC'));
+  verify($end>$start&&$end->getTimestamp()-$start->getTimestamp()<=31*86400,'calendar month cap');
+}
+echo "CLUB_31_DAY_CAP_PASS\n";
 echo "CLUB_EARLY_RENEWAL_AND_SCOPED_REPAIR_PASS\n";
 echo "CLUB_THREE_PLAN_INTEGRATION_PASS\n";

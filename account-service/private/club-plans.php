@@ -69,8 +69,14 @@ function naClubCorrectStackedPeriod(PDO $db,string $accountId): bool {
         $tz=new DateTimeZone('UTC');$paid=new DateTimeImmutable($latest['verified_at'],$tz);
         $old=new DateTimeImmutable($previous['expires_at'],$tz);
         $remaining=$old->getTimestamp()-$paid->getTimestamp();
+        // A verified monthly purchase cannot have more than 31 days left.
+        // Historical imports can differ from the precise former stacking formula.
+        // Require two confirmed overlapping purchases, and retain the other
+        // repair safeguards (no pending order, current source, unexpired term).
+        $maxRemaining=(new DateTimeImmutable('now',$tz))->add(new DateInterval('P31D'))->format('Y-m-d H:i:s');
+        $overlong=$latest['expires_at']>$maxRemaining;
         if($remaining<=0
-          ||$latest['expires_at']!==naClubPlanExpiry($price,$old)){$db->commit();return false;}
+          ||(!$overlong&&$latest['expires_at']!==naClubPlanExpiry($price,$old))){$db->commit();return false;}
         $pref=$db->prepare("SELECT source_order_id FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month' FOR UPDATE");
         $pref->execute([$accountId]);if($pref->fetchColumn()!==$latest['order_id']){$db->commit();return false;}
         $correct=naClubPlanExpiry($price,$paid);
