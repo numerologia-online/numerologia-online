@@ -350,7 +350,7 @@ const buildFullReportPdf = async () => {
       paragraph: { fontSize: 26, color: "#314454", alignment: "left", lineHeight: 1.34, margin: [0, 0, 0, 22] },
       points: { margin: [0, 0, 0, 0], color: "#314454", fontSize: 22 }
     },
-    footer: (page, pages) => page === 1 && coverImage ? null : ({ text: `Нумерология Онлайн · ${page} / ${pages}`, alignment: "center", color: "#9A8661", fontSize: 8.5, margin: [0, 8, 0, 0] })
+    footer: (page, pages) => page === 1 && coverImage ? ({ text: `${page} / ${pages}`, alignment: "center", color: "#35475A", background: "#FFF9EF", fontSize: 10, margin: [0, 28, 0, 0] }) : ({ text: `Нумерология Онлайн · ${page} / ${pages}`, alignment: "center", color: "#9A8661", fontSize: 8.5, margin: [0, 8, 0, 0] })
   };
 
   // A school client PDF uses its own specialist's cover and never shows our contacts.

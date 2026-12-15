@@ -4,7 +4,7 @@ import { readProJson, loadProtectedFullReportSection, readSignedMiniAppData, cle
 import { findKarmicPrograms, findKarmicTail, getMatrixTriples, loadKarmicReport } from "./karmic-programs-secure.js?v=life-content-20261116";
 import { nodesFor } from "./pro-points.js?v=3";
 import { createProDiagram } from "./pro-diagram.js?v=24";
-import { createFullReportPdfController } from "./full-report-pdf-secure.js?v=premium-pdf-20261215";
+import { createFullReportPdfController } from "./full-report-pdf-secure.js?v=pdf-page-count-20261215";
 import { buildProPdfChapters } from "./pro-pdf-content.js?v=life-pdf-text-20261116";
 import { loadPurposeReadings, getPurposeReading } from "./purpose-readings.js?v=life-content-20261116";
 

@@ -197,7 +197,7 @@ export function childPdfDefinition(report, {preview=false, coverImage=null}={}) 
         {text:"Возвращайтесь к этому разбору по мере взросления ребёнка. Пусть он помогает замечать сильные стороны, понимать потребности и сохранять доверие в семье.",style:"paragraph"}
       ],margin:[0,26,0,0]}
     ],
-    footer:(page,total)=>page===1?null:{
+    footer:(page,total)=>page===1?(draft?null:{ text: page+" / "+total, alignment:"center", color:"#35475A", background:"#FFF9EF", fontSize:10, margin:[0,38,0,0] }):{
       columns:[
         {text:"НУМЕРОЛОГИЯ ОНЛАЙН",fontSize:9.2,color:gold},
         {text:page+" / "+total,alignment:"right",fontSize:9.2,color:gold}

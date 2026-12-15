@@ -813,7 +813,7 @@ const invalidateChildPdf = () => {
 };
 let childPdfModulePromise = null;
 const pdfModule = () => {
-  if (!childPdfModulePromise) childPdfModulePromise = import("./child-report-pdf.js?v=premium-pdf-20261215")
+  if (!childPdfModulePromise) childPdfModulePromise = import("./child-report-pdf.js?v=pdf-page-count-20261215")
     .catch(error => { childPdfModulePromise = null; throw error; });
   return childPdfModulePromise;
 };

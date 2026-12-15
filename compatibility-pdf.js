@@ -160,8 +160,8 @@ const makeDocument = ({ topics, dateA, dateB, readings, coverImage }) => {
       ]),
       ...chapters
     ],
-    footer: (page, pages) => page === 1 ? null : ({
-      text: `${page - 1} / ${pages - 1}`,
+    footer: (page, pages) => page === 1 ? ({ text: `${page} / ${pages}`, alignment: "center", color: "#35475A", background: "#FFF9EF", fontSize: 10, margin: [0, 39, 0, 0] }) : ({
+      text: `${page} / ${pages}`,
       fontSize: 10,
       color: "#A58761",
       alignment: "center",

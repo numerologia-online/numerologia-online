@@ -765,7 +765,7 @@ const buildPdfDocument = ({ birthDate, birthLabel, reportYearValue, coverImage =
       ...asParagraphs(sensitive),
       ...months
     ],
-    footer: (page, pages) => page === 1 ? null : ({ text: `${page - 1} / ${pages - 1}`, alignment: "center", color: "#9C7A42", fontSize: 10, margin: [0, 18, 0, 0] })
+    footer: (page, pages) => page === 1 ? ({ text: `${page} / ${pages}`, alignment: "center", color: "#35475A", background: "#FFF9EF", fontSize: 10, margin: [0, 65, 0, 0] }) : ({ text: `${page} / ${pages}`, alignment: "center", color: "#9C7A42", fontSize: 10, margin: [0, 18, 0, 0] })
   };
 };
 

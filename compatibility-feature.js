@@ -2,7 +2,7 @@
 import { parseBirthDate } from "./numerology-core.js?v=1";
 import { calculateCompatibility } from "./compatibility-engine.js?v=1";
 import { openSharedOffer } from "./shared-offer.js?v=native-report-20261215";
-import { createCompatibilityPdfController } from "./compatibility-pdf.js?v=compat-pdf-reading-20261210";
+import { createCompatibilityPdfController } from "./compatibility-pdf.js?v=pdf-page-count-20261215";
 import { walletRequest, walletOwnerMaterial, walletMaterial } from "./wallet-client.js?v=owner-material-20261116";
 
 const home = document.querySelector("#home");
