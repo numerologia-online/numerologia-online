@@ -174,24 +174,63 @@ const parseBirthDate = (value) => {
   return date.getUTCDate() === Number(day) && date.getUTCMonth() === Number(month) - 1 && date.getUTCFullYear() === Number(yearValue) ? date : null;
 };
 const fullLinkMarkup = (link, yearEnergy, monthEnergy) => `<p class="month-kicker">Связка ${yearEnergy} × ${monthEnergy}</p><h3>${link.title}</h3><p>${link.general}</p><div class="link-sections"><section><h4>Деньги</h4><p>${link.money}</p></section><section><h4>Работа и дело</h4><p>${link.work}</p></section><section><h4>Отношения</h4><p>${link.relationships}</p></section><section><h4>Здоровье и ресурс</h4><p>${link.health}</p></section><section><h4>Опасность</h4><p>${link.danger}</p></section><section><h4>Что очень важно сделать</h4><p>${link.do}</p></section><section><h4>Чего категорически не делать</h4><p>${link.dont}</p></section><section><h4>Главный совет</h4><p>${link.advice}</p></section></div>`;
-const formatBirthDateInput = () => {
-  const cursor = birthInput.selectionStart ?? 0;
-  const digitsBeforeCursor = birthInput.value.slice(0, cursor).replace(/\D/g, "").length;
-  const digits = birthInput.value.replace(/\D/g, "").slice(0, 8);
-  let formatted = digits.slice(0, 2);
-  if (digits.length > 2) formatted += `.${digits.slice(2, 4)}`;
-  if (digits.length > 4) formatted += `.${digits.slice(4)}`;
-  birthInput.value = formatted;
-
-  let seenDigits = 0;
-  let nextCursor = 0;
-  while (nextCursor < formatted.length && seenDigits < digitsBeforeCursor) {
-    if (/\d/.test(formatted[nextCursor])) seenDigits += 1;
-    nextCursor += 1;
+// YEAR_NATIVE_CARET_START
+const yearInputDigits = value => String(value).replace(/\D/g, "");
+const yearFormatDigits = (digits, date) => date
+  ? digits.slice(0, 2) + (digits.length > 2 ? "." + digits.slice(2, 4) : "") + (digits.length > 4 ? "." + digits.slice(4) : "")
+  : digits;
+const yearDigitPosition = (value, count) => {
+  if (count <= 0) return 0;
+  let seen = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (/\d/.test(value[i]) && ++seen === count) return value[i + 1] === "." ? i + 2 : i + 1;
   }
-  if ((seenDigits === 2 || seenDigits === 4) && formatted[nextCursor] === ".") nextCursor += 1;
-  birthInput.setSelectionRange(nextCursor, nextCursor);
+  return value.length;
 };
+const yearInputEdit = (value, start, end, type, data, date) => {
+  if (start == null || end == null || start !== end) return null;
+  let p = start;
+  const full = date ? /^\d{2}\.\d{2}\.\d{4}$/.test(value) : /^\d{4}$/.test(value);
+  if (type === "insertText" && /^\d$/.test(data || "") && full && p < value.length) {
+    if (value[p] === ".") p++;
+    if (p >= value.length) return null;
+    const next = value.slice(0, p) + data + value.slice(p + 1);
+    return { value: next, cursor: next[p + 1] === "." ? p + 2 : p + 1 };
+  }
+  if (date && type === "deleteContentBackward" && p > 1 && value[p - 1] === ".") {
+    return { value: value.slice(0, p - 2) + value.slice(p), cursor: p - 2 };
+  }
+  if (date && type === "deleteContentForward" && value[p] === "." && p + 1 < value.length) {
+    return { value: value.slice(0, p) + value.slice(p + 2), cursor: p };
+  }
+  return null;
+};
+const normalizeYearInput = (field, date) => {
+  const raw = field.value;
+  const formatted = yearFormatDigits(yearInputDigits(raw).slice(0, date ? 8 : 4), date);
+  // Do not touch the native caret or selection when no formatting is needed.
+  if (raw === formatted) return;
+  const start = field.selectionStart, end = field.selectionEnd, direction = field.selectionDirection;
+  const pos = n => n === raw.length ? formatted.length : yearDigitPosition(formatted, yearInputDigits(raw.slice(0, n)).length);
+  field.value = formatted;
+  if (start != null && end != null && document.activeElement === field) {
+    try { field.setSelectionRange(pos(start), pos(end), direction || "none"); } catch (_) {}
+  }
+};
+const bindYearInputEditing = (field, date) => {
+  field.addEventListener("beforeinput", event => {
+    if (!event.cancelable || event.isComposing) return;
+    const edit = yearInputEdit(field.value, field.selectionStart, field.selectionEnd, event.inputType, event.data, date);
+    if (!edit) return;
+    event.preventDefault();
+    field.value = edit.value;
+    try { field.setSelectionRange(edit.cursor, edit.cursor); } catch (_) {}
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+bindYearInputEditing(birthInput, true);
+bindYearInputEditing(yearInput, false);
+// YEAR_NATIVE_CARET_END
 
 const invalidateYearSelection = () => {
   if(!selectedYearItem)return;
@@ -206,12 +245,13 @@ const invalidateYearSelection = () => {
   document.querySelector("#year-transition").replaceChildren();
   report.hidden=true;showCalculationError();
 };
-birthInput.addEventListener("input", () => {
-  formatBirthDateInput();
+birthInput.addEventListener("input", event => {
+  if (!event.isComposing) normalizeYearInput(birthInput, true);
   birthInput.setCustomValidity("");
   if(!sameYearItem(selectedYearItem))invalidateYearSelection();
 });
-yearInput.addEventListener("input", () => {
+yearInput.addEventListener("input", event => {
+  if (!event.isComposing) normalizeYearInput(yearInput, false);
   yearInput.setCustomValidity("");
   if(!sameYearItem(selectedYearItem))invalidateYearSelection();
 });
