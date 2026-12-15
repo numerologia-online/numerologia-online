@@ -161,6 +161,9 @@
       }[json?.error] || "Не удалось выполнить действие. Попробуйте ещё раз.";
       throw new Error(message);
     }
+    if(['register','login','telegram'].includes(action) && document.cookie.includes('numi_partner_hint=1')) {
+      fetch('/api/numi-partners.php?action=bind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+    }
     return json;
   }
 
