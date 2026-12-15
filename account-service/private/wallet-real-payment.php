@@ -427,12 +427,10 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             // customer's pending card/SBP payment. No new payment is created.
             $pending=naRealWalletSyncOwnPending($db,$config,$account);
             $clubPending=naLiveClubSyncOwnPending($db,$config,$account);
-            // One-time, fail-closed repair for the owner's confirmed 490→990 purchase.
-            // No other customer is retroactively shortened; no payment or award is created.
-            if(gmdate('Y-m-d')<='2026-12-18'&&naTestOwner($account)){
-                try{naClubCorrectStackedPremiumPeriod($db,(string)$account['id'],'2026-12-14 00:00:00','2026-12-16 00:00:00');}
-                catch(Throwable $e){error_log('NUMI_OWNER_CLUB_PERIOD_REPAIR '.get_class($e));}
-            }
+            // Correct demonstrably stacked periods for this authenticated account.
+            // No payment, award or automatic charge is created by the repair.
+            try{naClubCorrectStackedPeriod($db,(string)$account['id']);}
+            catch(Throwable $e){error_log('NUMI_CLUB_PERIOD_REPAIR '.get_class($e));}
             $result=array_merge(naRealWalletStatus($db,$account),$clubPending);
             $result['pending_topups']=$pending['pending_topups'];
             $result['credited_now']=$pending['credited_now'];

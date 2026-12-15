@@ -40,11 +40,11 @@ function naClubEndPreviousPeriods(PDO $db,string $accountId,string $newOrderId,s
           AND o.provider IN ('real_wallet','real_subscription','referral_bonus')")
         ->execute([$at,$accountId,$newOrderId,$at]);
 }
-/** Narrow, idempotent correction of the owner's observed 490→990 stacked period.
- * Only called by the existing authenticated owner status route; no payment or bonus mutation.
- * Fail closed unless the two settled orders and exact former stacking formula agree.
+/** Idempotent correction of a previously stacked Club period.
+ * Only confirmed real-money repeat purchases with demonstrable overlap qualify.
+ * No order, bonus, wallet or consent mutation. Single purchases remain untouched.
  */
-function naClubCorrectStackedPremiumPeriod(PDO $db,string $accountId,string $from,string $to): bool {
+function naClubCorrectStackedPeriod(PDO $db,string $accountId): bool {
     $db->beginTransaction();
     try{
         $lock=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
@@ -61,19 +61,21 @@ function naClubCorrectStackedPremiumPeriod(PDO $db,string $accountId,string $fro
         $q->execute([$accountId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
         if(count($rows)!==2){$db->commit();return false;}
         [$latest,$previous]=$rows;
-        if((int)$latest['amount_kopeks']!==99000||(int)$previous['amount_kopeks']!==49000
-          ||$latest['verified_at']<$from||$latest['verified_at']>=$to
+        $price=(int)$latest['amount_kopeks'];
+        if(!in_array($price,[49000,99000],true)||!in_array((int)$previous['amount_kopeks'],[100,49000,99000],true)
           ||$previous['verified_at']>=$latest['verified_at']
           ||!is_string($latest['expires_at'])||!is_string($previous['expires_at'])
           ||$previous['expires_at']<=$latest['verified_at']){$db->commit();return false;}
         $tz=new DateTimeZone('UTC');$paid=new DateTimeImmutable($latest['verified_at'],$tz);
         $old=new DateTimeImmutable($previous['expires_at'],$tz);
         $remaining=$old->getTimestamp()-$paid->getTimestamp();
-        if($remaining<=0||$remaining>31*86400
-          ||$latest['expires_at']!==naClubPlanExpiry(99000,$old)){$db->commit();return false;}
+        if($remaining<=0
+          ||$latest['expires_at']!==naClubPlanExpiry($price,$old)){$db->commit();return false;}
         $pref=$db->prepare("SELECT source_order_id FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month' FOR UPDATE");
         $pref->execute([$accountId]);if($pref->fetchColumn()!==$latest['order_id']){$db->commit();return false;}
-        $correct=naClubPlanExpiry(99000,$paid);
+        $correct=naClubPlanExpiry($price,$paid);
+        // Do not retroactively revoke a period which is still displayed as paid.
+        // Expired corrected periods require separate review to avoid surprise charges.
         if($correct<=gmdate('Y-m-d H:i:s')||$correct>=$latest['expires_at']){$db->commit();return false;}
         $u=$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE id=? AND account_id=? AND order_id=? AND expires_at=? AND status='active'");
         $u->execute([$correct,$latest['entitlement_id'],$accountId,$latest['order_id'],$latest['expires_at']]);

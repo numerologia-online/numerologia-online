@@ -154,10 +154,32 @@ $paid=new DateTimeImmutable($n['verified_at'],new DateTimeZone('UTC'));$oldAt=$p
 $db->prepare("UPDATE numi_orders SET verified_at=? WHERE id=?")->execute([$paid->modify('-15 days')->format('Y-m-d H:i:s'),$oldId]);
 $db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([$oldAt->format('Y-m-d H:i:s'),$oldId]);
 $db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([naClubPlanExpiry(99000,$oldAt),$n['id']]);
-$from=$paid->modify('-1 day')->format('Y-m-d H:i:s');$to=$paid->modify('+1 day')->format('Y-m-d H:i:s');
-verify(naClubCorrectStackedPremiumPeriod($db,$a['id'],$from,$to),'guarded repair of exact stacked Premium');
-verify(!naClubCorrectStackedPremiumPeriod($db,$a['id'],$from,$to),'owner repair idempotent');
+// The repair applies to any account with a proven stacked period, not an owner ID.
+verify(naClubCorrectStackedPeriod($db,$a['id']),'guarded repair of exact stacked Premium');
+verify(!naClubCorrectStackedPeriod($db,$a['id']),'owner repair idempotent');
 $q->execute([$a['id']]);verify($q->fetchColumn()===naClubPlanExpiry(99000,$paid),'owner expiry from original payment date');
 verify(nrRedemptionBalance($db,$a['id'])===249000&&naRealWalletBalance($db,$a['id'])===51000,'owner repair never changes money or bonuses');
-echo "CLUB_EARLY_RENEWAL_AND_OWNER_REPAIR_PASS\n";
+// A single purchase cannot be shortened.
+$single=newAccount($db);
+$one=naLiveSubscriptionStart($db,$single,$config,'club_month','test@example.test',naUuid(),$send,'max',true,$read);
+$settle($one,$single);
+$q->execute([$single['id']]);$singleUntil=$q->fetchColumn();
+verify(!naClubCorrectStackedPeriod($db,$single['id']),'single purchase untouched');
+$q->execute([$single['id']]);verify($q->fetchColumn()===$singleUntil&&nrRedemptionBalance($db,$single['id'])===200000,'single expiry and bonus unchanged');
+// Same-tariff paid repeat with a former stacked period.
+$repeat=newAccount($db);
+$p1=naLiveSubscriptionStart($db,$repeat,$config,'club_month','test@example.test',naUuid(),$send,'max',true,$read);$settle($p1,$repeat);
+$p2=naLiveSubscriptionStart($db,$repeat,$config,'club_month','test@example.test',naUuid(),$send,'max',true,$read);$settle($p2,$repeat);
+$orders=$db->prepare("SELECT id,verified_at FROM numi_orders WHERE account_id=? AND product_code='club_month' AND status='paid' ORDER BY verified_at,id");
+$orders->execute([$repeat['id']]);$rr=$orders->fetchAll();
+$pref->execute([$repeat['id']]);$latestId=$pref->fetch()['source_order_id'];
+$priorId=$rr[0]['id']===$latestId?$rr[1]['id']:$rr[0]['id'];
+$at=new DateTimeImmutable('now',new DateTimeZone('UTC'));$oldEnd=$at->modify('+14 days');
+$db->prepare("UPDATE numi_orders SET verified_at=? WHERE id=?")->execute([$at->modify('-17 days')->format('Y-m-d H:i:s'),$priorId]);
+$db->prepare("UPDATE numi_orders SET verified_at=? WHERE id=?")->execute([$at->format('Y-m-d H:i:s'),$latestId]);
+$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([$oldEnd->format('Y-m-d H:i:s'),$priorId]);
+$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([naClubPlanExpiry(99000,$oldEnd),$latestId]);
+verify(naClubCorrectStackedPeriod($db,$repeat['id']),'same tariff stacked repeat corrected');
+$q->execute([$repeat['id']]);verify($q->fetchColumn()===naClubPlanExpiry(99000,$at)&&nrRedemptionBalance($db,$repeat['id'])===400000,'same tariff period reset; bonuses preserved');
+echo "CLUB_EARLY_RENEWAL_AND_SCOPED_REPAIR_PASS\n";
 echo "CLUB_THREE_PLAN_INTEGRATION_PASS\n";
