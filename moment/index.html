@@ -30,10 +30,13 @@
 </style>
 <style id="moment-catalog-prices">
 .moment-catalog-header{padding-top:16px;text-align:center}
-.moment-catalog-header .moment-back-button{
-  display:inline-flex;align-items:center;gap:7px;min-height:40px;margin-bottom:8px;
-  font-size:13px;font-weight:650;color:#456552
+.moment-book-page main .moment-catalog-header .moment-back-button{
+  display:flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;
+  width:100%;min-height:52px;margin:6px 0 16px;padding:12px 18px;
+  border:1px solid #194b38;border-radius:13px;background:#194b38;color:#fff;
+  font:700 16px/1.35 system-ui,sans-serif;text-decoration:none;touch-action:manipulation;
 }
+.moment-book-page main .moment-catalog-header .moment-back-button:active{background:#123d2e}
 .moment-catalog-header h1{
   margin:0;font:600 clamp(30px,6.8vw,52px)/1.14 'Playfair Display',Georgia,serif;
   letter-spacing:-.025em;color:#143d30
