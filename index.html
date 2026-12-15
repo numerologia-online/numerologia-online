@@ -1181,6 +1181,9 @@ document.addEventListener("DOMContentLoaded",()=>{
   }catch(e){}
 })();
 </script>
+<script id="numi-approved-vision-card-20261215">
+(()=>{const host=document.querySelector('.products[aria-label="Направления расчётов"]');if(!host)return;let loading=false;const apply=()=>{if(loading)return;const card=[...host.querySelectorAll('a,button')].find(el=>!el.hidden&&getComputedStyle(el).display!=='none'&&/^Карта желаний(?:\s|$)/u.test((el.querySelector('.product-title')?.textContent||el.textContent||'').trim()));if(!card||card.dataset.approvedVisionArt==='1')return;loading=true;const img=new Image();img.width=1440;img.height=366;img.alt='Карта желаний';img.decoding='async';img.style.cssText='display:block;width:100%;height:auto;max-width:100%;pointer-events:none;position:relative;z-index:1';img.onload=()=>{loading=false;if(!card.isConnected)return;if(!card.hasAttribute('aria-label'))card.setAttribute('aria-label','Карта желаний 2027');for(const child of card.children)child.style.setProperty('display','none','important');card.removeAttribute('data-artwork');for(const [k,v] of Object.entries({padding:'0','min-height':'0',height:'auto','aspect-ratio':'auto',background:'transparent',border:'0','box-shadow':'none',overflow:'visible','text-decoration':'none'}))card.style.setProperty(k,v,'important');card.dataset.approvedVisionArt='1';card.append(img);observer.disconnect();};img.onerror=()=>{loading=false;};img.src='assets/vision-card-20261215.webp';};const observer=new MutationObserver(apply);observer.observe(host,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style','class']});window.addEventListener('numi:account-session-changed',apply);window.addEventListener('pageshow',apply);apply();})();
+</script>
 </body>
 </html>
 
