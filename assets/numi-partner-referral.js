@@ -4,9 +4,7 @@
   if (window.NumiPartnerReferralLoaded) return;
   window.NumiPartnerReferralLoaded = true;
   try {
-    // Never override a visitor's explicit choice about optional attribution.
-    const consent = localStorage.getItem('numi_analytics_permission');
-    if (consent !== 'allow') return;
+    // Explicit partner links are first-party attribution, independent of optional audience analytics.
     const ref = new URLSearchParams(location.search).get('ref');
     const valid = typeof ref === 'string' && /^[a-z][a-z0-9_-]{2,39}$/i.test(ref);
     const hasHint = () => document.cookie.split(';').some(x => x.trim() === 'numi_partner_hint=1');
