@@ -111,7 +111,7 @@ function npCreate(PDO $db, array $data): array {
         if ((string)$e->getCode() === '23000') return ['ok' => false, 'error' => 'CODE_EXISTS'];
         throw $e;
     }
-    return ['ok' => true, 'code' => $code, 'url' => 'https://нумерология.online/?ref=' . $code];
+    return ['ok' => true, 'code' => $code, 'url' => 'https://нумерология-онлайн.рф/?ref=' . $code];
 }
 function npReport(PDO $db, string $from, string $to): array {
     $zone = new DateTimeZone('Europe/Samara');
