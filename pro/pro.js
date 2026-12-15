@@ -1411,7 +1411,7 @@ form.addEventListener("submit", async(event)=>{
   results.hidden=true;
   const submit=form.querySelector("button[type=submit]");
   submit.disabled=true;
-  submit.textContent="Подбираю ответы…";
+  submit.textContent="Делаю расчёт…";
   try{
     const matrix=calculateMatrix(birth);
     const accessCheck = schoolClientMode || verifiedOwner
