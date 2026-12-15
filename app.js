@@ -24,7 +24,7 @@ const loadStylesheet = (href) => new Promise((resolve, reject) => {
 });
 
 const getYearFeature = () => {
-    if (!yearFeatureLoading) yearFeatureLoading = import("./year-feature.js?v=year-render-fix-20261215");
+    if (!yearFeatureLoading) yearFeatureLoading = import("./year-feature.js?v=year-caret-20261215");
   return yearFeatureLoading;
 };
 
