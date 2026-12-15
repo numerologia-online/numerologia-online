@@ -649,7 +649,33 @@ const yearReportCover = ({ year, birthDate, age }) => {
   };
 };
 
-const buildPdfDocument = ({ birthDate, birthLabel, reportYearValue }) => {
+const premiumYearReportCover = ({ year, birthDate, age }) => {
+  const esc = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const names = ["ЯНВ","ФЕВ","МАР","АПР","МАЙ","ИЮН","ИЮЛ","АВГ","СЕН","ОКТ","НОЯ","ДЕК"];
+  const months = names.map((name,i) => {
+    const a = i * Math.PI / 6 - Math.PI / 2;
+    const x = 229.5 + 151 * Math.cos(a), y = 197 + 151 * Math.sin(a);
+    const dx = 229.5 + 171 * Math.cos(a), dy = 197 + 171 * Math.sin(a);
+    return `<circle cx="${dx.toFixed(2)}" cy="${dy.toFixed(2)}" r="2.7" fill="#9A702F"/><text x="${x.toFixed(2)}" y="${(y+4).toFixed(2)}" font-size="12" font-weight="700" fill="#365849" text-anchor="middle">${name}</text>`;
+  }).join("");
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="459" height="645" viewBox="0 0 459 645">
+    <g font-family="Roboto, Arial, sans-serif" text-anchor="middle">
+      <circle cx="229.5" cy="197" r="171" fill="none" stroke="#A47C39" stroke-width=".8" opacity=".8"/>
+      ${months}
+      <text x="229.5" y="130" font-size="13.5" letter-spacing="2.5" font-weight="700" fill="#78602D">ПЕРСОНАЛЬНЫЙ</text>
+      <text x="229.5" y="176" font-size="36" font-weight="700" fill="#193D33">РАЗБОР ГОДА</text>
+      <path d="M142 191 H217 M242 191 H317" stroke="#A47C39" stroke-width=".8"/>
+      <path d="M229.5 185 L233 191 L229.5 197 L226 191 Z" fill="#A47C39"/>
+      <text x="229.5" y="259" font-size="72" font-weight="700" fill="#193D33">${esc(year)}</text>
+      <text x="229.5" y="550" font-size="23" fill="#25483D">ваша личная карта времени</text>
+      <path d="M112 565 H347" stroke="#A47C39" stroke-width=".9"/>
+      <text x="229.5" y="591" font-size="18" font-weight="700" fill="#25483D">Дата рождения · ${esc(birthDate)}</text>
+      <text x="229.5" y="620" font-size="17" fill="#43594A">В ${esc(year)} году вам исполняется ${esc(age)} лет</text>
+    </g>
+  </svg>`, width:459,height:645,alignment:"center" };
+};
+
+const buildPdfDocument = ({ birthDate, birthLabel, reportYearValue, coverImage = null }) => {
   const reportTitle = document.querySelector("#report-title").textContent;
   const reportPeriod = document.querySelector("#report-period").textContent;
   const reportCopy = document.querySelector("#report-copy").textContent;
@@ -709,7 +735,9 @@ const buildPdfDocument = ({ birthDate, birthLabel, reportYearValue }) => {
     pageSize: "A4",
     // Wide inner margins keep large type safely inside the decorative frame.
     pageMargins: [68, 88, 68, 104],
-    background: () => yearReportFrame(),
+    background: (page, size) => page === 1 && coverImage
+      ? { image: coverImage, width: size.width, height: size.height }
+      : yearReportFrame(),
     defaultStyle: { font: "Roboto", fontSize: 22.5, color: "#26394A", lineHeight: 1.43 },
     styles: {
       coverKicker: { fontSize: 13, bold: true, color: "#A57B33", characterSpacing: 2.4, alignment: "center" },
@@ -730,7 +758,7 @@ const buildPdfDocument = ({ birthDate, birthLabel, reportYearValue }) => {
       monthTitle: { fontSize: 40, bold: true, color: "#142F49", alignment: "center", margin: [0, 12, 0, 9] }
     },
     content: [
-      { ...yearReportCover({ year: reportYearValue, birthDate: birthLabel, age }), pageBreak: "after" },
+      { ...(coverImage ? premiumYearReportCover : yearReportCover)({ year: reportYearValue, birthDate: birthLabel, age }), pageBreak: "after" },
       { text: reportPeriod, style: "innerKicker" },
       { text: reportCopy, style: "subtitle" },
       ...phases,
@@ -749,9 +777,9 @@ const preparePdf = async (pdfReport) => {
 
   if (!pdfReport.loading) {
     pdfReport.loading = (async () => {
-      const pdfMake = await getPdfMake();
+      const [pdfMake, coverImage] = await Promise.all([getPdfMake(), import("/pdf-cover-art-20261215.js").then(({loadPdfCover}) => loadPdfCover("year")).catch(() => null)]);
       if (pdfReport !== currentPdfReport) throw new Error("Расчёт изменился.");
-      const definition = appendPublicPdfOutro(buildPdfDocument(pdfReport));
+      const definition = appendPublicPdfOutro(buildPdfDocument({ ...pdfReport, coverImage }));
       const blob = await new Promise((resolve) => pdfMake.createPdf(definition).getBlob(resolve));
       if (pdfReport !== currentPdfReport) throw new Error("Расчёт изменился.");
       const filename = `${pdfReport.birthLabel} ${pdfReport.reportYearValue} год.pdf`;

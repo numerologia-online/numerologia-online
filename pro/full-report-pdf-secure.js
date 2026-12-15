@@ -212,18 +212,37 @@ const fullReportCoverTitle = () => `
     </g>
   </svg>`;
 
+const premiumLifeTitle = () => `<svg xmlns="http://www.w3.org/2000/svg" width="483" height="141" viewBox="0 0 483 141">
+  <g text-anchor="middle" font-family="Roboto, Arial, sans-serif">
+    <text x="241.5" y="47" font-size="15" font-weight="700" letter-spacing="2.5" fill="#23496D">НУМЕРОЛОГИЯ ОНЛАЙН</text>
+    <text x="241.5" y="96" font-size="47" font-weight="700" fill="#173B63">Полный разбор</text>
+    <text x="241.5" y="129" font-size="20" fill="#385A7B">Личная карта и расшифровка</text>
+  </g>
+</svg>`;
+const premiumLifeDetails = (date, age) => {
+  const esc = value => String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="82" viewBox="0 0 420 82">
+    <g font-family="Roboto, Arial, sans-serif" text-anchor="middle">
+      <rect x="28" y="2" width="364" height="39" rx="14" fill="#FFFAEE" fill-opacity=".92" stroke="#B48A46" stroke-width="1.5"/>
+      <text x="210" y="28" font-size="19" font-weight="700" fill="#23496D">Дата рождения · ${esc(date)}</text>
+      <text x="210" y="69" font-size="19" font-weight="700" fill="#23496D">Возраст · ${esc(age)} лет</text>
+    </g>
+  </svg>`;
+};
+
 const buildFullReportPdf = async () => {
   const report = getReport();
   if (!report) throw new Error("Нет данных для PDF");
   const { birth, formattedDate, matrixData, karmicPrograms, karmicTails } = report;
   const matrixPdfSvg = buildPdfMatrixSvg(matrixData);
   const definitions = buildFullReportSections(matrixData);
-  const [pdfMake, records] = await Promise.all([
+  const [pdfMake, records, coverImage] = await Promise.all([
     getPdfMake(),
     Promise.all(definitions.map(async (definition) => ({
       definition,
       source: (await loadProtectedFullReportSection(birth, definition))?.sections?.[definition.key]
-    })))
+    }))),
+    typeof customizeDocument === "function" ? Promise.resolve(null) : import("/pdf-cover-art-20261215.js").then(({loadPdfCover}) => loadPdfCover("life")).catch(() => null)
   ]);
 
   const [day, month, year] = formattedDate.split(".").map(Number);
@@ -236,7 +255,11 @@ const buildFullReportPdf = async () => {
 
   const content = [
     {
-      stack: [
+      stack: coverImage ? [
+        { svg: premiumLifeTitle(), width: 483, height: 141, alignment: "center", margin: [0, 0, 0, 8] },
+        { svg: matrixPdfSvg, width: 404, height: 404, alignment: "center", margin: [0, 0, 0, 8] },
+        { svg: premiumLifeDetails(formattedDate, age), width: 420, height: 82, alignment: "center" }
+      ] : [
         { svg: fullReportCoverTitle(), width: 483, height: 158, alignment: "center", margin: [0, 0, 0, 10] },
         { svg: matrixPdfSvg, width: 430, height: 430, alignment: "center", margin: [0, 0, 0, 14] },
         { text: `Дата рождения · ${formattedDate}`, style: "coverDate", alignment: "center" },
@@ -307,7 +330,9 @@ const buildFullReportPdf = async () => {
     pageSize: "A4",
     pageMargins: [56, 64, 56, 62],
     info: { title: `Полный разбор ${formattedDate}` },
-    background: () => ({ svg: fullReportPdfFrame() }),
+    background: (page, size) => page === 1 && coverImage
+      ? { image: coverImage, width: size.width, height: size.height }
+      : ({ svg: fullReportPdfFrame() }),
     content,
     pageBreakBefore: (node, followingNodes) => node.headlineLevel === 1 && (
       node.pageNumbers.length > 1 || !followingNodes.some(({ style }) => style === "paragraph" || style === "chapterLead")
@@ -325,7 +350,7 @@ const buildFullReportPdf = async () => {
       paragraph: { fontSize: 26, color: "#314454", alignment: "left", lineHeight: 1.34, margin: [0, 0, 0, 22] },
       points: { margin: [0, 0, 0, 0], color: "#314454", fontSize: 22 }
     },
-    footer: (page, pages) => ({ text: `Нумерология Онлайн · ${page} / ${pages}`, alignment: "center", color: "#9A8661", fontSize: 8.5, margin: [0, 8, 0, 0] })
+    footer: (page, pages) => page === 1 && coverImage ? null : ({ text: `Нумерология Онлайн · ${page} / ${pages}`, alignment: "center", color: "#9A8661", fontSize: 8.5, margin: [0, 8, 0, 0] })
   };
 
   // A school client PDF uses its own specialist's cover and never shows our contacts.

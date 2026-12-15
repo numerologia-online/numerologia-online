@@ -1,0 +1,170 @@
+{
+  "tag": "premium-pdf-20261215",
+  "assets": [
+    {
+      "path": "assets/child-pdf-cover-20261215.jpg",
+      "sha": "041e64f043737916b7735a1dee435e056e83b0c1",
+      "sha256": "a646ff89a4498a28092240e017c70fc83c1b5b2ea16a1f3ad1d603c8d3af286e",
+      "bytes": 198144
+    },
+    {
+      "path": "assets/life-pdf-cover-20261215.jpg",
+      "sha": "094837c27283dd1e81b46149951bc070b25648cc",
+      "sha256": "8aa0eb0dd847ad29dc094904e73ad6cba528e8e39e8ad511f7225f0b0474f2b4",
+      "bytes": 187695
+    },
+    {
+      "path": "assets/year-pdf-cover-20261215.jpg",
+      "sha": "e325fdc6057210e98b0fee6d040a731b591b192e",
+      "sha256": "68c380090e60daa55e1daa2e344f930a00c264dc8a26ced38551442ce5998faf",
+      "bytes": 189702
+    }
+  ],
+  "edits": {
+    "year-feature.js": [
+      {
+        "kind": "exact",
+        "a": "const buildPdfDocument = ({ birthDate, birthLabel, reportYearValue }) => {",
+        "b": "const premiumYearReportCover = ({ year, birthDate, age }) => {\n  const esc = value => String(value).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n  const names = [\"ЯНВ\",\"ФЕВ\",\"МАР\",\"АПР\",\"МАЙ\",\"ИЮН\",\"ИЮЛ\",\"АВГ\",\"СЕН\",\"ОКТ\",\"НОЯ\",\"ДЕК\"];\n  const months = names.map((name,i) => {\n    const a = i * Math.PI / 6 - Math.PI / 2;\n    const x = 229.5 + 151 * Math.cos(a), y = 197 + 151 * Math.sin(a);\n    const dx = 229.5 + 171 * Math.cos(a), dy = 197 + 171 * Math.sin(a);\n    return `<circle cx=\"${dx.toFixed(2)}\" cy=\"${dy.toFixed(2)}\" r=\"2.7\" fill=\"#9A702F\"/><text x=\"${x.toFixed(2)}\" y=\"${(y+4).toFixed(2)}\" font-size=\"12\" font-weight=\"700\" fill=\"#365849\" text-anchor=\"middle\">${name}</text>`;\n  }).join(\"\");\n  return { svg: `<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"459\" height=\"645\" viewBox=\"0 0 459 645\">\n    <g font-family=\"Roboto, Arial, sans-serif\" text-anchor=\"middle\">\n      <circle cx=\"229.5\" cy=\"197\" r=\"171\" fill=\"none\" stroke=\"#A47C39\" stroke-width=\".8\" opacity=\".8\"/>\n      ${months}\n      <text x=\"229.5\" y=\"130\" font-size=\"13.5\" letter-spacing=\"2.5\" font-weight=\"700\" fill=\"#78602D\">ПЕРСОНАЛЬНЫЙ</text>\n      <text x=\"229.5\" y=\"176\" font-size=\"36\" font-weight=\"700\" fill=\"#193D33\">РАЗБОР ГОДА</text>\n      <path d=\"M142 191 H217 M242 191 H317\" stroke=\"#A47C39\" stroke-width=\".8\"/>\n      <path d=\"M229.5 185 L233 191 L229.5 197 L226 191 Z\" fill=\"#A47C39\"/>\n      <text x=\"229.5\" y=\"259\" font-size=\"72\" font-weight=\"700\" fill=\"#193D33\">${esc(year)}</text>\n      <text x=\"229.5\" y=\"550\" font-size=\"23\" fill=\"#25483D\">ваша личная карта времени</text>\n      <path d=\"M112 565 H347\" stroke=\"#A47C39\" stroke-width=\".9\"/>\n      <text x=\"229.5\" y=\"591\" font-size=\"18\" font-weight=\"700\" fill=\"#25483D\">Дата рождения · ${esc(birthDate)}</text>\n      <text x=\"229.5\" y=\"620\" font-size=\"17\" fill=\"#43594A\">В ${esc(year)} году вам исполняется ${esc(age)} лет</text>\n    </g>\n  </svg>`, width:459,height:645,alignment:\"center\" };\n};\n\nconst buildPdfDocument = ({ birthDate, birthLabel, reportYearValue, coverImage = null }) => {"
+      },
+      {
+        "kind": "exact",
+        "a": "    background: () => yearReportFrame(),",
+        "b": "    background: (page, size) => page === 1 && coverImage\n      ? { image: coverImage, width: size.width, height: size.height }\n      : yearReportFrame(),"
+      },
+      {
+        "kind": "exact",
+        "a": "      { ...yearReportCover({ year: reportYearValue, birthDate: birthLabel, age }), pageBreak: \"after\" },",
+        "b": "      { ...(coverImage ? premiumYearReportCover : yearReportCover)({ year: reportYearValue, birthDate: birthLabel, age }), pageBreak: \"after\" },"
+      },
+      {
+        "kind": "exact",
+        "a": "      const pdfMake = await getPdfMake();",
+        "b": "      const [pdfMake, coverImage] = await Promise.all([getPdfMake(), import(\"/pdf-cover-art-20261215.js\").then(({loadPdfCover}) => loadPdfCover(\"year\")).catch(() => null)]);"
+      },
+      {
+        "kind": "exact",
+        "a": "      const definition = appendPublicPdfOutro(buildPdfDocument(pdfReport));",
+        "b": "      const definition = appendPublicPdfOutro(buildPdfDocument({ ...pdfReport, coverImage }));"
+      }
+    ],
+    "pro/full-report-pdf-secure.js": [
+      {
+        "kind": "exact",
+        "a": "const buildFullReportPdf = async () => {",
+        "b": "const premiumLifeTitle = () => `<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"483\" height=\"141\" viewBox=\"0 0 483 141\">\n  <g text-anchor=\"middle\" font-family=\"Roboto, Arial, sans-serif\">\n    <text x=\"241.5\" y=\"47\" font-size=\"15\" font-weight=\"700\" letter-spacing=\"2.5\" fill=\"#23496D\">НУМЕРОЛОГИЯ ОНЛАЙН</text>\n    <text x=\"241.5\" y=\"96\" font-size=\"47\" font-weight=\"700\" fill=\"#173B63\">Полный разбор</text>\n    <text x=\"241.5\" y=\"129\" font-size=\"20\" fill=\"#385A7B\">Личная карта и расшифровка</text>\n  </g>\n</svg>`;\nconst premiumLifeDetails = (date, age) => {\n  const esc = value => String(value).replace(/&/g,\"&amp;\").replace(/</g,\"&lt;\").replace(/>/g,\"&gt;\");\n  return `<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"82\" viewBox=\"0 0 420 82\">\n    <g font-family=\"Roboto, Arial, sans-serif\" text-anchor=\"middle\">\n      <rect x=\"28\" y=\"2\" width=\"364\" height=\"39\" rx=\"14\" fill=\"#FFFAEE\" fill-opacity=\".92\" stroke=\"#B48A46\" stroke-width=\"1.5\"/>\n      <text x=\"210\" y=\"28\" font-size=\"19\" font-weight=\"700\" fill=\"#23496D\">Дата рождения · ${esc(date)}</text>\n      <text x=\"210\" y=\"69\" font-size=\"19\" font-weight=\"700\" fill=\"#23496D\">Возраст · ${esc(age)} лет</text>\n    </g>\n  </svg>`;\n};\n\nconst buildFullReportPdf = async () => {"
+      },
+      {
+        "kind": "exact",
+        "a": "  const [pdfMake, records] = await Promise.all([",
+        "b": "  const [pdfMake, records, coverImage] = await Promise.all(["
+      },
+      {
+        "kind": "exact",
+        "a": "    })))\n  ]);",
+        "b": "    }))),\n    typeof customizeDocument === \"function\" ? Promise.resolve(null) : import(\"/pdf-cover-art-20261215.js\").then(({loadPdfCover}) => loadPdfCover(\"life\")).catch(() => null)\n  ]);"
+      },
+      {
+        "kind": "exact",
+        "a": "      stack: [\n        { svg: fullReportCoverTitle(), width: 483, height: 158, alignment: \"center\", margin: [0, 0, 0, 10] },",
+        "b": "      stack: coverImage ? [\n        { svg: premiumLifeTitle(), width: 483, height: 141, alignment: \"center\", margin: [0, 0, 0, 8] },\n        { svg: matrixPdfSvg, width: 404, height: 404, alignment: \"center\", margin: [0, 0, 0, 8] },\n        { svg: premiumLifeDetails(formattedDate, age), width: 420, height: 82, alignment: \"center\" }\n      ] : [\n        { svg: fullReportCoverTitle(), width: 483, height: 158, alignment: \"center\", margin: [0, 0, 0, 10] },"
+      },
+      {
+        "kind": "exact",
+        "a": "    background: () => ({ svg: fullReportPdfFrame() }),",
+        "b": "    background: (page, size) => page === 1 && coverImage\n      ? { image: coverImage, width: size.width, height: size.height }\n      : ({ svg: fullReportPdfFrame() }),"
+      },
+      {
+        "kind": "exact",
+        "a": "    footer: (page, pages) => ({ text: `Нумерология Онлайн · ${page} / ${pages}`,",
+        "b": "    footer: (page, pages) => page === 1 && coverImage ? null : ({ text: `Нумерология Онлайн · ${page} / ${pages}`,"
+      }
+    ],
+    "child/child-report-pdf.js": [
+      {
+        "kind": "exact",
+        "a": "export function childPdfDefinition(report, {preview=false}={}) {",
+        "b": "export function childPdfDefinition(report, {preview=false, coverImage=null}={}) {"
+      },
+      {
+        "kind": "exact",
+        "a": "    background:()=>({svg:childPaperSvg}),",
+        "b": "    background:(page,size)=>page===1 && coverImage && !draft\n      ? {image:coverImage,width:size.width,height:size.height}\n      : ({svg:childPaperSvg}),"
+      },
+      {
+        "kind": "exact",
+        "a": "    content:[\n      {stack:[\n        {text:\"НУМЕРОЛОГИЯ ОНЛАЙН\",style:\"coverBrand\"},",
+        "b": "    content:[\n      coverImage && !draft ? {\n        text:\"Дата рождения: \"+report.birthday,\n        fontSize:21.5, color:\"#730D2A\", alignment:\"center\", lineHeight:1,\n        margin:[0,504,0,0], pageBreak:\"after\"\n      } : {stack:[\n        {text:\"НУМЕРОЛОГИЯ ОНЛАЙН\",style:\"coverBrand\"},"
+      },
+      {
+        "kind": "exact",
+        "a": "  const pdfMake=await getPdfMake();\n  if (!pdfMake?.createPdf)",
+        "b": "  const [pdfMake, coverImage] = await Promise.all([getPdfMake(), options.preview ? Promise.resolve(null) : import(\"/pdf-cover-art-20261215.js\").then(({loadPdfCover}) => loadPdfCover(\"child\")).catch(() => null)]);\n  if (!pdfMake?.createPdf)"
+      },
+      {
+        "kind": "exact",
+        "a": "pdfMake.createPdf(childPdfDefinition(report, options))",
+        "b": "pdfMake.createPdf(childPdfDefinition(report, {...options,coverImage}))"
+      }
+    ],
+    "app.js": [
+      {
+        "kind": "regex",
+        "pattern": "([\"'])(\\.\\/year-feature\\.js)(?:\\?v=[A-Za-z0-9._-]+)?(?=[\"'])",
+        "replacement": "$1$2?v=premium-pdf-20261215",
+        "expected": 1
+      }
+    ],
+    "index.html": [
+      {
+        "kind": "regex",
+        "pattern": "([\"'])((?:\\.\\/|\\/)?app\\.js)(?:\\?v=[A-Za-z0-9._-]+)?(?=[\"'])",
+        "replacement": "$1$2?v=premium-pdf-20261215",
+        "expected": 1
+      }
+    ],
+    "year/index.html": [
+      {
+        "kind": "regex",
+        "pattern": "([\"'])(\\.\\.\\/year-feature\\.js)(?:\\?v=[A-Za-z0-9._-]+)?(?=[\"'])",
+        "replacement": "$1$2?v=premium-pdf-20261215",
+        "expected": 1
+      }
+    ],
+    "child/child.js": [
+      {
+        "kind": "regex",
+        "pattern": "([\"'])(\\.\\/child-report-pdf\\.js)(?:\\?v=[A-Za-z0-9._-]+)?(?=[\"'])",
+        "replacement": "$1$2?v=premium-pdf-20261215",
+        "expected": 1
+      }
+    ],
+    "child/index.html": [
+      {
+        "kind": "regex",
+        "pattern": "([\"'])((?:\\.\\/|\\/child\\/)?child\\.js)(?:\\?v=[A-Za-z0-9._-]+)?(?=[\"'])",
+        "replacement": "$1$2?v=premium-pdf-20261215",
+        "expected": 1
+      }
+    ],
+    "pro/pro.js": [
+      {
+        "kind": "regex",
+        "pattern": "([\"'])(\\.\\/full-report-pdf-secure\\.js)(?:\\?v=[A-Za-z0-9._-]+)?(?=[\"'])",
+        "replacement": "$1$2?v=premium-pdf-20261215",
+        "expected": 1
+      }
+    ],
+    "pro/index.html": [
+      {
+        "kind": "regex",
+        "pattern": "([\"'])((?:\\/)?pro\\/pro\\.js)(?:\\?v=[A-Za-z0-9._-]+)?(?=[\"'])",
+        "replacement": "$1$2?v=premium-pdf-20261215",
+        "expected": 1
+      }
+    ]
+  },
+  "newFiles": [
+    "pdf-cover-art-20261215.js"
+  ]
+}

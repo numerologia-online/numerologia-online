@@ -107,7 +107,7 @@ const childCoverLettering = String.raw`<svg xmlns="http://www.w3.org/2000/svg" w
   </g>
 </svg>`;
 
-export function childPdfDefinition(report, {preview=false}={}) {
+export function childPdfDefinition(report, {preview=false, coverImage=null}={}) {
   const draft = Boolean(preview && report && !report.ready);
   if (!report?.ready && !draft) throw new Error("Полный PDF пока не готов: не все главы доступны.");
   if (draft && !report.topics?.length) throw new Error("Нет данных для предварительного PDF.");
@@ -145,7 +145,9 @@ export function childPdfDefinition(report, {preview=false}={}) {
     pageSize:"A4",
     pageMargins:[62,80,62,73],
     info:{title:(draft?"ЧЕРНОВИК - ":"")+"Всё о ребёнке - "+report.birthday,author:"Нумерология Онлайн"},
-    background:()=>({svg:childPaperSvg}),
+    background:(page,size)=>page===1 && coverImage && !draft
+      ? {image:coverImage,width:size.width,height:size.height}
+      : ({svg:childPaperSvg}),
     watermark:{text:draft?"ЧЕРНОВИК":"9966",opacity:draft?.08:.027,color:"#D7C8B0",angle:0,fontSize:draft?54:65},
     defaultStyle:{font:"Roboto",fontSize:20.8,color:ink,lineHeight:1.38},
     styles:{
@@ -167,7 +169,11 @@ export function childPdfDefinition(report, {preview=false}={}) {
       endTitle:{fontSize:31,bold:true,color:forest,alignment:"center",lineHeight:1.14,margin:[0,0,0,25]}
     },
     content:[
-      {stack:[
+      coverImage && !draft ? {
+        text:"Дата рождения: "+report.birthday,
+        fontSize:21.5, color:"#730D2A", alignment:"center", lineHeight:1,
+        margin:[0,504,0,0], pageBreak:"after"
+      } : {stack:[
         {text:"НУМЕРОЛОГИЯ ОНЛАЙН",style:"coverBrand"},
         {svg:childCoverOrnament,width:100,height:72,alignment:"center",margin:[0,0,0,15]},
         {svg:childCoverLettering,width:470,height:131,alignment:"center",margin:[0,0,0,16]},
@@ -221,10 +227,10 @@ function getPdfMake() {
 export const preloadChildPdfEngine = () => getPdfMake();
 
 export async function buildChildPdfBlob(report, options={}) {
-  const pdfMake=await getPdfMake();
+  const [pdfMake, coverImage] = await Promise.all([getPdfMake(), options.preview ? Promise.resolve(null) : import("/pdf-cover-art-20261215.js").then(({loadPdfCover}) => loadPdfCover("child")).catch(() => null)]);
   if (!pdfMake?.createPdf) throw new Error("PDF-модуль не загрузился.");
   return new Promise((resolve,reject)=>{
-    try { pdfMake.createPdf(childPdfDefinition(report, options)).getBlob(resolve); }
+    try { pdfMake.createPdf(childPdfDefinition(report, {...options,coverImage})).getBlob(resolve); }
     catch(err) { reject(err); }
   });
 }
