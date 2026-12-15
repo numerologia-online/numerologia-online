@@ -1458,6 +1458,21 @@
     return displayDate(String(purchase.created_at||"").slice(0,10));
   }
 
+  function nativeSavedReport(purchase) {
+    const parts=String(purchase.resource_id||"").split(":");
+    const isDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||"");
+    const code=purchase.product_code;
+    if(code==="year_full"&&parts.length===3&&parts[0]==="year"&&/^\d{4}$/.test(parts[1])&&isDate(parts[2]))
+      return {url:"/?view=year&saved_report=1",item:{product_code:code,year:Number(parts[1]),birth_date:parts[2]}};
+    if(code==="compatibility_full"&&parts.length===3&&parts[0]==="pair"&&isDate(parts[1])&&isDate(parts[2]))
+      return {url:"/?view=compatibility&saved_report=1",item:{product_code:code,birth_date:parts[1],partner_birth_date:parts[2]}};
+    if(code==="life_full"&&parts.length===2&&parts[0]==="life"&&isDate(parts[1]))
+      return {url:"/pro/?saved_report=1",item:{product_code:code,birth_date:parts[1]}};
+    if(code==="child_full_v1"&&parts.length===2&&parts[0]==="child"&&isDate(parts[1]))
+      return {url:"/child/?saved_report=1",item:{product_code:code,birth_date:parts[1]}};
+    return null;
+  }
+
   async function updatePurchases() {
     if(!savedPanel||!current)return;
     const accountId=current.id;
@@ -1502,6 +1517,15 @@
             if(!disclosure.open || current?.id!==accountId || !list.isConnected)return;
             if(openItem && openItem!==disclosure)openItem.open=false;
             openItem=disclosure;
+            const native=nativeSavedReport(purchase);
+            if(native){
+              try{
+                // Navigation only. The destination checks the account's exact paid entitlement.
+                sessionStorage.setItem("numi-open-saved-report-v1",JSON.stringify(native.item));
+                location.assign(native.url);
+              }catch(_){content.textContent="Откройте раздел разбора и введите купленные даты. Повторно платить не нужно.";}
+              return;
+            }
             const view=document.createElement("div");
             view.textContent="Открываем материал…";
             content.append(view);

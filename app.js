@@ -189,7 +189,30 @@ const telegramSectionCards = Object.freeze({
   appointment: '#appointment-section'
 });
 const telegramView = new URLSearchParams(window.location.search).get("view");
-if (Object.prototype.hasOwnProperty.call(telegramSectionCards, telegramView)) {
+const savedReportUrl=new URL(location.href);
+let savedReport=null;
+if(savedReportUrl.searchParams.get("saved_report")==="1"){
+  try{
+    savedReport=JSON.parse(sessionStorage.getItem("numi-open-saved-report-v1")||"null");
+    sessionStorage.removeItem("numi-open-saved-report-v1");
+  }catch(_){}
+  savedReportUrl.searchParams.delete("saved_report");
+  history.replaceState(null,"",savedReportUrl.pathname+savedReportUrl.search+savedReportUrl.hash);
+}
+const savedDate=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split("-").reverse().join("."):"";
+if(savedReport?.product_code==="year_full"&&telegramView==="year"&&savedDate(savedReport.birth_date)&&Number.isInteger(savedReport.year)){
+  openYearFeature().then(()=>{
+    document.querySelector("#birth-date").value=savedDate(savedReport.birth_date);
+    document.querySelector("#report-year").value=String(savedReport.year);
+    document.querySelector("#year-form").requestSubmit();
+  }).catch(()=>alert("Не удалось открыть сохранённый разбор. Откройте раздел года и введите даты."));
+}else if(savedReport?.product_code==="compatibility_full"&&telegramView==="compatibility"&&savedDate(savedReport.birth_date)&&savedDate(savedReport.partner_birth_date)){
+  openCompatibilityFeature().then(()=>{
+    document.querySelector("#compatibility-date-a").value=savedDate(savedReport.birth_date);
+    document.querySelector("#compatibility-date-b").value=savedDate(savedReport.partner_birth_date);
+    document.querySelector("#compatibility-form").requestSubmit();
+  }).catch(()=>alert("Не удалось открыть сохранённый разбор. Введите обе даты в разделе совместимости."));
+}else if (Object.prototype.hasOwnProperty.call(telegramSectionCards, telegramView)) {
   const card = document.querySelector(telegramSectionCards[telegramView]);
   if (card) card.click();
 }

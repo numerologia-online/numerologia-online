@@ -1484,4 +1484,19 @@ form.addEventListener("submit", async(event)=>{
   }
 });
 // A school client calculation is restored only after a fresh server-side owner check.
-if (!schoolClientMode) restoreCalculatedBirth();
+if (!schoolClientMode) {
+  let openedSaved=false;
+  const url=new URL(location.href);
+  if(url.searchParams.get("saved_report")==="1"){
+    try{
+      const item=JSON.parse(sessionStorage.getItem("numi-open-saved-report-v1")||"null");
+      sessionStorage.removeItem("numi-open-saved-report-v1");
+      if(item?.product_code==="life_full"&&/^\d{4}-\d{2}-\d{2}$/.test(item.birth_date)){
+        const date=item.birth_date.split("-").reverse().join(".");
+        if(parseBirthDate(date)){input.value=date;openedSaved=true;form.requestSubmit();}
+      }
+    }catch(_){}
+    url.searchParams.delete("saved_report");history.replaceState(null,"",url.pathname+url.search+url.hash);
+  }
+  if(!openedSaved)restoreCalculatedBirth();
+}

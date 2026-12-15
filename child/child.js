@@ -968,3 +968,17 @@ pdfSave.addEventListener("click", async () => {
   }
 });
 
+// Saved purchases return to the original matrix, never to a generic PDF reader.
+const savedChildUrl=new URL(location.href);
+if(savedChildUrl.searchParams.get("saved_report")==="1"){
+  try{
+    const item=JSON.parse(sessionStorage.getItem("numi-open-saved-report-v1")||"null");
+    sessionStorage.removeItem("numi-open-saved-report-v1");
+    if(item?.product_code==="child_full_v1"&&/^\d{4}-\d{2}-\d{2}$/.test(item.birth_date)){
+      input.value=item.birth_date.split("-").reverse().join(".");
+      form.requestSubmit();
+    }
+  }catch(_){}
+  savedChildUrl.searchParams.delete("saved_report");
+  history.replaceState(null,"",savedChildUrl.pathname+savedChildUrl.search+savedChildUrl.hash);
+}
