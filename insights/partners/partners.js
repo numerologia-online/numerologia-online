@@ -39,7 +39,7 @@
       const tr = document.createElement('tr'), td = document.createElement('td');
       const name = document.createElement('div');
       name.className = 'name'; name.textContent = p.label + (p.active ? '' : ' (отключён)');
-      const link = 'https://нумерология.online/?ref=' + p.code;
+      const link = 'https://нумерология-онлайн.рф/?ref=' + p.code;
       const anchor = document.createElement('a');
       anchor.className = 'link'; anchor.href = link; anchor.textContent = link;
       anchor.rel = 'noreferrer'; anchor.target = '_blank';
