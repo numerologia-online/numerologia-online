@@ -1,4 +1,4 @@
-import { openStore } from "./store-entry.js?v=report-annual-20261109";
+import { openStore } from "./store-entry.js?v=native-report-20261215";
 /* Один общий шаблон предложения из полного разбора.
    HTML берём из pro/index.html только по запросу; стили тоже загружаются только
    при открытии. Никакой платёж или предоставление доступа этим кодом не выполняется. */
@@ -41,7 +41,7 @@ async function prepareDialog() {
 
   const note = findNode(dialog, "#pro-paywall-checkout-note");
   const checkout=async plan=>{
-    try { await openStore(dialog._offerConfig.subject,plan); }
+    try { await openStore(dialog._offerConfig.subject,plan,{onReportPaid:dialog._offerConfig.onReportPaid}); }
     catch (_) { note.textContent="Не удалось открыть выбранный материал. Попробуйте ещё раз.";note.hidden=false; }
   };
   findNode(dialog,"#pro-paywall-one-time").addEventListener("click",()=>checkout("once"));
@@ -57,7 +57,8 @@ export async function openSharedOffer({
   clubMonthly = 490,
   itemKind = "report",
   subscriptionOnly = false,
-  subject = null
+  subject = null,
+  onReportPaid = null
 } = {}) {
   if (!dialogPromise) dialogPromise = prepareDialog().catch(error => {
     dialogPromise = null;
@@ -65,7 +66,8 @@ export async function openSharedOffer({
   });
   const dialog = await dialogPromise;
   if (dialog.open) return;
-  dialog._offerConfig = { product, title, oncePrice, memberPrice, clubMonthly, subscriptionOnly, subject };
+  dialog.querySelector("#numi-direct-offer")?.remove();
+  dialog._offerConfig = { product, title, oncePrice, memberPrice, clubMonthly, subscriptionOnly, subject, onReportPaid };
   const isQuestion = itemKind === "question";
   const item = isQuestion ? "ответ" : "разбор";
   const oncePlan = findNode(dialog, ".pro-paywall-plan-once");

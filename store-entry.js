@@ -6,7 +6,7 @@ export function storeDate(value){
   const match=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
   return match?match[3]+"-"+match[2]+"-"+match[1]:undefined;
 }
-export async function openStore(item,plan="once"){
+export async function openStore(item,plan="once",{onReportPaid=null}={}){
   const target=plan==="club"?{product_code:"club_month"}:item;
   if(!target?.product_code)throw new Error("INVALID_ITEM");
   if(target.product_code==="club_month"){
@@ -40,6 +40,15 @@ export async function openStore(item,plan="once"){
       if(target.product_code==="club_month")window.dispatchEvent(new Event("numi:club-activated"));
       return;
     }
+    // Native report pages perform their own fresh server-authorized render.
+    // The checkout never substitutes its generic reader or generic PDF there.
+    if(REPORTS.has(target.product_code)&&typeof onReportPaid==="function"){
+      offer?.close();
+      host.remove();
+      try{await onReportPaid(target);}
+      catch(_){alert("Разбор сохранён. Откройте расчёт на той же дате ещё раз. Повторно платить не нужно.");}
+      return;
+    }
     if(!id){renderInlineMaterial(host,material);return;}
     try{
       const {openMaterial}=await import("/store-material.js?v=2");
@@ -52,6 +61,24 @@ export async function openStore(item,plan="once"){
 // (birth date / report year / both partner dates). Never cache access in the
 // browser; each recalculation and revisit verifies the still-active entitlement.
 const REPORTS=new Set(["year_full","life_full","compatibility_full","child_full_v1"]);
+export async function readPurchasedReport(item){
+  if(!REPORTS.has(item?.product_code))return null;
+  let quote;
+  try{quote=await walletRequest("wallet_quote",{item});}
+  catch(e){if(["LOGIN_REQUIRED","AUTH_REQUIRED","UNAUTHORIZED"].includes(e?.message))return null;throw e;}
+  if(quote.test!==false||quote.owned!==true)return null;
+  const resource=item.product_code==="year_full"?"year:"+item.year+":"+item.birth_date:
+    item.product_code==="life_full"?"life:"+item.birth_date:
+    item.product_code==="compatibility_full"?"pair:"+item.birth_date+":"+item.partner_birth_date:
+    "child:"+item.birth_date;
+  if(quote.product_code!==item.product_code||quote.resource_id!==resource||
+     !/^[a-f0-9-]{36}$/i.test(String(quote.entitlement_id||"")))throw new Error("REPORT_ACCESS_MISMATCH");
+  const expires=typeof quote.expires_at==="string"?Date.parse(quote.expires_at.replace(" ","T")+"Z"):0;
+  if(!Number.isFinite(expires)||expires<=Date.now())throw new Error("REPORT_ACCESS_EXPIRED");
+  const material=await walletMaterial(quote.entitlement_id);
+  if(!Array.isArray(material.sections)||!material.sections.length)throw new Error("MATERIAL_NOT_READY");
+  return {entitlement_id:quote.entitlement_id,expires_at:quote.expires_at,expires,material};
+}
 export async function recognizePurchasedReport(item,region,{ownerPreview=true}={}){
   if(!region||!REPORTS.has(item?.product_code))return null;
   const key=JSON.stringify(item);

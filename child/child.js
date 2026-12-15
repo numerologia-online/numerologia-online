@@ -51,19 +51,29 @@ async function refreshPurchasedChild(){
     }
     ownerChild=null;
     syncChildOwnerPdf();
-    const {recognizePurchasedReport}=await import("../store-entry.js?v=owner-access-20261116");
+    const {readPurchasedReport}=await import("../store-entry.js?v=native-report-20261215");
     if(!current())return;
-    const granted=await recognizePurchasedReport(item,purchasedChildRegion,{ownerPreview:false});
+    const granted=await readPurchasedReport(item);
     if(!current())return;
-    purchasedChild=granted;
-    childEntitlement.status=granted?"active":"preview";
-    childEntitlement.childId=granted?.entitlement_id||null;
-    childEntitlement.birthDate=granted?key:null;
-    childEntitlement.expires=granted?.expires_at?Date.parse(granted.expires_at.replace(" ","T")+"Z"):0;
+    purchasedChild=granted?.material?.sections?.length===21 &&
+      granted.material.sections.every(section=>Array.isArray(section.paragraphs)&&section.paragraphs.length)?granted:null;
+    childEntitlement.status=purchasedChild?"active":"preview";
+    childEntitlement.childId=purchasedChild?.entitlement_id||null;
+    childEntitlement.birthDate=purchasedChild?key:null;
+    childEntitlement.expires=purchasedChild?.expires||0;
+    purchasedChildRegion.hidden=true;
+    purchasedChildRegion.replaceChildren();
+    closeInsight();
+    invalidateChildPdf();
+    renderMatrix(calculateMatrix(birth));
+    syncChildOwnerPdf();
   }catch(_){
     if(!current())return;
     ownerChild=null;
+    purchasedChild=null;
+    childEntitlement.status="preview";childEntitlement.childId=null;childEntitlement.birthDate=null;childEntitlement.expires=0;
     purchasedChildRegion.hidden=true;
+    purchasedChildRegion.replaceChildren();
     closeInsight();
     invalidateChildPdf();
     renderMatrix(calculateMatrix(birth));
@@ -777,7 +787,7 @@ const pdfDialog = byId("child-pdf-dialog");
 const pdfOpen = byId("child-pdf-open");
 const pdfClose = byId("child-pdf-close");
 function syncChildOwnerPdf(){
-  const active=hasOwnerChildAccess();
+  const active=hasChildPaidAccess();
   const buttonText=pdfOpen.querySelector("span:last-child");
   const icon=pdfOpen.querySelector(".child-pdf-button-icon");
   if(buttonText)buttonText.textContent=active?"Скачать полный разбор в PDF":"Открыть полный разбор и PDF · 990 ₽";
@@ -818,7 +828,7 @@ const prepareChildPdf=(date)=>{
   const promise=(async()=>{
     const {collectChildPdf,buildChildPdfBlob,preloadChildPdfEngine}=await pdfModule();
     const definitions=matrixDefinitions(calculateMatrix(date));
-    const ownerMaterial=hasOwnerChildAccess()?ownerChild.material:null;
+    const ownerMaterial=hasOwnerChildAccess()?ownerChild.material:hasChildPaidAccess()?purchasedChild?.material:null;
     const ownerReport=ownerMaterial?{
       birthday:key, topics:definitions.map(({id,title})=>({id,title})),
       chapters:definitions.map((point,i)=>({id:point.id,title:point.title,subtitle:"",lead:"",parts:[],paragraphs:ownerMaterial.sections[i].paragraphs})),
@@ -867,7 +877,7 @@ document.addEventListener("click", (event) => {
     const key=childBirthKey(birth);
     void childAccessPending.then(()=>{
       if(key!==childBirthKey(birth))return;
-      if(hasOwnerChildAccess()){
+      if(hasChildPaidAccess()){
         const definition=matrixDefinitions(calculateMatrix(birth)).find(d=>d.id===point || (point==="tail-detail"&&d.id==="tail"));
         if(definition)void openPointReading(definition);
         else void showChildPdfOffer();
@@ -882,13 +892,18 @@ const showChildPdfOffer = async () => {
   const requestedKey=childBirthKey(birth);
   if(childAccessPending)await childAccessPending;
   if(requestedKey!==childBirthKey(birth))return;
-  if(hasChildPaidAccess()&&purchasedChild&&!purchasedChildRegion.hidden){
-    purchasedChildRegion.scrollIntoView({behavior:"smooth",block:"start"});return;
-  }
-  if (!hasChildPaidAccess()) {
+    if (!hasChildPaidAccess()) {
     try {
-      const { openSharedOffer } = await import("../shared-offer.js?v=report-annual-20261109");
-      await openSharedOffer({ subject:{product_code:"child_full_v1",birth_date:[birth.year,String(birth.month).padStart(2,"0"),String(birth.day).padStart(2,"0")].join("-")}, product: "полный разбор ребёнка", title: "Откройте полный разбор ребёнка", oncePrice: 990, memberPrice: 490 });
+      const { openSharedOffer } = await import("../shared-offer.js?v=native-report-20261215");
+      const item={product_code:"child_full_v1",birth_date:requestedKey};
+      await openSharedOffer({subject:item,product:"полный разбор ребёнка",title:"Откройте полный разбор ребёнка",oncePrice:990,memberPrice:490,
+        onReportPaid:async()=>{
+          if(requestedKey!==childBirthKey(birth))return;
+          if(childAccessPending)await childAccessPending;
+          if(!hasChildPaidAccess())await requestChildAccess();
+          if(!hasChildPaidAccess())throw new Error("REPORT_NOT_OPENED");
+          result.scrollIntoView({behavior:"smooth",block:"start"});
+        }});
     } catch (error) { alert("Не удалось открыть варианты покупки. Попробуйте ещё раз."); }
     return;
   }

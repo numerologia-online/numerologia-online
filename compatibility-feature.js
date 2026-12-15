@@ -1,7 +1,7 @@
 /** Список вопросов о паре; пользователь сам решает, какой ответ раскрыть. */
 import { parseBirthDate } from "./numerology-core.js?v=1";
 import { calculateCompatibility } from "./compatibility-engine.js?v=1";
-import { openSharedOffer } from "./shared-offer.js?v=report-annual-20261109";
+import { openSharedOffer } from "./shared-offer.js?v=native-report-20261215";
 import { createCompatibilityPdfController } from "./compatibility-pdf.js?v=compat-pdf-reading-20261210";
 import { walletRequest, walletOwnerMaterial, walletMaterial } from "./wallet-client.js?v=owner-material-20261116";
 
@@ -69,8 +69,15 @@ function refreshPurchasedCompatibility() {
     }
   });
   report.accessCheck = check;
+  return check;
 }
 window.addEventListener("numi:wallet-updated", () => refreshPurchasedCompatibility());
+window.addEventListener("numi:account-session-changed", () => {
+  if (!currentReport) return;
+  currentReport.accessCheck = null;
+  setReadings(currentReport, null);
+  refreshPurchasedCompatibility();
+});
 window.addEventListener("numi:account-logged-out", () => {
   if (!currentReport) return;
   currentReport.accessCheck = null;
@@ -102,8 +109,15 @@ const offer = Object.freeze({
   memberPrice: 490,
   clubMonthly: 490
 });
-const showOffer = ({item}) => {
-  openSharedOffer({...offer, subject: item}).catch(error => {
+const showOffer = (report) => {
+  const {item}=report;
+  openSharedOffer({...offer, subject:item,onReportPaid:async()=>{
+    if(currentReport!==report)return;
+    await (report.accessCheck||refreshPurchasedCompatibility());
+    if(!report.readings)await refreshPurchasedCompatibility();
+    if(!report.readings)throw new Error("REPORT_NOT_OPENED");
+    result.scrollIntoView({behavior:"smooth",block:"start"});
+  }}).catch(error => {
     console.error("Окно покупки:", error);
     alert("Не удалось открыть варианты доступа. Проверьте интернет и попробуйте снова.");
   });

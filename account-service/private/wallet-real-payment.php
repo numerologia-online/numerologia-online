@@ -598,7 +598,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                     JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                     WHERE e.account_id=? AND e.product_code=? AND e.resource_id=?
                       AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
-                      AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')
+                      AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
                     ORDER BY o.created_at DESC LIMIT 1");
                 $q->execute([$account['id'],$data['product_code'],$data['resource_id']]);
                 $ownedRow=$q->fetch(PDO::FETCH_ASSOC);

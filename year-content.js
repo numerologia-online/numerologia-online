@@ -109,3 +109,51 @@ export const loadEnergies = async (energies, variant = "even") => {
   const entries = await Promise.all(unique.map(async (energy) => [energy, await loadEnergy(energy, variant)]));
   return Object.fromEntries(entries);
 };
+
+// Reconstruct only the twelve purchased months, including the two birthday phases.
+// No complete private bank or unpurchased dates are requested.
+export function parsePurchasedYearMaterial(material, birthIso, reportYear, before, after, birthMonth) {
+  const fail=()=>{throw new Error("YEAR_MATERIAL_MISMATCH");};
+  if(material?.title!=="Полный разбор "+reportYear+" года · "+birthIso ||
+     !Array.isArray(material.sections)||material.sections.length!==15||
+     !Number.isInteger(birthMonth)||birthMonth<1||birthMonth>12)return fail();
+  const primary={},alternate={},seen=new Set();
+  for(const energy of new Set([before,after])){
+    primary[energy]={energy,year:null,links:{},missingConnections:[]};
+    alternate[energy]={energy,year:null,links:{},missingConnections:[]};
+  }
+  const parseTitle=(section,prefix)=>{
+    if(typeof section?.title!=="string"||!section.title.startsWith(prefix)||!section.title.slice(prefix.length).trim()||
+       !Array.isArray(section.paragraphs)||section.paragraphs.some(p=>typeof p!=="string"||!p.trim()))return fail();
+    return section.title.slice(prefix.length).trim();
+  };
+  for(const [index,energy,phase] of [[0,before,"До дня рождения"],[1,after,"После дня рождения"]]){
+    const section=material.sections[index];
+    const title=parseTitle(section,phase+" · ");
+    if(!section.paragraphs.length)return fail();
+    primary[energy].year={title,text:section.paragraphs.join("\n\n")};
+    alternate[energy].year=primary[energy].year;
+  }
+  const reduce=n=>{while(n>9)n=String(n).split("").reduce((a,b)=>a+Number(b),0);return n||9;};
+  let index=2;
+  for(let month=1;month<=12;month++){
+    const energies=month===birthMonth?[before,after]:[month<birthMonth?before:after];
+    for(const energy of energies){
+      const section=material.sections[index++];
+      const prefix=monthNames[month-1]+(month===birthMonth?(energy===before?" · до дня рождения":" · после дня рождения"):"")+" · ";
+      const link={title:parseTitle(section,prefix)};
+      for(const paragraph of section.paragraphs){
+        const split=paragraph.indexOf(": ");
+        if(split<1)continue;
+        const field=connectionFields[paragraph.slice(0,split)];
+        if(field&&field!=="title")link[field]=paragraph.slice(split+2).trim();
+      }
+      if(!requiredConnectionFields.every(field=>typeof link[field]==="string"&&link[field].trim()))return fail();
+      const monthly=reduce(energy+month),key=energy+"-"+monthly;
+      (seen.has(key)?alternate:primary)[energy].links[monthly]=link;
+      seen.add(key);
+    }
+  }
+  if(index!==material.sections.length)return fail();
+  return [primary,alternate];
+}

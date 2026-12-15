@@ -155,6 +155,13 @@ async function refreshPurchasedPro() {
   if (current === report && access && access.purchased !== report.purchased) form.requestSubmit();
 }
 window.addEventListener("numi:wallet-updated", () => void refreshPurchasedPro());
+window.addEventListener("numi:account-session-changed", () => {
+  if(schoolClientMode)return;
+  clearBrowserOwnerTicket();
+  verifiedOwner=false;
+  ownerToolbar?.remove();ownerToolbar=null;
+  if(current&&!results.hidden)form.requestSubmit();
+});
 window.addEventListener("numi:account-logged-out", () => {
   clearBrowserOwnerTicket();
   verifiedOwner = false;
@@ -185,6 +192,7 @@ function showPaymentInfo() {
     note.hidden = true;
   }
   if (paywallDialog.showModal && !paywallDialog.open) {
+    paywallDialog.querySelector("#numi-direct-offer")?.remove();
     paywallDialog.showModal();
     // A reopened scrollable dialog must begin with the title, not a clipped mid-scroll view.
     paywallDialog.scrollTop = 0;
@@ -192,8 +200,12 @@ function showPaymentInfo() {
 }
 async function previewCheckout(choice) {
   try {
-    const {openStore,storeDate}=await import("../store-entry.js?v=report-annual-20261109");
-    await openStore({product_code:"life_full",birth_date:storeDate(input.value)},choice==="club"?"club":"once");
+    const {openStore,storeDate}=await import("../store-entry.js?v=native-report-20261215");
+    const item={product_code:"life_full",birth_date:storeDate(input.value)};
+    await openStore(item,choice==="club"?"club":"once",{onReportPaid:async()=>{
+      if(storeDate(input.value)!==item.birth_date)return;
+      if(current&&!results.hidden&&!hasPaidAccess())form.requestSubmit();
+    }});
   } catch (_) {
     const note=paywallDialog?.querySelector("#pro-paywall-checkout-note");
     if(note){note.hidden=false;note.textContent="Не удалось открыть выбранный разбор. Попробуйте ещё раз.";}

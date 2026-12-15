@@ -1,4 +1,4 @@
-import { createMonthlyLinkSelector, parseEnergyText, monthNames } from "./year-content.js?v=4";
+import { createMonthlyLinkSelector, parseEnergyText, monthNames, parsePurchasedYearMaterial } from "./year-content.js?v=native-report-20261215";
 import { appendPublicPdfOutro } from "./pdf-public-outro.js?v=1";
 import { isFreeYearMonth } from "./year-access.js?v=1";
 
@@ -13,29 +13,22 @@ const loaderTrack = calculationLoader.querySelector(".loader-track");
 const loaderProgress = document.querySelector("#loader-progress");
 const submitButton = form.querySelector(".primary-button");
 const yearPaywallDialog = document.querySelector("#year-paywall-dialog");
-const purchasedYearRegion=document.createElement("section");
-purchasedYearRegion.hidden=true;
-purchasedYearRegion.setAttribute("aria-label","Оплаченный разбор года");
-report.append(purchasedYearRegion);
+let yearRun=0;
+let selectedYearItem=null;
 let purchasedYear=null;
-async function refreshPurchasedYear(){
-  const born=birthInput.value.trim(),selectedYear=Number(yearInput.value);
-  const match=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(born);
-  if(!match||!Number.isInteger(selectedYear)||selectedYear<1900||selectedYear>2050)return;
-  const item={product_code:"year_full",birth_date:match[3]+"-"+match[2]+"-"+match[1],year:selectedYear};
-  const {recognizePurchasedReport}=await import("./store-entry.js?v=owner-access-20261116");
-  const granted=await recognizePurchasedReport(item,purchasedYearRegion);
-  if(born===birthInput.value.trim()&&selectedYear===Number(yearInput.value))purchasedYear=granted;
-}
-window.addEventListener("numi:wallet-updated",()=>{if(!report.hidden)void refreshPurchasedYear();});
+const yearItem = () => ({
+  product_code:"year_full",birth_date:birthInput.value.trim().split(".").reverse().join("-"),year:Number(yearInput.value)
+});
+const sameYearItem = item => item && item.birth_date===yearItem().birth_date && item.year===yearItem().year;
 const showYearPaywall = async () => {
-  if(purchasedYear&&!purchasedYearRegion.hidden){
-    purchasedYearRegion.scrollIntoView({behavior:"smooth",block:"start"});return;
-  }
+  if(hasVerifiedYearAccess())return;
+  const item=selectedYearItem;
+  if(!sameYearItem(item))return;
   try {
-    const { openSharedOffer } = await import("./shared-offer.js?v=report-annual-20261109");
+    const { openSharedOffer } = await import("./shared-offer.js?v=native-report-20261215");
     await openSharedOffer({
-      subject: {product_code:"year_full",birth_date:birthInput.value.split(".").reverse().join("-"),year:Number(yearInput.value)},
+      subject: item,
+      onReportPaid: () => { if(sameYearItem(item))form.requestSubmit(); },
       product: "полный разбор года",
       title: "Откройте полный разбор года",
       oncePrice: 990,
@@ -55,7 +48,8 @@ yearPaywallDialog.addEventListener("click", event => {
 // Paid originals stay server-side. Only a signed Telegram owner may request them.
 const YEAR_CONTENT_API = "/api/";
 let verifiedYearOwner = false;
-const hasVerifiedYearAccess = () => verifiedYearOwner;
+const hasVerifiedYearAccess = () => sameYearItem(selectedYearItem) &&
+  (verifiedYearOwner || Boolean(purchasedYear && purchasedYear.expires>Date.now()));
 
 const signedYearInitData = () => {
   const direct = window.Telegram?.WebApp?.initData;
@@ -116,8 +110,10 @@ const showCalculationLoading = () => {
   if (currentPdfReport?.url) URL.revokeObjectURL(currentPdfReport.url);
   currentPdfReport = null;
   purchasedYear=null;
-  purchasedYearRegion.hidden=true;
-  purchasedYearRegion.dataset.numiReportKey="";
+  verifiedYearOwner=false;
+  pdfPreviewDialog?.close();
+  document.querySelector("#months").replaceChildren();
+  document.querySelector("#year-transition").replaceChildren();
   window.clearTimeout(reportRevealTimer);
   report.hidden = true;
   report.classList.remove("is-revealing", "is-visible");
@@ -197,11 +193,32 @@ const formatBirthDateInput = () => {
   birthInput.setSelectionRange(nextCursor, nextCursor);
 };
 
+const invalidateYearSelection = () => {
+  if(!selectedYearItem)return;
+  ++yearRun;
+  selectedYearItem=null;
+  purchasedYear=null;verifiedYearOwner=false;
+  window.clearTimeout(reportRevealTimer);
+  if(currentPdfReport?.url)URL.revokeObjectURL(currentPdfReport.url);
+  currentPdfReport=null;calculatedPdfMonths=[];
+  pdfPreviewDialog?.close();
+  document.querySelector("#months").replaceChildren();
+  document.querySelector("#year-transition").replaceChildren();
+  report.hidden=true;showCalculationError();
+};
 birthInput.addEventListener("input", () => {
   formatBirthDateInput();
   birthInput.setCustomValidity("");
+  if(!sameYearItem(selectedYearItem))invalidateYearSelection();
 });
-yearInput.addEventListener("input", () => yearInput.setCustomValidity(""));
+yearInput.addEventListener("input", () => {
+  yearInput.setCustomValidity("");
+  if(!sameYearItem(selectedYearItem))invalidateYearSelection();
+});
+window.addEventListener("numi:account-session-changed",()=>{
+  if(sameYearItem(selectedYearItem))form.requestSubmit();
+  else invalidateYearSelection();
+});
 
 
 export const openYear = () => {
@@ -244,6 +261,9 @@ form.addEventListener("submit", async (event) => {
     yearInput.reportValidity();
     return;
   }
+  const run=++yearRun;
+  const item=yearItem();
+  selectedYearItem=item;
   showCalculationLoading();
   // Один набор текстов используется для чётных лет, второй — для нечётных.
   // Расчёт энергий при этом остаётся неизменным.
@@ -252,14 +272,14 @@ form.addEventListener("submit", async (event) => {
   const energyAfterBirthday = personalYear(birthDate, reportYearValue);
   let energyContent;
   let alternateEnergyContent;
-  verifiedYearOwner = false;
+  let ownerAccess=false,paidAccess=null;
   try {
     const initData = signedYearInitData();
     if (initData) {
-      try { verifiedYearOwner = await verifyYearOwner(initData); }
-      catch (_) { verifiedYearOwner = false; }
+      try { ownerAccess = await verifyYearOwner(initData); }
+      catch (_) { ownerAccess = false; }
     }
-    if (verifiedYearOwner) {
+    if (ownerAccess) {
       try {
         [energyContent, alternateEnergyContent] = await Promise.all([
           loadYearForOwner([energyBeforeBirthday, energyAfterBirthday], textVariant, initData),
@@ -267,18 +287,34 @@ form.addEventListener("submit", async (event) => {
         ]);
       } catch (_) {
         // Owner-only source is temporarily unavailable: show the safe free preview.
-        verifiedYearOwner = false;
+        ownerAccess = false;
       }
     }
-    if (!verifiedYearOwner) {
-      [energyContent, alternateEnergyContent] = await loadYearForGuest(birthDate, reportYearValue);
+    if (!ownerAccess) {
+      const {readPurchasedReport}=await import("./store-entry.js?v=native-report-20261215");
+      paidAccess=await readPurchasedReport(item).catch(error=>{
+        // Guests still get their normal free preview; paid material is never
+        // unlocked merely by a client-side flag or failed network request.
+        console.warn("Проверка оплаченного года:",error?.message);
+        return null;
+      });
+      if(paidAccess){
+        [energyContent,alternateEnergyContent]=parsePurchasedYearMaterial(
+          paidAccess.material,item.birth_date,reportYearValue,energyBeforeBirthday,energyAfterBirthday,birthDate.getUTCMonth()+1);
+      }else{
+        [energyContent, alternateEnergyContent] = await loadYearForGuest(birthDate, reportYearValue);
+      }
     }
   } catch (error) {
+    if(run!==yearRun)return;
     showCalculationError();
     yearInput.setCustomValidity("Не удалось получить расчёт года. Попробуйте ещё раз.");
     yearInput.reportValidity();
     return;
   }
+  if(run!==yearRun||!sameYearItem(item))return;
+  verifiedYearOwner=ownerAccess;
+  purchasedYear=paidAccess;
   const storyBeforeBirthday = energyContent[energyBeforeBirthday]?.year ?? null;
   const storyAfterBirthday = energyContent[energyAfterBirthday]?.year ?? null;
   const themeBeforeBirthday = storyBeforeBirthday ?? { title: `Личный год ${energyBeforeBirthday}`, text: "Авторское описание этого периода ещё готовится." };
@@ -330,6 +366,7 @@ form.addEventListener("submit", async (event) => {
   const monthlyLinkFor = createMonthlyLinkSelector(energyContent, alternateEnergyContent);
   for (const [index, monthName] of monthNames.entries()) {
     await showMonthProgress(monthName, index);
+    if(run!==yearRun||!sameYearItem(item))return;
     const calendarMonth = index + 1;
     const isBirthdayMonth = index === birthDate.getUTCMonth();
     const isBeforeBirthdayMonth = index < birthDate.getUTCMonth();
@@ -386,7 +423,6 @@ form.addEventListener("submit", async (event) => {
     warmPdfInBackground(currentPdfReport);
   }
   showCalculatedReport();
-  void refreshPurchasedYear();
 });
 
 const pdfButton = document.querySelector("#pdf-button");
