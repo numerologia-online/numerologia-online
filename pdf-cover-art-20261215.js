@@ -2,7 +2,7 @@
 const coverCache = new Map();
 const covers = {year:"year-pdf-cover-20261215.jpg",life:"life-pdf-cover-20261215.jpg",child:"child-pdf-cover-20261215.jpg"};
 export const loadPdfCover = (name) => {
-  if (!Object.hasOwn(covers, name)) return Promise.resolve(null);
+  if (!Object.prototype.hasOwnProperty.call(covers, name)) return Promise.resolve(null);
   if (coverCache.has(name)) return coverCache.get(name);
   const promise = (async () => {
     const controller = typeof AbortController === "function" ? new AbortController() : null;
