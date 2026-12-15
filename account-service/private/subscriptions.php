@@ -420,8 +420,10 @@ function naLiveSubscriptionStart(
             $pref=$db->prepare("SELECT auto_renew FROM numi_subscription_settings
                 WHERE account_id=? AND product_code=? FOR UPDATE");
             $pref->execute([$account['id'],$code]);
-            if((bool)$pref->fetchColumn())throw new RuntimeException('REAL_SUBSCRIPTION_ALREADY_AUTO_RENEWING');
-            $db->prepare("UPDATE numi_subscription_settings
+            $priorAuto=(bool)$pref->fetchColumn();
+            if($priorAuto&&$code!=='club_month')throw new RuntimeException('REAL_SUBSCRIPTION_ALREADY_AUTO_RENEWING');
+            // Keep the paid tariff and previous consent until the new payment settles.
+            if(!$priorAuto)$db->prepare("UPDATE numi_subscription_settings
                 SET cancelled_at=NULL,auto_renew=0,receipt_email=?,
                     consent_at=UTC_TIMESTAMP(),payment_method_id=NULL,
                     source_order_id=?
@@ -481,7 +483,8 @@ function naLiveSubscriptionCreatePayment(
         $oneOff=$initial&&$first['version']==='live-club-once-v1';
         if($code==='club_month'&&(int)$checkout['amount_kopeks']===100&&!$oneOff)throw new RuntimeException('CLUB_DAY_NO_RENEWAL');
         if($initial){
-            if($renewMethod!==null || $state['source_order_id']!==$checkout['order_id'])
+            $replacing=$code==='club_month'&&(bool)$state['auto_renew']&&is_string($state['source_order_id']);
+            if($renewMethod!==null || ($state['source_order_id']!==$checkout['order_id']&&!$replacing))
                 throw new RuntimeException('REAL_SUBSCRIPTION_INVALID_MODE');
             $email=naRealWalletReceiptEmail($first['receipt_email']);
         }else{
@@ -596,12 +599,13 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
             $period->execute([$accountId,$code]);
             $oldUntil=$period->fetchColumn();
             $start=new DateTimeImmutable('now',new DateTimeZone('UTC'));
-            if(is_string($oldUntil) && $oldUntil!=='' &&
+            if($code!=='club_month' && is_string($oldUntil) && $oldUntil!=='' &&
                 new DateTimeImmutable($oldUntil,new DateTimeZone('UTC'))>$start)
                 $start=new DateTimeImmutable($oldUntil,new DateTimeZone('UTC'));
             $expires=$code==='club_month'?naClubPlanExpiry((int)$fresh['amount_kopeks'],$start):naStoreExpiry($code,$start);
             $db->prepare("UPDATE numi_orders SET status='paid',verified_at=UTC_TIMESTAMP()
                 WHERE id=? AND status='pending'")->execute([$fresh['order_id']]);
+            if($code==='club_month')naClubEndPreviousPeriods($db,$accountId,$fresh['order_id'],$start->format('Y-m-d H:i:s'));
             $db->prepare("INSERT IGNORE INTO numi_entitlements
                 (id,account_id,order_id,product_code,resource_id,status,expires_at)
                 VALUES(?,?,?,?,?,'active',?)")
@@ -618,7 +622,7 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                     && is_string($savedId)
                     && preg_match('/^[A-Za-z0-9-]{1,191}$/D',$savedId)===1;
                 if($settings['cancelled_at']===null
-                    && $settings['source_order_id']===$fresh['order_id'] && $valid){
+                    && ($settings['source_order_id']===$fresh['order_id']||$code==='club_month') && $valid){
                     $db->prepare("UPDATE numi_subscription_settings
                         SET auto_renew=1,payment_method_id=?,receipt_email=?,
                             consent_at=?,source_order_id=?
@@ -628,10 +632,17 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                 }else{
                     // Paid access remains valid even if saving the card failed
                     // or user revoked consent while the initial payment was pending.
-                    $db->prepare("UPDATE numi_subscription_settings
-                        SET auto_renew=0,payment_method_id=NULL,source_order_id=?
-                        WHERE account_id=? AND product_code=? AND source_order_id=?")
-                        ->execute([$fresh['order_id'],$accountId,$code,$fresh['order_id']]);
+                    if($code==='club_month'){
+                        $db->prepare("UPDATE numi_subscription_settings
+                            SET auto_renew=0,payment_method_id=NULL,source_order_id=?,receipt_email=?,consent_at=?
+                            WHERE account_id=? AND product_code=?")
+                            ->execute([$fresh['order_id'],$first['receipt_email'],$first['consent_at'],$accountId,$code]);
+                    }else{
+                        $db->prepare("UPDATE numi_subscription_settings
+                            SET auto_renew=0,payment_method_id=NULL,source_order_id=?
+                            WHERE account_id=? AND product_code=? AND source_order_id=?")
+                            ->execute([$fresh['order_id'],$accountId,$code,$fresh['order_id']]);
+                    }
                 }
             }else{
                 // A renewal never grants fresh consent or reactivates a cancelled card.
@@ -697,6 +708,10 @@ function naLiveSubscriptionRenewIntent(PDO $db,array $config,string $accountId,s
             ORDER BY c.created_at LIMIT 1");
         $q->execute([$accountId,$accountId,$code]);$pending=$q->fetch(PDO::FETCH_ASSOC);
         if($pending){
+            // A manually initiated checkout must never be charged by the old recurring method.
+            $manual=$db->prepare("SELECT 1 FROM numi_checkout_consents WHERE checkout_id=? AND product_code=? LIMIT 1");
+            $manual->execute([$pending['id'],$code]);
+            if($manual->fetchColumn()){$db->commit();return null;}
             $db->commit();
             return ['checkout_id'=>$pending['id'],'payment_method_id'=>$setting['payment_method_id'],
                 'has_payment'=>$pending['provider_payment_id']!==null];

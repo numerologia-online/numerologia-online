@@ -110,4 +110,54 @@ foreach(['day'=>[100,0],'month'=>[49000,49000],'max'=>[99000,200000]] as $id=>$v
  $retry=naRealWalletBuy($db,$a,$config,$item,$key,$ready,$price);
  verify($retry['already_purchased']===true&&naRealWalletBalance($db,$a['id'])===$cash-$price,'wallet replay safe '.$id);
 }
+// Early manual upgrade, including a previous automatic renewal preference.
+$a=newAccount($db);
+$first=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',naUuid(),$send,'month',true,$read);
+$settle($first,$a);$q=$db->prepare("SELECT MAX(expires_at) FROM numi_entitlements WHERE account_id=? AND product_code='club_month'");
+$q->execute([$a['id']]);$oldUntil=$q->fetchColumn();
+$upgradeKey=naUuid();$upgrade=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',$upgradeKey,$send,'max',true,$read);
+$q->execute([$a['id']]);verify($q->fetchColumn()===$oldUntil&&nrRedemptionBalance($db,$a['id'])===49000,'pending upgrade preserves existing period and bonuses');
+$pref=$db->prepare("SELECT auto_renew,source_order_id FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month'");
+$pref->execute([$a['id']]);verify((int)$pref->fetch()['auto_renew']===1,'old consent remains until settlement');
+verify(naLiveSubscriptionRenewIntent($db,$config,$a['id'],'club_month')===null,'no early automatic charge');
+$expire($a);verify(naLiveSubscriptionRenewIntent($db,$config,$a['id'],'club_month')===null,'due worker must not charge manual pending order');
+$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE account_id=? AND product_code='club_month'")->execute([$oldUntil,$a['id']]);
+$settle($upgrade,$a);$assertExpiry($a,false);
+verify(nrRedemptionBalance($db,$a['id'])===249000,'upgrade adds 2000 bonuses without discarding previous award');
+$settle($upgrade,$a);verify(nrRedemptionBalance($db,$a['id'])===249000,'upgrade reconciliation idempotent');
+$pref->execute([$a['id']]);$p=$pref->fetch();verify((int)$p['auto_renew']===1,'new recurring consent after upgrade');
+$q2=$db->prepare("SELECT amount_kopeks FROM numi_orders WHERE id=?");$q2->execute([$p['source_order_id']]);verify((int)$q2->fetchColumn()===99000,'auto-renew points at new tariff');
+$renew=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',naUuid(),$send,'max',true,$read);
+$settle($renew,$a);$assertExpiry($a,false);verify(nrRedemptionBalance($db,$a['id'])===449000,'early same tariff adds another package without extending prior month');
+$cancel=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',naUuid(),$send,'month',true,$read);
+$payments[$cancel['payment_id']]['status']='canceled';
+naLiveSubscriptionSync($db,$config,$cancel['checkout_id'],$a['id'],$read);
+$pref->execute([$a['id']]);verify((int)$pref->fetch()['auto_renew']===1&&nrRedemptionBalance($db,$a['id'])===449000,'cancelled replacement keeps previous paid tariff and consent');
+// Upgrade from card Club to one-off Premium using only real wallet rubles.
+$a=newAccount($db);$first=naLiveSubscriptionStart($db,$a,$config,'club_month','test@example.test',naUuid(),$send,'month',true,$read);$settle($first,$a);
+naRealWalletBalance($db,$a['id']);
+$db->prepare('UPDATE numi_real_wallet_balances SET kopeks=150000 WHERE account_id=?')->execute([$a['id']]);
+$db->prepare("INSERT INTO numi_real_wallet_topups(id,account_id,request_key,kopeks,receipt_email,provider_payment_id,status,credited_at) VALUES(?,?,?,?,?,?,'credited',UTC_TIMESTAMP())")
+ ->execute([naUuid(),$a['id'],naUuid(),150000,'test@example.test','mock-topup-'.$a['id']]);
+$item=['product_code'=>'club_month','club_plan'=>'max'];$ready=static fn()=>true;$key=naUuid();
+refuses(fn()=>naRealWalletBuy($db,$a,$config,$item+['use_bonus'=>true,'expected_bonus_kopeks'=>49000],naUuid(),$ready,99000),'REAL_PRICE_CHANGED');
+$buy=naRealWalletBuy($db,$a,$config,$item,$key,$ready,99000);
+$assertExpiry($a,false);verify($buy['balance_kopeks']===51000&&nrRedemptionBalance($db,$a['id'])===249000,'wallet upgrade charges cash and keeps bonuses');
+$pref->execute([$a['id']]);verify((int)$pref->fetch()['auto_renew']===0,'wallet purchase switches to one-off only after debit');
+$retry=naRealWalletBuy($db,$a,$config,$item,$key,$ready,99000);verify($retry['already_purchased']===true&&nrRedemptionBalance($db,$a['id'])===249000,'wallet upgrade replay safe');
+// Recreate the owner's observed stacked expiry with verified fixture payments.
+$oldOrder=$db->prepare("SELECT id FROM numi_orders WHERE account_id=? AND product_code='club_month' AND amount_kopeks=49000 AND status='paid'");
+$oldOrder->execute([$a['id']]);$oldId=$oldOrder->fetchColumn();
+$newOrder=$db->prepare("SELECT id,verified_at FROM numi_orders WHERE account_id=? AND product_code='club_month' AND amount_kopeks=99000 AND status='paid'");
+$newOrder->execute([$a['id']]);$n=$newOrder->fetch();
+$paid=new DateTimeImmutable($n['verified_at'],new DateTimeZone('UTC'));$oldAt=$paid->modify('+15 days');
+$db->prepare("UPDATE numi_orders SET verified_at=? WHERE id=?")->execute([$paid->modify('-15 days')->format('Y-m-d H:i:s'),$oldId]);
+$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([$oldAt->format('Y-m-d H:i:s'),$oldId]);
+$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE order_id=?")->execute([naClubPlanExpiry(99000,$oldAt),$n['id']]);
+$from=$paid->modify('-1 day')->format('Y-m-d H:i:s');$to=$paid->modify('+1 day')->format('Y-m-d H:i:s');
+verify(naClubCorrectStackedPremiumPeriod($db,$a['id'],$from,$to),'guarded repair of exact stacked Premium');
+verify(!naClubCorrectStackedPremiumPeriod($db,$a['id'],$from,$to),'owner repair idempotent');
+$q->execute([$a['id']]);verify($q->fetchColumn()===naClubPlanExpiry(99000,$paid),'owner expiry from original payment date');
+verify(nrRedemptionBalance($db,$a['id'])===249000&&naRealWalletBalance($db,$a['id'])===51000,'owner repair never changes money or bonuses');
+echo "CLUB_EARLY_RENEWAL_AND_OWNER_REPAIR_PASS\n";
 echo "CLUB_THREE_PLAN_INTEGRATION_PASS\n";

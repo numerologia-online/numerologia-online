@@ -28,3 +28,58 @@ function naClubPlanExpiry(int $price,DateTimeImmutable $start): string {
 function naClubPlanAssertConsent(array $plan,bool $auto): void {
     if($auto&&!$plan['recurring'])throw new InvalidArgumentException('CLUB_DAY_NO_RENEWAL');
 }
+/** A confirmed Club purchase starts a new period. Preserve old orders and awards. */
+function naClubEndPreviousPeriods(PDO $db,string $accountId,string $newOrderId,string $at): void {
+    if(!$db->inTransaction())throw new RuntimeException('CLUB_PERIOD_TRANSACTION_REQUIRED');
+    $db->prepare("UPDATE numi_entitlements e
+        JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
+        SET e.expires_at=?
+        WHERE e.account_id=? AND e.product_code='club_month' AND e.order_id<>?
+          AND e.status='active' AND e.expires_at>? AND o.product_code='club_month'
+          AND o.status='paid' AND o.verified_at IS NOT NULL
+          AND o.provider IN ('real_wallet','real_subscription','referral_bonus')")
+        ->execute([$at,$accountId,$newOrderId,$at]);
+}
+/** Narrow, idempotent correction of the owner's observed 490→990 stacked period.
+ * Only called by the existing authenticated owner status route; no payment or bonus mutation.
+ * Fail closed unless the two settled orders and exact former stacking formula agree.
+ */
+function naClubCorrectStackedPremiumPeriod(PDO $db,string $accountId,string $from,string $to): bool {
+    $db->beginTransaction();
+    try{
+        $lock=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
+        $lock->execute([$accountId]);if(!$lock->fetchColumn())throw new RuntimeException('ACCOUNT_NOT_FOUND');
+        $pending=$db->prepare("SELECT 1 FROM numi_orders WHERE account_id=? AND product_code='club_month' AND status='pending' LIMIT 1");
+        $pending->execute([$accountId]);
+        if($pending->fetchColumn()){$db->commit();return false;}
+        $q=$db->prepare("SELECT e.id AS entitlement_id,e.expires_at,o.id AS order_id,o.amount_kopeks,o.verified_at
+            FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
+            WHERE e.account_id=? AND e.product_code='club_month' AND e.status='active'
+              AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL
+              AND o.currency='RUB' AND o.provider IN ('real_wallet','real_subscription')
+            ORDER BY o.verified_at DESC,o.id DESC LIMIT 2 FOR UPDATE");
+        $q->execute([$accountId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        if(count($rows)!==2){$db->commit();return false;}
+        [$latest,$previous]=$rows;
+        if((int)$latest['amount_kopeks']!==99000||(int)$previous['amount_kopeks']!==49000
+          ||$latest['verified_at']<$from||$latest['verified_at']>=$to
+          ||$previous['verified_at']>=$latest['verified_at']
+          ||!is_string($latest['expires_at'])||!is_string($previous['expires_at'])
+          ||$previous['expires_at']<=$latest['verified_at']){$db->commit();return false;}
+        $tz=new DateTimeZone('UTC');$paid=new DateTimeImmutable($latest['verified_at'],$tz);
+        $old=new DateTimeImmutable($previous['expires_at'],$tz);
+        $remaining=$old->getTimestamp()-$paid->getTimestamp();
+        if($remaining<=0||$remaining>31*86400
+          ||$latest['expires_at']!==naClubPlanExpiry(99000,$old)){$db->commit();return false;}
+        $pref=$db->prepare("SELECT source_order_id FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month' FOR UPDATE");
+        $pref->execute([$accountId]);if($pref->fetchColumn()!==$latest['order_id']){$db->commit();return false;}
+        $correct=naClubPlanExpiry(99000,$paid);
+        if($correct<=gmdate('Y-m-d H:i:s')||$correct>=$latest['expires_at']){$db->commit();return false;}
+        $u=$db->prepare("UPDATE numi_entitlements SET expires_at=? WHERE id=? AND account_id=? AND order_id=? AND expires_at=? AND status='active'");
+        $u->execute([$correct,$latest['entitlement_id'],$accountId,$latest['order_id'],$latest['expires_at']]);
+        if($u->rowCount()!==1)throw new RuntimeException('CLUB_PERIOD_REPAIR_CONFLICT');
+        naClubEndPreviousPeriods($db,$accountId,$latest['order_id'],$latest['verified_at']);
+        $db->commit();return true;
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
+

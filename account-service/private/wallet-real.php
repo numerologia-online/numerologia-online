@@ -517,7 +517,9 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
             if($pending->fetchColumn())throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
             $pref=$db->prepare("SELECT auto_renew FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month' FOR UPDATE");
             $pref->execute([$account['id']]);
-            if((bool)$pref->fetchColumn())throw new RuntimeException('REAL_SUBSCRIPTION_ALREADY_AUTO_RENEWING');
+            // A paid wallet renewal is a new one-off tariff; previous auto-renew
+            // is cleared atomically only after the actual wallet debit succeeds.
+            $pref->fetchColumn();
         }
         if($confirmedPrice!==null&&$price>$confirmedPrice)throw new RuntimeException('REAL_PRICE_CHANGED');
         if($item['kind']!=='subscription' && naRealWalletHasAccess($db,$account,$item['product_code'],$item['resource_id']))
@@ -543,7 +545,7 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
             ->execute([$orderId,$account['id'],$item['product_code'],$item['resource_id'],$price,$price>0?'real_wallet':'referral_bonus']);
         if($split['bonus_kopeks']>0)nrReserveRedemption($db,(string)$account['id'],$orderId,$gross,$price,$split['bonus_kopeks'],$club);
         $starts=new DateTimeImmutable('now',new DateTimeZone('UTC'));
-        if($item['kind']==='subscription'){
+        if($item['kind']==='subscription'&&$item['product_code']!=='club_month'){
             $q=$db->prepare("SELECT MAX(e.expires_at) FROM numi_entitlements e
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code=? AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
@@ -553,6 +555,7 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
                 $starts=new DateTimeImmutable($expiry,new DateTimeZone('UTC'));
         }
         $expiry=$item['product_code']==='club_month'?naClubPlanExpiry($gross,$starts):naStoreExpiry($item['product_code'],$starts);
+        if($item['product_code']==='club_month')naClubEndPreviousPeriods($db,(string)$account['id'],$orderId,$starts->format('Y-m-d H:i:s'));
         $db->prepare("INSERT INTO numi_entitlements(id,account_id,order_id,product_code,resource_id,status,expires_at)
             VALUES(?,?,?,?,?,'active',?)")
             ->execute([$entitlementId,$account['id'],$orderId,$item['product_code'],$item['resource_id'],$expiry]);

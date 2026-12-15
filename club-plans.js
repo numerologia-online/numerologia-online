@@ -104,7 +104,8 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
   const forms=el('div');
   host.append(style,el('p','Выберите тариф. Все преимущества Клуба доступны в каждом.','ncp-intro'),grid,warning,trust,forms);
   const balance=Number(response.balance_kopeks);
-  const autoActive=response.subscriptions?.some(s=>s.product_code==='club_month'&&s.auto_renew===true);
+  const currentClub=response.subscriptions?.find(s=>s.product_code==='club_month'&&s.active===true);
+  const autoActive=currentClub?.auto_renew===true;
   const active=response.club_active===true;
   for(const id of ['day','month','max']){
     const plan=response.club_plans.find(p=>p.id===id);
@@ -114,11 +115,11 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     if(id==='day')benefit.append(el('span','Без скрытых платежей и автопродления','ncp-day-copy'));
     else benefit.append(el('span','Начислим','ncp-small ncp-credit-label'),el('div',money(plan.bonus_kopeks),'ncp-bonus'),el('span','на бонусный счёт','ncp-small'));
     card.append(benefit);
-    const choose=el('button',id==='day'?'Попробовать':id==='month'?'Подключить':'Выбрать','ncp-button');choose.type='button';choose.setAttribute('aria-expanded','false');
-    choose.disabled=autoActive||(id==='day'&&active);
+    const choose=el('button',id==='day'?'Попробовать':active?(currentClub?.price_kopeks===plan.price_kopeks?'Обновить':'Перейти'):id==='month'?'Подключить':'Выбрать','ncp-button');choose.type='button';choose.setAttribute('aria-expanded','false');
+    choose.disabled=id==='day'&&active;
     const form=el('div','','ncp-form');form.hidden=true;form.style.display='none';
     const note=el('p','','ncp-status');note.setAttribute('role','status');
-    if(choose.disabled)choose.title=autoActive?'Автопродление уже включено. Управление Клубом — ниже.':'Клуб уже активен.';
+    if(choose.disabled)choose.title='Клуб уже активен.';
     choose.addEventListener('click',()=>{
       if(host.dataset.busy==='1')return;
       const opening=form.hidden;
@@ -172,10 +173,12 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     };
     pay.addEventListener('click',()=>void perform('card'));
     wallet.addEventListener('click',()=>void perform('wallet'));
-    form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)),email,pay);
+    form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)));
+    if(active&&id!=='day')form.append(el('p','После оплаты начнётся новый месяц подписки. Оставшиеся дни прежнего тарифа не переносятся, бонусы сохраняются.','ncp-payment-note'));
+    form.append(email,pay);
     if(plan.recurring)form.append(label);
     form.append(wallet);
-    form.append(el('p',(canWallet?'Оплата с баланса разовая. ':'На денежном балансе недостаточно средств. ')+'Бонусы не используются для оплаты подписки.','ncp-payment-note'));
+    form.append(el('p',(canWallet?'Оплата с баланса разовая. '+(autoActive?'После успешной оплаты прежнее автопродление отключится. ':''):'На денежном балансе недостаточно средств. ')+'Бонусы не используются для оплаты подписки.','ncp-payment-note'));
     form.append(note);card.append(choose);grid.append(card);forms.append(form);
   }
   if(autoActive)host.append(el('p','Автопродление уже включено. Управление Клубом — ниже.','ncp-status'));

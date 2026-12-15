@@ -773,7 +773,7 @@
     const plans=Array.isArray(response?.club_plans)&&response.club_plans.length===3;
     const planAccount=current?.id;
     if(plans||document.getElementById('numi-club-plan-list')?.dataset.initialized){
-      void import('/club-plans.js?v=20261215-bonus').then(m=>{
+      void import('/club-plans.js?v=20261215-new-period').then(m=>{
         if(current?.id!==planAccount)return;
         m.renderClubPlans(response?{...response,linked_receipt_email:current?.email_verified===true?current.email:null,saved_receipt_email:savedReceipt(planAccount)}:response,{request,accountId:planAccount,onPaid:async()=>{
           await refreshWalletBadge();void refreshReferral(true);window.dispatchEvent(new Event('numi:club-activated'));
@@ -815,7 +815,7 @@
       renew.textContent=info.active===true
         ?"Продлить с баланса"
         :"Разовая оплата с баланса";
-      if(plans&&entry.code==='club_month')renew.textContent='Выбрать тариф';
+      if(plans&&entry.code==='club_month')renew.textContent=info.active===true?'Обновить или сменить тариф':'Выбрать тариф';
       renew.disabled=subscriptionBusy;
       const auto=subscriptionAutopay.get(entry.code);
       if(auto){
