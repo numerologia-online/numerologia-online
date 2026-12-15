@@ -16,6 +16,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Нумерология" />
     <link rel="stylesheet" href="assets/numi-startup-20261031.css?v=1" />
+    <style id="year-native-caret">#year-form #birth-date,#year-form #report-year{caret-color:#20354b!important;-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default;touch-action:auto}</style>
     <style id="numi-compact-cabinet-20261031">
       /* Compact Telegram linking only: keep the original brand look and all content. */
       #numi-account-entry:has(#numi-account-telegram:not([hidden])) {
@@ -495,8 +496,8 @@ document.addEventListener("DOMContentLoaded",()=>{
       #redflag .redflag-approved-copy>.redflag-approved-last{font-size:clamp(15px,4vw,18px);line-height:1.4;font-weight:750}
     </style>
   <script type="module" src="/club-checkout.js?v=club-remaining-20261214"></script>
-<script defer src="/assets/numi-date-mask-20261206.js"></script>
-<script defer src="/moment/numi-date-fields-20261206.js?v=date-format-20261206"></script>
+<script defer src="/assets/numi-date-mask-20261206.js?v=year-caret-20261215"></script>
+<script defer src="/moment/numi-date-fields-20261206.js?v=year-caret-20261215"></script>
 <!-- NUMI METRIKA 115081167: opt-in, public pages only -->
 <script>
 (function(){
@@ -758,7 +759,7 @@ document.addEventListener("DOMContentLoaded",()=>{
           <form id="year-form" class="calculation-form">
             <label>
               <span>Дата рождения</span>
-              <input id="birth-date" type="text" inputmode="tel" autocomplete="bday" placeholder="ДД.ММ.ГГГГ" pattern="[0-9]{2}\.[0-9]{2}\.[0-9]{4}" maxlength="10" required />
+              <input id="birth-date" data-numi-native-date="1" type="text" inputmode="tel" autocomplete="bday" placeholder="ДД.ММ.ГГГГ" pattern="[0-9]{2}\.[0-9]{2}\.[0-9]{4}" maxlength="10" required />
             </label>
             <label>
               <span>Год разбора</span>
@@ -1074,7 +1075,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   <script src="auth-profile.js?v=reports-bonus-20261130" defer></script>
   <script src="/club-remaining.js?v=20261214-1" defer></script>
   <script src="account-browser.js?v=native-report-20261215" defer></script>
-  <script type="module" src="app.js?v=year-render-fix-20261215"></script>
+  <script type="module" src="app.js?v=year-caret-20261215"></script>
   <!-- Cookie notice: optional analytics only by explicit choice; essential storage remains available. -->
   <style>
     #numi-cookie-notice[hidden]{display:none!important}
