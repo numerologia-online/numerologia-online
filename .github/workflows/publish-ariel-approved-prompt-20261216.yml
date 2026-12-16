@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3f18663136319e030ad815850cbbb924a2adbf88
+          ref: 8070511971d74bee5f781457c88e5f917ac667a8
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
