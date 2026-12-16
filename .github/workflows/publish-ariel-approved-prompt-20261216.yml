@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ae5183bea78a17a8efff68e285d63cc69838f2b3
+          ref: cab2053a94132289fffd37c20d056784f811dbf2
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -37,12 +37,17 @@ jobs:
           assert b'nsTopicData(' not in s and b'$normalData' not in s
           assert b'json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)' in section(s,b"        $dialogRules=",b"        if($route!=='normal')")
           prev=subprocess.check_output(['git','show','3be9a4d0c5e3115417164b885f004f30fd50b115:moment/owner-situation.php'])
-          assert section(s,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;')==section(old,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;')
+          p=section(s,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;')
+          a=p.index(" Твой тон тёплый, спокойный и искренний".encode())
+          b=p.index(" Отвечай именно на вопрос человека.".encode(),a)
+          assert p[:a]+p[b:]==section(old,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;'),'HISTORICAL_PROMPT_EXCEPT_STYLE_CHANGED'
+          assert "не пересказывая каждую точку отдельно".encode() in p
+          assert "Первый содержательный абзац".encode() in p
           assert section(s,b'        $dialogRules=',b'        if(function_exists')==section(prev,b'        $dialogRules=',b'        if(function_exists')
-          print('DEC15_MAIN_PROMPT_EXACT')
+          print('DEC15_MAIN_PROMPT_WITH_LITERARY_STYLE_ONLY')
           assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
-          previous=subprocess.check_output(['git','show','ae4920d65d740b7b04607f11861cc80e0c8061a7:moment/owner-situation.php'])
+          previous=subprocess.check_output(['git','show','ae5183bea78a17a8efff68e285d63cc69838f2b3:moment/owner-situation.php'])
           def untouched(x):
               return x.replace(section(x,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;'),b'')
           assert untouched(s)==untouched(previous),'NON_PROMPT_CHANGE'
@@ -116,7 +121,7 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='8436b73eac98406ccf8466bce4267f581fe45fc0d74e65028c9ff2ffae3a07c2','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='de73c64a8e17a7b9a75df0d0e017d1f1144bb29b7634b886446045c69a3459db','LIVE_VERSION_CHANGED'
                   assert without_prompt(before)==without_prompt(data),'NON_PROMPT_CHANGE'
                   assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
@@ -128,7 +133,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('DEC15_MAIN_PROMPT_RESTORED')
+              print('LITERARY_STYLE_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
