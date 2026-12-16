@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8070511971d74bee5f781457c88e5f917ac667a8
+          ref: 319be33ee78fda77077366e3af8944a073543625
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -59,9 +59,10 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='beea1eee021ade096119c51e69180104fb682951056cdeed8603898d9011f2ae','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='60f35cda56f2a264423b10ef831b262040c2d090daf477c36557b16d600b4836','LIVE_VERSION_CHANGED'
                   assert before.split(b'<!doctype html>',1)[1]==data.split(b'<!doctype html>',1)[1],'UI_CHANGED'
                   assert before.split(b'function nsSafetyRoute',1)[1].split(b"        $data=['",1)[0]==data.split(b'function nsSafetyRoute',1)[1].split(b"        $data=['",1)[0],'SAFETY_CHANGED'
+                  assert without_prompt(before)==without_prompt(data),'NON_PROMPT_CHANGE'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
                   f.mkd(archive)
@@ -71,7 +72,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('DEC15_FULL_DATA_AND_THEMATIC_GUIDANCE_PUBLISHED')
+              print('ENGLISH_KEY_PROHIBITION_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
