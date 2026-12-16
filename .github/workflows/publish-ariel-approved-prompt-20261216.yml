@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 969aaf86a9fa6d1ff308e1adbe621776a099fbea
+          ref: ae4920d65d740b7b04607f11861cc80e0c8061a7
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -40,6 +40,11 @@ jobs:
           assert section(s,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')==section(prev,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')
           assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
+          previous=subprocess.check_output(['git','show','969aaf86a9fa6d1ff308e1adbe621776a099fbea:moment/owner-situation.php'])
+          def untouched(x):
+              return x.replace(section(x,b'function nsSmallTalkValidate(',b'// Calendar windows'),b'').replace(b'nsSmallTalk($riskText,$introKind,$nextStep,$s,$firstAnswer,$history,$previous,$clarification)',b'nsSmallTalk($riskText,$introKind,$nextStep)')
+          assert untouched(s)==untouched(previous),'NON_INTRO_CHANGE'
+          print('ONLY_INTRO_GENERATION_CHANGED')
           intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
           validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
           branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
@@ -47,8 +52,8 @@ jobs:
           function nsSafetyMarker($x){return null;}
           function niCloudCall($messages,$limit,$model,$validator){
               $d=json_decode($messages[1]['content'],true);
-              if(array_keys($d)!==['сообщение','тип','шаг'])throw new Exception('INTRO_DATA_LEAK');
-              return $validator('Я Ариэль. Помогу разобраться в твоей ситуации.','stop');
+              $GLOBALS['intro_payload']=$d;
+              return $validator('Привет! Конечно — я могу помочь.','stop');
           }
           function nsConsultSave($cid,$aid,$state){$GLOBALS['saved']=$state;}
           class IntroReply extends Exception{public array $data;function __construct($d){$this->data=$d;}}
@@ -76,6 +81,12 @@ jobs:
           if($d['step']!==10||str_contains($d['answer'],'последний вопрос'))throw new Exception('STEP10');
           if(tryIntro('ABOUT',['step'=>1],true,[],'Ты кто?','medical')!==null)throw new Exception('SAFETY_BYPASS');
           if(tryIntro('CLEAR',['step'=>1],true,[],'Почему нет денег?')!==null)throw new Exception('CALC_BYPASS');
+          $answer=nsSmallTalk('А почему ты повторяешься?','identity',3,'Ты кто?','Я Ариэль.',[['question'=>'Что ты умеешь?','answer'=>'Помогаю с расчётами.']],'','');
+          $d=$GLOBALS['intro_payload'];
+          if(array_keys($d)!==['сообщение','тип','шаг','начало_разговора','первый_ответ','история','предыдущее_уточнение','ответ_на_уточнение'])throw new Exception('INTRO_DATA_MISMATCH');
+          if($d['первый_ответ']!=='Я Ариэль.'||count($d['история'])!==1||$d['сообщение']!=='А почему ты повторяешься?')throw new Exception('INTRO_CONTEXT_MISSING');
+          if($answer!=='Конечно - я могу помочь.')throw new Exception('GREETING_OR_DASH_NOT_NORMALIZED');
+          echo 'INTRO_CONTEXT_AND_STYLE_TESTS_OK'.PHP_EOL;
           echo 'INTRO_ROUTING_AND_STEP_TESTS_OK'.PHP_EOL;
           '''
           subprocess.run(['php'],input='<?php\n'+intro+validator+checks,text=True,check=True)
@@ -103,7 +114,7 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='153f5c8695f9188e707f75ada430d1f22beb3874a75de7bdd9a632ac5728cd9b','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='23b7870b9aca1b471ba671604acfc99c34d12714d790972969df06936dba4e37','LIVE_VERSION_CHANGED'
                   assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
@@ -114,7 +125,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('SEMANTIC_INTRO_AND_COUNTED_STEPS_PUBLISHED')
+              print('CONTEXT_AWARE_INTRO_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
