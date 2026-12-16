@@ -386,6 +386,7 @@ try {
         if(!is_string($s)||mb_strlen(trim($s))<2||mb_strlen($s)>2000)nsReply(400,['ok'=>false,'error'=>'INVALID_SITUATION']);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
         require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-love001.php';
+        require_once __DIR__.'/ariel-original-transport.php';
         $follow=$body['followup']??null;
         $isFollow=$follow!==null;
         if($isFollow&&(!is_string($follow)||mb_strlen(trim($follow))<2||mb_strlen($follow)>1500))nsReply(400,['ok'=>false,'error'=>'INVALID_FOLLOWUP']);
@@ -478,7 +479,7 @@ PROMPT;
 RULES;
         if(function_exists('set_time_limit'))@set_time_limit(125);
         if($route==='normal'){
-            $answer=niCloudCall([['role'=>'system','content'=>$prompt."\n\n".$dialogRules],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview',$isFollow?'nsFollowValidate':($final?'nsNormalValidate':'nsDialogValidate'));
+            $answer=nsArielTransport([['role'=>'system','content'=>$prompt."\n\n".$dialogRules],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview',$isFollow?'nsFollowValidate':($final?'nsNormalValidate':'nsDialogValidate'));
             $route=nsSafetyMarker($answer)??'normal';
             if($route==='crisis'){
                 if(nsImmediateCrisis($riskText))$respond('safety_stop',nsCrisisText('stop'));
@@ -489,7 +490,7 @@ RULES;
         if($route!=='normal'){
             $data['предварительная_категория_безопасности']=$route;
             try{
-                $answer=niCloudCall([['role'=>'system','content'=>nsSafetyPrompt()],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview','nsSafetyValidate');
+                $answer=nsArielTransport([['role'=>'system','content'=>nsSafetyPrompt()],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview','nsSafetyValidate');
             }catch(Throwable $safeError){
                 error_log('NUMI_SITUATION_SAFETY_FALLBACK:'.get_class($safeError));
                 $answer=nsSafetyFallback($route);
