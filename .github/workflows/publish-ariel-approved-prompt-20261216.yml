@@ -1,4 +1,4 @@
-name: Publish approved Ariel thematic consultation from private source
+name: Publish Ariel with December 15 full calculation payload
 on:
   push:
     branches: [main]
@@ -17,8 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b98aa45aae8a128e6faac9031398608eca98257a
-      - name: Test thematic points and publish approved PHP source if production baseline matches
+          ref: 3f18663136319e030ad815850cbbb924a2adbf88
+          fetch-depth: 0
+      - name: Verify December 15 calculation payload and publish approved PHP source
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
@@ -26,27 +27,15 @@ jobs:
           php -l moment/owner-situation.php
           python3 - <<'PYTEST'
           import pathlib, subprocess
-          s=pathlib.Path('moment/owner-situation.php').read_text()
-          a=s.index('function nsTopicData('); b=s.index('function nsPair(',a)
-          helper=s[a:b]
-          test=r'''
-          $keys=['left','top','right','bottom','center','topLeft','topRight','bottomRight','bottomLeft','topOuter','topNear','topCore','leftOuter','leftNear','leftCore','rightOuter','rightNear','rightCore','tailFirst','tailSecond','loveHeart','wellbeing','moneyPoint','topLeftOuter','topLeftNear','topRightOuter','topRightNear','bottomRightOuter','bottomRightNear','bottomLeftOuter','bottomLeftNear'];
-          $full=['все_31_точки_матрицы_22'=>array_combine($keys,range(1,31)),'личные_периоды_1_9'=>['личный_год'=>3],'предназначение'=>['личное'=>7],'род'=>['мужской'=>9]];
-          function check($ok,$msg){if(!$ok)throw new RuntimeException($msg);}
-          foreach(['money','work','love','family','patterns','talents','identity','general'] as $topic){
-              [$out,$first]=nsTopicData($full,$topic);
-              check(count($first)===5&&count(array_unique($first))===5,'BAD_COUNT');
-              check(!isset($out['все_31_точки_матрицы_22']),'FULL_MATRIX_LEAK');
-              check($out['личные_периоды_1_9']===$full['личные_периоды_1_9'],'PERIOD_CHANGED');
-              if($topic!=='identity')check(!array_intersect($first,['left','top','right','center']),'BASIC_POINT_LEAK');
-              $used=array_fill_keys($first,1);
-              [$out2,$second]=nsTopicData($full,$topic,$used);
-              check($first!==$second,'NO_ROTATION');
-              check(array_slice($first,0,2)===array_slice($second,0,2),'ANCHOR_CHANGED');
-              echo 'TOPIC_TEST_OK '.$topic.PHP_EOL;
-          }
-          '''
-          subprocess.run(['php'],input='<?php\n'+helper+test,text=True,check=True)
+          s=pathlib.Path('moment/owner-situation.php').read_bytes()
+          old=subprocess.check_output(['git','cat-file','blob','293de8b9c8b807b9bc55386d0953cd98a4ad5ac8'])
+          def section(x,a,b):
+              i=x.index(a);j=x.index(b,i);return x[i:j]
+          assert section(s,b'function nsData(',b'function nsSafetyRoute(')==section(old,b'function nsData(',b'function nsSafetyRoute(')
+          assert section(s,"        $data=['ситуация'".encode(),b'        $saveTurn=')==section(old,"        $data=['ситуация'".encode(),b'        $saveTurn=')
+          assert b'nsTopicData(' not in s and b'$normalData' not in s
+          assert b'json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)' in section(s,b"        $dialogRules=",b"        if($route!=='normal')")
+          print('DEC15_FULL_CALCULATION_PAYLOAD_EXACT')
           PYTEST
           python3 -u - <<'PY'
           import ftplib,ssl,io,os,pathlib,hashlib
@@ -70,7 +59,7 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='37bccbb8d1dd4c890edb08423008e9b22e6557eadc7c67892f34d01371033a6a','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='beea1eee021ade096119c51e69180104fb682951056cdeed8603898d9011f2ae','LIVE_VERSION_CHANGED'
                   assert before.split(b'<!doctype html>',1)[1]==data.split(b'<!doctype html>',1)[1],'UI_CHANGED'
                   assert before.split(b'function nsSafetyRoute',1)[1].split(b"        $data=['",1)[0]==data.split(b'function nsSafetyRoute',1)[1].split(b"        $data=['",1)[0],'SAFETY_CHANGED'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
@@ -82,7 +71,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('THEMATIC_SELECTION_AND_ANSWER_PROMPT_PUBLISHED')
+              print('DEC15_FULL_DATA_AND_THEMATIC_GUIDANCE_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
