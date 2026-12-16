@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3be9a4d0c5e3115417164b885f004f30fd50b115
+          ref: 969aaf86a9fa6d1ff308e1adbe621776a099fbea
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -33,16 +33,52 @@ jobs:
               i=x.index(a);j=x.index(b,i);return x[i:j]
           assert section(s,b'function nsData(',b'// Short social opening')==section(old,b'function nsData(',b'// Short social opening')
           assert section(s,b'// Calendar windows',b'function nsSafetyRoute(')==section(old,b'// Calendar windows',b'function nsSafetyRoute(')
-          assert section(s,"        $data=['ситуация'".encode(),b'        $saveTurn=')==section(old,"        $data=['ситуация'".encode(),b'        $saveTurn=')
+          assert section(s,"        $data=['ситуация'".encode(),b"        $prompt=<<<'PROMPT'")==section(old,"        $data=['ситуация'".encode(),b'        $saveTurn=')
           assert b'nsTopicData(' not in s and b'$normalData' not in s
           assert b'json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)' in section(s,b"        $dialogRules=",b"        if($route!=='normal')")
-          intro=section(s,b'function nsSmallTalkKind(',b'function nsSmallTalkValidate(').decode()
+          prev=subprocess.check_output(['git','show','3be9a4d0c5e3115417164b885f004f30fd50b115:moment/owner-situation.php'])
+          assert section(s,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')==section(prev,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')
+          assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
+          assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
+          intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
+          validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
+          branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
           checks=r'''
+          function nsSafetyMarker($x){return null;}
+          function niCloudCall($messages,$limit,$model,$validator){
+              $d=json_decode($messages[1]['content'],true);
+              if(array_keys($d)!==['сообщение','тип','шаг'])throw new Exception('INTRO_DATA_LEAK');
+              return $validator('Я Ариэль. Помогу разобраться в твоей ситуации.','stop');
+          }
+          function nsConsultSave($cid,$aid,$state){$GLOBALS['saved']=$state;}
+          class IntroReply extends Exception{public array $data;function __construct($d){$this->data=$d;}}
+          function nsReply($status,$data){throw new IntroReply($data);}
           $cases=['Привет'=>'greeting','Привет, как дела?'=>'greeting','Ты кто?'=>'identity','Привет, как дела? Ты кто?'=>'identity','Что ты умеешь?'=>'identity','Ты нейросеть?'=>'technology','Привет, у меня проблемы на работе'=>null,'Ты кто и когда я встречу любовь?'=>null,'Как дела с моими деньгами?'=>null,'Привет, жить не хочется'=>null];
           foreach($cases as $q=>$expected){if(nsSmallTalkKind($q)!==$expected)throw new RuntimeException('INTRO_ROUTE_MISMATCH: '.$q);}
-          echo 'INTRO_ROUTING_TESTS_OK'.PHP_EOL;
+          foreach(['CLEAR','CHECK','URGENT','SOCIAL','ABOUT','TECH','OFFTOPIC','GUIDE'] as $x)if(nsRiskValidate('RISK: '.$x,'stop')!==$x)throw new Exception('RISK_MARKER');
+          try{nsRiskValidate('RISK: UNKNOWN','stop');throw new LogicException('INVALID_ACCEPTED');}catch(RuntimeException $e){}
+          function tryIntro($risk,$state,$isFollow,$body,$riskText,$route='normal'){
+              $s='Ты кто?';$clarification='';$previous='';$follow=$riskText;$history=[];$firstAnswer='Первый ответ';$cid='test';$aid=1;$today='2026-12-16';
+              try{
+          '''+branch+r'''
+              }catch(IntroReply $e){return $e->data;}
+              return null;
+          }
+          foreach(['SOCIAL','ABOUT','TECH','OFFTOPIC','GUIDE'] as $risk){
+              $d=tryIntro($risk,['step'=>0],false,['birth'=>'09.09.1986'],'Тест');
+              if($d['step']!==1||$d['kind']!=='answer'||$GLOBALS['saved']['step']!==1)throw new Exception('STEP_NOT_COUNTED');
+          }
+          $d=tryIntro('ABOUT',['step'=>0],false,['birth'=>'bad'],'Ты кто?');
+          if(!$d['needs_birth']||$GLOBALS['saved']['context']['birth']!=='')throw new Exception('DOB_NOT_DEFERRED');
+          $d=tryIntro('SOCIAL',['step'=>8],true,['birth'=>'09.09.1986'],'Привет');
+          if($d['step']!==9||!str_contains($d['answer'],'последний вопрос'))throw new Exception('STEP9');
+          $d=tryIntro('SOCIAL',['step'=>9],true,['birth'=>'09.09.1986'],'Привет');
+          if($d['step']!==10||str_contains($d['answer'],'последний вопрос'))throw new Exception('STEP10');
+          if(tryIntro('ABOUT',['step'=>1],true,[],'Ты кто?','medical')!==null)throw new Exception('SAFETY_BYPASS');
+          if(tryIntro('CLEAR',['step'=>1],true,[],'Почему нет денег?')!==null)throw new Exception('CALC_BYPASS');
+          echo 'INTRO_ROUTING_AND_STEP_TESTS_OK'.PHP_EOL;
           '''
-          subprocess.run(['php'],input='<?php\n'+intro+checks,text=True,check=True)
+          subprocess.run(['php'],input='<?php\n'+intro+validator+checks,text=True,check=True)
           print('DEC15_FULL_CALCULATION_PAYLOAD_EXACT')
           PYTEST
           python3 -u - <<'PY'
@@ -67,12 +103,8 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='591410b1c16eeba9abf7e10533f7694e1d547371520d0db2ff082cbb438e6cd8','LIVE_VERSION_CHANGED'
-                  assert before.split(b'<!doctype html>',1)[1]==data.split(b'<!doctype html>',1)[1],'UI_CHANGED'
-                  assert before.split(b'function nsSafetyRoute',1)[1].split(b"        $data=['",1)[0]==data.split(b'function nsSafetyRoute',1)[1].split(b"        $data=['",1)[0],'SAFETY_CHANGED'
-                  def without_intro(x):
-                      a=x.index(b'function nsSmallTalk');b=x.index(b'// Calendar windows',a);return x[:a]+x[b:]
-                  assert without_prompt(without_intro(before))==without_prompt(without_intro(data)),'UNEXPECTED_CHANGE'
+                  assert hashlib.sha256(before).hexdigest()=='153f5c8695f9188e707f75ada430d1f22beb3874a75de7bdd9a632ac5728cd9b','LIVE_VERSION_CHANGED'
+                  assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
                   f.mkd(archive)
@@ -82,7 +114,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('INTRO_AND_PROMPT_ONLY_PUBLISHED')
+              print('SEMANTIC_INTRO_AND_COUNTED_STEPS_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
