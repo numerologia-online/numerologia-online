@@ -1,0 +1,66 @@
+name: Publish approved Ariel prompt from private source
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-ariel-approved-prompt-20261216.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.repository.private == true && github.repository == 'numerologia-online/numerologia-online'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7072fdbe5f406b3a995e4e6d533705acbad3d9be
+      - name: Publish only approved PHP source if production baseline matches
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          php -l moment/owner-situation.php
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib
+          from urllib.request import urlopen,Request
+          from urllib.error import HTTPError
+          data=pathlib.Path('moment/owner-situation.php').read_bytes()
+          def without_prompt(x):
+              a=x.index(b"$prompt=<<<'PROMPT'\n")+len(b"$prompt=<<<'PROMPT'\n")
+              b=x.index(b'\nPROMPT;',a)
+              return x[:a]+x[b:]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/')
+              target=home+'/www/xn--c1adkkdfjbp1a4l.online/moment/owner-situation.php'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              def write(p,d):
+                  f.storbinary('STOR '+p,io.BytesIO(d));assert read(p)==d
+              before=read(target)
+              if before==data:
+                  print('ALREADY_PUBLISHED_IDENTICAL')
+              else:
+                  assert hashlib.sha256(before).hexdigest()=='08295385b598bf045cbb20db1f499e470131459cf4a61efa8e0bc694007962ba','LIVE_VERSION_CHANGED'
+                  assert without_prompt(before)==without_prompt(data),'NON_PROMPT_CHANGE'
+                  tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
+                  archive=home+'/private/numi-ariel-prompt-backup-'+tag
+                  f.mkd(archive)
+                  write(archive+'/owner-situation.php.bak',before)
+                  stage=archive+'/owner-situation.php.new';write(stage,data)
+                  assert read(target)==before
+                  f.rename(stage,target)
+                  assert read(target)==data
+              print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
+              print('ONLY_MAIN_PROMPT_CHANGED')
+          origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
+          try:
+              with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
+          except HTTPError as e:assert e.code==403
+          print('OWNER_GATE_VERIFIED')
+          PY
