@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ae4920d65d740b7b04607f11861cc80e0c8061a7
+          ref: ae5183bea78a17a8efff68e285d63cc69838f2b3
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -37,14 +37,16 @@ jobs:
           assert b'nsTopicData(' not in s and b'$normalData' not in s
           assert b'json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)' in section(s,b"        $dialogRules=",b"        if($route!=='normal')")
           prev=subprocess.check_output(['git','show','3be9a4d0c5e3115417164b885f004f30fd50b115:moment/owner-situation.php'])
-          assert section(s,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')==section(prev,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')
+          assert section(s,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;')==section(old,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;')
+          assert section(s,b'        $dialogRules=',b'        if(function_exists')==section(prev,b'        $dialogRules=',b'        if(function_exists')
+          print('DEC15_MAIN_PROMPT_EXACT')
           assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
-          previous=subprocess.check_output(['git','show','969aaf86a9fa6d1ff308e1adbe621776a099fbea:moment/owner-situation.php'])
+          previous=subprocess.check_output(['git','show','ae4920d65d740b7b04607f11861cc80e0c8061a7:moment/owner-situation.php'])
           def untouched(x):
-              return x.replace(section(x,b'function nsSmallTalkValidate(',b'// Calendar windows'),b'').replace(b'nsSmallTalk($riskText,$introKind,$nextStep,$s,$firstAnswer,$history,$previous,$clarification)',b'nsSmallTalk($riskText,$introKind,$nextStep)')
-          assert untouched(s)==untouched(previous),'NON_INTRO_CHANGE'
-          print('ONLY_INTRO_GENERATION_CHANGED')
+              return x.replace(section(x,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;'),b'')
+          assert untouched(s)==untouched(previous),'NON_PROMPT_CHANGE'
+          print('ONLY_MAIN_PROMPT_CHANGED')
           intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
           validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
           branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
@@ -114,7 +116,8 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='23b7870b9aca1b471ba671604acfc99c34d12714d790972969df06936dba4e37','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='8436b73eac98406ccf8466bce4267f581fe45fc0d74e65028c9ff2ffae3a07c2','LIVE_VERSION_CHANGED'
+                  assert without_prompt(before)==without_prompt(data),'NON_PROMPT_CHANGE'
                   assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
@@ -125,7 +128,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('CONTEXT_AWARE_INTRO_PUBLISHED')
+              print('DEC15_MAIN_PROMPT_RESTORED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
