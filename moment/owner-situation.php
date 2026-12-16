@@ -26,7 +26,6 @@ function nsData(string $birth,string $asOf): array {
         'предназначение'=>['небо'=>$sky,'земля'=>$earth,'личное'=>$personal,'социальное'=>$social,'общее'=>$general,'планетарное'=>$r($social+$general)],
         'личные_периоды_1_9'=>momLovePeriod($birth,$asOf)];
 }
-
 function nsPair(array $a,array $b): array {
     // All 13 topics of the existing compatibility-engine.js, using the same reduction order.
     $r='ni22';$join=static fn(int $x,int $y):int=>ni22($x+$y);
