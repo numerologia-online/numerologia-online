@@ -1,0 +1,43 @@
+name: Read-only live homepage performance audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/homepage-performance-audit-20261216.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Measure public homepage and initial assets without changing the site
+        run: |
+          python3 -u - <<'PY'
+          import subprocess,json,re,concurrent.futures,urllib.parse
+          from html.parser import HTMLParser
+          from pathlib import Path
+          base='https://'+'нумерология-онлайн.рф'.encode('idna').decode()+'/'
+          def get(url,name,save=False):
+              cmd=['curl','-L','-sS','--compressed','--max-time','20','-A','Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148','-o',name if save else '/dev/null','-w','%{http_code}|%{time_namelookup}|%{time_connect}|%{time_appconnect}|%{time_starttransfer}|%{time_total}|%{size_download}|%{content_type}|%header{cache-control}|%header{content-encoding}',url]
+              p=subprocess.run(cmd,capture_output=True,text=True)
+              return p.stdout.strip()+'|exit='+str(p.returncode)
+          for i in range(3):print('HOME',i,get(base,'home.html',True),flush=True)
+          if not Path('home.html').exists():raise SystemExit('Homepage not retrieved')
+          class Parser(HTMLParser):
+              def __init__(self):super().__init__();self.urls={}
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='script': u=a.get('src'); typ='script'
+                  elif tag=='img': u=a.get('src') or a.get('data-src');typ='image:'+('lazy' if a.get('loading')=='lazy' else 'deferred' if not a.get('src') else 'eager')
+                  elif tag=='link' and a.get('rel') in ('stylesheet','preload'):u=a.get('href');typ=a.get('rel')
+                  else:return
+                  if u and not u.startswith('data:'):self.urls[urllib.parse.urljoin(base,u)]=typ
+          p=Parser();p.feed(Path('home.html').read_text(errors='replace'))
+          print('HTML_BYTES',Path('home.html').stat().st_size,'ASSET_COUNT',len(p.urls))
+          def check(item):
+              url,typ=item
+              return 'ASSET '+typ+' '+url+' '+get(url,'',False)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+              for row in pool.map(check,p.urls.items()):print(row,flush=True)
+          PY
