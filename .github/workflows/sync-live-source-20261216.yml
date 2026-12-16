@@ -1,0 +1,87 @@
+name: Align private source with verified live Ariel and audit site drift
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync-live-source-20261216.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    if: github.event.repository.private == true && github.repository == 'numerologia-online/numerologia-online'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Read verified source file from production without modifying production
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib,subprocess
+          target='moment/owner-situation.php'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+              base=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+              b=io.BytesIO();f.retrbinary('RETR '+base+target,b.write);data=b.getvalue()
+              digest=hashlib.sha256(data).hexdigest()
+              assert digest=='08295385b598bf045cbb20db1f499e470131459cf4a61efa8e0bc694007962ba','LIVE_VERSION_CHANGED_REVIEW_REQUIRED'
+              assert b'function nsRiskPrecheck(' in data
+              assert b'href="tel:112"' in data and b'href="tel:103"' in data
+              pathlib.Path(target).write_bytes(data)
+              subprocess.run(['php','-l',target],check=True)
+              print('VERIFIED_LIVE_ARIEL_SHA256',digest)
+              print('PRODUCTION_READ_ONLY')
+          PY
+      - name: Commit only the verified existing source file to the private repository
+        run: |
+          git add -- moment/owner-situation.php
+          if ! git diff --cached --quiet; then
+            git -c user.name='numi-source-sync' -c user.email='actions@users.noreply.github.com' commit -m 'Synchronize exact approved live Ariel source into private main'
+            git push origin HEAD:main
+          fi
+          git show HEAD:moment/owner-situation.php | sha256sum
+      - name: Inventory production and repository source drift without transferring file contents to GitHub
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib,subprocess,collections
+          paths=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+          types={'.php','.html','.js','.css','.json','.svg','.webmanifest','.xml','.txt'}
+          excluded={'archive','drafts','docs','tests','scripts','diagnostics','deploy','server','auth-server','account-service','knowledge','cloudflare','data'}
+          candidates=[]
+          for p in paths:
+              if not p or p.startswith('.') or p.split('/')[0] in excluded:continue
+              if pathlib.Path(p).suffix.lower() not in types:continue
+              if any(x in p.lower() for x in ('secret','config','credential','backup','sandbox','test-','private','token','keyfile')):continue
+              candidates.append(p)
+          folders=collections.defaultdict(list)
+          for p in candidates:folders[str(pathlib.PurePosixPath(p).parent)].append(p)
+          results=collections.Counter()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=25) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+              base=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+              for folder,files in sorted(folders.items()):
+                  try:
+                      entries=dict(f.mlsd(base+('' if folder=='.' else folder)))
+                  except ftplib.error_perm:
+                      results['directory_unverified']+=len(files);continue
+                  for p in files:
+                      local=pathlib.Path(p);entry=entries.get(local.name)
+                      if not entry or entry.get('type')!='file':
+                          results['not_found_on_server']+=1;continue
+                      size=entry.get('size')
+                      if size and int(size)!=local.stat().st_size:
+                          results['different_size']+=1;print('DRIFT_SIZE',p,flush=True)
+                      else:
+                          results['same_size_unverified']+=1
+              print('INVENTORY_COUNTS',dict(results),flush=True)
+              print('INVENTORY_ONLY_NO_OTHER_SOURCE_FILES_CHANGED')
+          PY
