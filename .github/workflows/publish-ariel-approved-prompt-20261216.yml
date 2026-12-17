@@ -1,4 +1,4 @@
-name: Verify Ariel wallet integration with customer gate closed
+name: Read-only Ariel payment adapter inventory
 on:
   push:
     branches: [main]
@@ -10,143 +10,54 @@ concurrency:
   group: reg-ru-manual-publication
   cancel-in-progress: false
 jobs:
-  verify-and-stage:
+  audit:
     if: github.event.repository.private == true && github.repository == 'numerologia-online/numerologia-online'
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: test
-          MYSQL_DATABASE: numi_ariel_fixture
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 793b378f8d5fb57776623bb4edfbcde7447a4748
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Test actual wallet merge and stage with customer gate closed
+      - name: Inspect existing private adapter and references without writing
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
-          NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_ariel_fixture;charset=utf8mb4"
         run: |
-          set -euo pipefail
-          php -l moment/owner-situation.php
-          php -l account-service/private/ariel-sales.php
-          php -l account-service/private/wallet-real.php
           python3 -u - <<'PY'
-          import ftplib,ssl,io,os,pathlib,hashlib,subprocess,tempfile
-          from urllib.request import urlopen,Request
-          from urllib.error import HTTPError
-          data=pathlib.Path('moment/owner-situation.php').read_bytes()
-          helper=pathlib.Path('account-service/private/ariel-sales.php').read_bytes()
-          before_repo=subprocess.check_output(['git','show','3236e116e9eedea89c7db016017587c14a1e59a7:moment/owner-situation.php'])
-          def section(s,a,b):
-              i=s.index(a);j=s.index(b,i);return s[i:j]
-          for a,b in [(b'function nsData(',b'// Short social opening'),
-                      (b'// Calendar windows',b'function nsSafetyRoute('),
-                      (b'function nsSafetyRoute(',b'function nsConsultState('),
-                      (b'function nsCrisisText(',b'\ntry {'),
-                      (b"        $prompt=<<<'PROMPT'",b"        if(function_exists('set_time_limit'))")]:
-              assert section(data,a,b)==section(before_repo,a,b),'PROTECTED_GENERATOR_OR_SAFETY_CHANGED'
-          assert b'nsSafetyPrompt()' not in data
-          print('MAIN_PROMPT_CALCULATIONS_AND_SAFETY_EXACT')
-          js=data.split(b'<script>',1)[1].split(b'</script>',1)[0]
-          pathlib.Path('/tmp/ariel-sales-ui.js').write_bytes(js)
-          subprocess.run(['node','--check','/tmp/ariel-sales-ui.js'],check=True)
-          print('JAVASCRIPT_SYNTAX_OK')
-          old_wallet=subprocess.check_output(['git','cat-file','blob','dffbad0498d55de53a7f6c5baff4dee7db7ce88f'])
-          new_wallet=pathlib.Path('account-service/private/wallet-real.php').read_bytes()
-          a=b'function naRealWalletBuy(';b=b'function naRealWalletCancelSubscription('
-          old_fn=section(old_wallet,a,b);new_fn=section(new_wallet,a,b)
-          assert old_wallet.replace(old_fn,new_fn,1)==new_wallet,'UNRELATED_WALLET_CHANGE'
-          patches=[
-            (b'?int $confirmedPrice=null): array {',b'?int $confirmedPrice=null,?callable $serverCheckout=null): array {'),
-            (b"    $pre=naRealWalletQuote($db,$account,$input,$materialReady);\n    if(!$pre['ready'])throw new RuntimeException('REAL_MATERIAL_NOT_READY');",section(new_fn,b'    if($serverCheckout===null){',b'    $db->beginTransaction();').rstrip(b'\n')),
-            (b'        $item=naCatalogResolve($input,$club);',section(new_fn,b'        if($serverCheckout===null)$item=naCatalogResolve(',b'        if($prior){').rstrip(b'\n')),
-            (section(old_fn,b'        $quote=naCartResolve([$input],$club,',b"        $item=$quote['items'][0];").rstrip(b'\n'),section(new_fn,b'        $quote=$serverCheckout===null?naCartResolve(',b"        $item=$quote['items'][0];").rstrip(b'\n'))
-          ]
-          def merge_repo_check(f):
-              for x,y in patches:f=f.replace(x,y,1)
-              return f
-          def merge_wallet(live):
-              f=section(live,a,b);merged=f
-              for x,y in patches:
-                  assert merged.count(x)==1,'LIVE_WALLET_ANCHOR_CHANGED'
-                  merged=merged.replace(x,y,1)
-              reverse=merged
-              for x,y in reversed(patches):
-                  assert reverse.count(y)==1
-                  reverse=reverse.replace(y,x,1)
-              assert reverse==f
-              assert section(new_wallet,a,b)==merge_repo_check(old_fn)
-              return live.replace(f,merged,1)
-          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as ftp:
-              ftp.connect('server172.hosting.reg.ru',21)
-              ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);ftp.prot_p()
-              home=ftp.pwd().rstrip('/')
+          import ftplib,ssl,io,os,re,hashlib,posixpath
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/')
               private=home+'/private/numi-account-20261031/'
-              target=home+'/www/xn--c1adkkdfjbp1a4l.online/moment/owner-situation.php'
-              marker=private+'ariel-sales-enabled'
+              web=home+'/www/xn--c1adkkdfjbp1a4l.online/'
               def read(p):
-                  buf=io.BytesIO();ftp.retrbinary('RETR '+p,buf.write);return buf.getvalue()
-              def optional(p):
-                  try:return read(p)
+                  buf=io.BytesIO()
+                  try:f.retrbinary('RETR '+p,buf.write);return buf.getvalue()
                   except ftplib.error_perm as e:
-                      if not str(e).startswith('550'):raise
-                      return None
-              def write(p,d):
-                  ftp.storbinary('STOR '+p,io.BytesIO(d));assert read(p)==d,'FTP_READBACK'
-              assert optional(marker) is None,'CUSTOMER_GATE_NOT_CLOSED'
-              before=read(target)
-              assert hashlib.sha256(before).hexdigest()=='6b396ce7574f85133c6a7ea693ecfee716df3e60210315c3d6336e77e634045e','LIVE_ARIEL_CHANGED'
-              assert before==before_repo,'LIVE_ARIEL_REPO_MISMATCH'
-              live_wallet=read(private+'wallet-real.php')
-              desired_wallet=merge_wallet(live_wallet)
-              assert optional(private+'ariel-sales.php') in (None,helper),'EXISTING_PAYMENT_ADAPTER_CHANGED'
-              print('LIVE_WALLET_EXACT_ADDITIVE_MERGE')
-              with tempfile.TemporaryDirectory(prefix='ariel-fixture-') as tmp:
-                  root=pathlib.Path(tmp)/'account-service'
-                  fixture=root/'private';fixture.mkdir(parents=True)
-                  tests=root/'tests';tests.mkdir()
-                  # Only source files, never any production DB/provider credentials.
-                  for name in ['core.php','wallet.php','store.php','subscriptions.php','club-plans.php','referrals.php','referral-redemptions.php']:
-                      (fixture/name).write_bytes(read(private+name))
-                  (fixture/'wallet-real.php').write_bytes(desired_wallet)
-                  (fixture/'ariel-sales.php').write_bytes(helper)
-                  (tests/'ariel-sales.php').write_bytes(pathlib.Path('account-service/tests/ariel-sales.php').read_bytes())
-                  for p in fixture.glob('*.php'):subprocess.run(['php','-l',str(p)],check=True)
-                  subprocess.run(['php',str(tests/'ariel-sales.php')],check=True)
-              print('ALL_SYNTHETIC_PAYMENT_CHECKS_PASSED')
-              assert optional(marker) is None and read(target)==before and read(private+'wallet-real.php')==live_wallet
-              archive=home+'/private/numi-ariel-payment-backup-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
-              ftp.mkd(archive)
-              write(archive+'/owner-situation.php.bak',before)
-              write(archive+'/wallet-real.php.bak',live_wallet)
-              for name,dest,content,previous in [
-                   ('ariel-sales.php',private+'ariel-sales.php',helper,optional(private+'ariel-sales.php')),
-                   ('wallet-real.php',private+'wallet-real.php',desired_wallet,live_wallet),
-                   ('owner-situation.php',target,data,before)]:
-                  if previous==content:continue
-                  stage=archive+'/'+name+'.new';write(stage,content)
-                  assert optional(dest)==previous,'LIVE_CONCURRENT_CHANGE'
-                  ftp.rename(stage,dest);assert read(dest)==content,'LIVE_READBACK'
-              assert read(target)==data and read(private+'wallet-real.php')==desired_wallet and read(private+'ariel-sales.php')==helper
-              assert optional(marker) is None,'CUSTOMER_GATE_CHANGED'
-              print('ARIEL_PAYMENT_STAGED_ON_REG_RU',hashlib.sha256(data).hexdigest())
-              print('CUSTOMER_SALES_FLAG_ABSENT')
-          origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
-          try:
-              with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
-          except HTTPError as e:assert e.code==403
-          print('OWNER_GATE_VERIFIED')
+                      if str(e).startswith('550'):return None
+                      raise
+              source=read(private+'ariel-sales.php')
+              assert source is not None
+              print('OLD_ADAPTER_SHA256',hashlib.sha256(source).hexdigest(),'BYTES',len(source))
+              funcs=re.findall(rb'\bfunction\s+([A-Za-z_][A-Za-z_0-9]*)\s*\(',source)
+              print('OLD_FUNCTIONS',','.join(x.decode() for x in funcs))
+              print('OLD_TABLES',','.join(sorted(set(x.decode() for x in re.findall(rb'\bnumi_[A-Za-z0-9_]+',source)))))
+              print('OLD_FLAGS',','.join(sorted(set(x.decode() for x in re.findall(rb'\bariel-[a-z0-9-]+(?:enabled|flag|ready)\b',source)))))
+              print('CUSTOMER_GATE_ABSENT',read(private+'ariel-sales-enabled') is None)
+              for directory,label in [(private,'PRIVATE'),(web+'moment/','MOMENT')]:
+                  names=[]
+                  for name,meta in f.mlsd(directory):
+                      if meta.get('type')=='file' and re.search(r'(?:ariel|situation|wallet|fulfillment|core|store|moment|subscription)',name,re.I):
+                          if re.fullmatch(r'[A-Za-z0-9_.-]+',name):names.append(name)
+                  print(label+'_RELATED_FILES',','.join(sorted(names)))
+                  for name in sorted(names):
+                      if name=='ariel-sales.php' or not name.endswith(('.php','.js','.html')):continue
+                      s=read(directory+name)
+                      if s is None:continue
+                      refs=[n.decode() for n in funcs if re.search(rb'\b'+re.escape(n)+rb'\s*\(',s)]
+                      if b'ariel-sales.php' in s or refs or b'ariel-sales-enabled' in s:
+                          print('ADAPTER_REFERENCE',label,name,'include='+str(b'ariel-sales.php' in s),'functions='+','.join(refs),'flag='+str(b'ariel-sales-enabled' in s))
+              for name in ['index.html','account-browser.js','moment/index.html']:
+                  s=read(web+name)
+                  if s:
+                      print('ENTRY',name,'owner-situation.php='+str(b'owner-situation.php' in s),'ariel.php='+str(b'ariel.php' in s))
+              print('READ_ONLY_AUDIT_COMPLETE')
           PY
