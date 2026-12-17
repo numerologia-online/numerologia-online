@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cab2053a94132289fffd37c20d056784f811dbf2
+          ref: e9d86d7fd61053b16b10930885e3174745e22c38
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -47,11 +47,11 @@ jobs:
           print('DEC15_MAIN_PROMPT_WITH_LITERARY_STYLE_ONLY')
           assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
-          previous=subprocess.check_output(['git','show','ae5183bea78a17a8efff68e285d63cc69838f2b3:moment/owner-situation.php'])
-          def untouched(x):
-              return x.replace(section(x,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;'),b'')
-          assert untouched(s)==untouched(previous),'NON_PROMPT_CHANGE'
-          print('ONLY_MAIN_PROMPT_CHANGED')
+          previous=subprocess.check_output(['git','show','cab2053a94132289fffd37c20d056784f811dbf2:moment/owner-situation.php'])
+          assert section(s,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')==section(previous,b"        $prompt=<<<'PROMPT'",b'        if(function_exists'),'MAIN_PROMPT_CHANGED'
+          assert section(s,b'function nsSafetyRoute',b"        $nextStep=$state['step']+1;")==section(previous,b'function nsSafetyRoute',b"        $nextStep=$state['step']+1;"),'SAFETY_CHANGED'
+          assert s.split(b'<!doctype html>',1)[1]==previous.split(b'<!doctype html>',1)[1],'UI_CHANGED'
+          print('MAIN_PROMPT_AND_SAFETY_UNCHANGED')
           intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
           validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
           branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
@@ -70,7 +70,7 @@ jobs:
           foreach(['CLEAR','CHECK','URGENT','SOCIAL','ABOUT','TECH','OFFTOPIC','GUIDE'] as $x)if(nsRiskValidate('RISK: '.$x,'stop')!==$x)throw new Exception('RISK_MARKER');
           try{nsRiskValidate('RISK: UNKNOWN','stop');throw new LogicException('INVALID_ACCEPTED');}catch(RuntimeException $e){}
           function tryIntro($risk,$state,$isFollow,$body,$riskText,$route='normal'){
-              $s='Ты кто?';$clarification='';$previous='';$follow=$riskText;$history=[];$firstAnswer='Первый ответ';$cid='test';$aid=1;$today='2026-12-16';
+              $s=$riskText;$clarification='';$previous='';$follow=$riskText;$history=[];$firstAnswer='Первый ответ';$cid='test';$aid=1;$today='2026-12-16';$final=$isFollow;
               try{
           '''+branch+r'''
               }catch(IntroReply $e){return $e->data;}
@@ -92,7 +92,17 @@ jobs:
           $d=$GLOBALS['intro_payload'];
           if(array_keys($d)!==['сообщение','тип','шаг','начало_разговора','первый_ответ','история','предыдущее_уточнение','ответ_на_уточнение'])throw new Exception('INTRO_DATA_MISMATCH');
           if($d['первый_ответ']!=='Я Ариэль.'||count($d['история'])!==1||$d['сообщение']!=='А почему ты повторяешься?')throw new Exception('INTRO_CONTEXT_MISSING');
-          if($answer!=='Конечно - я могу помочь.')throw new Exception('GREETING_OR_DASH_NOT_NORMALIZED');
+          if(nsGreetingReply($answer,'А почему ты повторяешься?',false)!=='Конечно - я могу помочь.')throw new Exception('GREETING_OR_DASH_NOT_NORMALIZED');
+          $greetings=['Доброе утро!'=>'Доброе утро! Конечно - я могу помочь.','добрый день, что делать?'=>'Добрый день! Конечно - я могу помочь.','Привет'=>'Привет! Конечно - я могу помочь.','Добрый вечер'=>'Добрый вечер! Конечно - я могу помочь.','Здравствуйте'=>'Здравствуйте! Конечно - я могу помочь.','Что делать?'=>'Привет! Конечно - я могу помочь.'];
+          foreach($greetings as $msg=>$expected){
+              if(nsGreetingReply($answer,$msg,true)!==$expected)throw new Exception('GREETING_FIRST');
+              if(nsGreetingReply($answer,$msg,false)!=='Конечно - я могу помочь.')throw new Exception('GREETING_LATER');
+          }
+          $d=tryIntro('SOCIAL',['step'=>0],false,[],'Доброе утро');
+          if(!str_starts_with($d['answer'],'Доброе утро!'))throw new Exception('GREETING_INITIAL_ROUTE');
+          $d=tryIntro('SOCIAL',['step'=>1],true,[],'Доброе утро');
+          if(str_starts_with($d['answer'],'Привет')||str_starts_with($d['answer'],'Доброе утро'))throw new Exception('GREETING_FOLLOW_ROUTE');
+          echo 'FIRST_REPLY_GREETING_TESTS_OK'.PHP_EOL;
           echo 'INTRO_CONTEXT_AND_STYLE_TESTS_OK'.PHP_EOL;
           echo 'INTRO_ROUTING_AND_STEP_TESTS_OK'.PHP_EOL;
           '''
@@ -121,8 +131,8 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='de73c64a8e17a7b9a75df0d0e017d1f1144bb29b7634b886446045c69a3459db','LIVE_VERSION_CHANGED'
-                  assert without_prompt(before)==without_prompt(data),'NON_PROMPT_CHANGE'
+                  assert hashlib.sha256(before).hexdigest()=='22fa020ccf986b93763403fa60dcf6998cd38b635b97ec9247ea9ab5a4b74f74','LIVE_VERSION_CHANGED'
+                  assert before.split(b"        $prompt=<<<'PROMPT'",1)[1].split(b'        if(function_exists',1)[0]==data.split(b"        $prompt=<<<'PROMPT'",1)[1].split(b'        if(function_exists',1)[0],'MAIN_PROMPT_CHANGED'
                   assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
@@ -133,7 +143,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('LITERARY_STYLE_PUBLISHED')
+              print('FIRST_REPLY_GREETING_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
