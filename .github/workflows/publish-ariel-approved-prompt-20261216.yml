@@ -42,22 +42,26 @@ jobs:
               print('OLD_TABLES',','.join(sorted(set(x.decode() for x in re.findall(rb'\bnumi_[A-Za-z0-9_]+',source)))))
               print('OLD_FLAGS',','.join(sorted(set(x.decode() for x in re.findall(rb'\bariel-[a-z0-9-]+(?:enabled|flag|ready)\b',source)))))
               print('CUSTOMER_GATE_ABSENT',read(private+'ariel-sales-enabled') is None)
-              for directory,label in [(private,'PRIVATE'),(web+'moment/','MOMENT')]:
-                  names=[]
-                  for name,meta in f.mlsd(directory):
-                      if meta.get('type')=='file' and re.search(r'(?:ariel|situation|wallet|fulfillment|core|store|moment|subscription)',name,re.I):
-                          if re.fullmatch(r'[A-Za-z0-9_.-]+',name):names.append(name)
-                  print(label+'_RELATED_FILES',','.join(sorted(names)))
-                  for name in sorted(names):
-                      if name=='ariel-sales.php' or not name.endswith(('.php','.js','.html')):continue
-                      s=read(directory+name)
-                      if s is None:continue
-                      refs=[n.decode() for n in funcs if re.search(rb'\b'+re.escape(n)+rb'\s*\(',s)]
-                      if b'ariel-sales.php' in s or refs or b'ariel-sales-enabled' in s:
-                          print('ADAPTER_REFERENCE',label,name,'include='+str(b'ariel-sales.php' in s),'functions='+','.join(refs),'flag='+str(b'ariel-sales-enabled' in s))
-              for name in ['index.html','account-browser.js','moment/index.html']:
-                  s=read(web+name)
+              # Inspect only the small private payment adapter and the matching catalog branch.
+              # Abort rather than print content if it resembles a credential.
+              assert hashlib.sha256(source).hexdigest()=='e10d767a722158c400b7d850812b79ad2d9ec7bf425af9f4595c50c432034569'
+              def safe_code(label,data):
+                  if re.search(rb'(?:secret_key|api_key|password|Bearer\s+[A-Za-z0-9._-]{12,}|live_[A-Za-z0-9_-]{20,}|PRIVATE KEY)',data,re.I):
+                      print(label+'_REDACTED');return
+                  print(label+'_BEGIN')
+                  print(data.decode('utf-8'))
+                  print(label+'_END')
+              safe_code('OLD_ADAPTER',source)
+              core=read(private+'core.php')
+              for m in re.finditer(rb'\bariel(?:Plan|Price|Resource|Ready)\s*\(',core):
+                  start=max(0,core.rfind(b'\n',0,m.start()-350))
+                  stop=core.find(b'\n',m.end()+350)
+                  if stop<0:stop=len(core)
+                  safe_code('CATALOG_ARIEL',core[start:stop])
+              for name in ['wallet-real.php','wallet-real-worker.php','wallet-real-payment.php','referral-redemptions.php','fulfillment.php']:
+                  s=read(private+name)
                   if s:
-                      print('ENTRY',name,'owner-situation.php='+str(b'owner-situation.php' in s),'ariel.php='+str(b'ariel.php' in s))
+                      lines=b'\n'.join(l for l in s.splitlines() if b'ariel' in l.lower())
+                      if lines:safe_code('ARIEL_REFS_'+name,lines)
               print('READ_ONLY_AUDIT_COMPLETE')
           PY
