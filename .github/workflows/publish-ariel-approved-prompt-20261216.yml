@@ -90,7 +90,7 @@ jobs:
               assert reverse==f
               assert section(new_wallet,a,b)==merge_repo_check(old_fn)
               return live.replace(f,merged,1)
-          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as ftp:
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=90) as ftp:
               ftp.connect('server172.hosting.reg.ru',21)
               ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);ftp.prot_p()
               home=ftp.pwd().rstrip('/')
