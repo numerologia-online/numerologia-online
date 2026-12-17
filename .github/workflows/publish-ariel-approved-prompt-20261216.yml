@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ae8b919f4274be449984b82a589f468df7081f2b
+          ref: 1312cc2ed673643018480a28f4e23f27d8897b9d
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -47,20 +47,20 @@ jobs:
           print('DEC15_MAIN_PROMPT_WITH_LITERARY_STYLE_ONLY')
           assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
-          previous=subprocess.check_output(['git','show','a11af592ef88788b3f606dad1f8c5ad06cd3b7fb:moment/owner-situation.php'])
-          def without_style(x):
-              return x.replace(section(x," Твой тон тёплый, спокойный и искренний".encode()," Отвечай именно на вопрос человека.".encode()),b'')
-          sentence=" Уместно используй мудрые метафоры и образные сравнения, которые помогают человеку увидеть свою ситуацию по-новому и глубже понять её смысл.".encode()
-          assert s.count(sentence)==1 and s.replace(sentence,b'',1)==previous,'UNEXPECTED_CHANGE'
-          assert without_style(s)==without_style(previous),'NON_STYLE_CHANGE'
-          assert "глубина и точность нумерологической интерпретации".encode() in p
-          assert "Эмоциональная окраска зависит от смысла разговора".encode() in p
-          assert section(s,b'function nsSafetyRoute',b"        $nextStep=$state['step']+1;")==section(previous,b'function nsSafetyRoute',b"        $nextStep=$state['step']+1;"),'SAFETY_CHANGED'
+          previous=subprocess.check_output(['git','show','ae8b919f4274be449984b82a589f468df7081f2b:moment/owner-situation.php'])
+          def unchanged_except_integration(x):
+              if b'function nsConsultationWithSafety(' in x:
+                  x=x.replace(section(x,b'function nsConsultationWithSafety(',b'function nsSmallTalk(string'),b'',1)
+              return x.replace(b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='normal';",b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='distress';").replace(b"'content'=>nsConsultationWithSafety($prompt)",b"'content'=>nsSafetyPrompt()")
+          assert unchanged_except_integration(s)==previous,'UNEXPECTED_CHANGE'
+          assert section(s,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')==section(previous,b"        $prompt=<<<'PROMPT'",b'        if(function_exists'),'MAIN_PROMPT_CHANGED'
+          assert section(s,b'function nsSafetyPrompt()',b'function nsDialogValidate')==section(previous,b'function nsSafetyPrompt()',b'function nsDialogValidate'),'SAFETY_RULES_CHANGED'
           assert s.split(b'<!doctype html>',1)[1]==previous.split(b'<!doctype html>',1)[1],'UI_CHANGED'
-          print('ONLY_STYLE_CHANGED')
+          print('MAIN_PROMPT_CALCULATIONS_AND_SAFETY_RULES_UNCHANGED')
           intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
           validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
           branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
+          safety=section(s,b'function nsSafetyPrompt()',b'function nsDialogValidate').decode()
           checks=r'''
           function nsSafetyMarker($x){return null;}
           function niCloudCall($messages,$limit,$model,$validator){
@@ -108,11 +108,15 @@ jobs:
           if(!str_starts_with($d['answer'],'Доброе утро!'))throw new Exception('GREETING_INITIAL_ROUTE');
           $d=tryIntro('SOCIAL',['step'=>1],true,[],'Доброе утро');
           if(str_starts_with($d['answer'],'Привет')||str_starts_with($d['answer'],'Доброе утро'))throw new Exception('GREETING_FOLLOW_ROUTE');
+          $base='TEST_MAIN_PROMPT';
+          $combined=nsConsultationWithSafety($base);
+          if(!str_starts_with($combined,$base."\n\n")||!str_contains($combined,nsSafetyPrompt())||!str_contains($combined,'не определяй по матрице фертильность'))throw new Exception('SAFETY_INTEGRATION');
+          echo 'SHARED_PROMPT_SAFETY_TESTS_OK'.PHP_EOL;
           echo 'FIRST_REPLY_GREETING_TESTS_OK'.PHP_EOL;
           echo 'INTRO_CONTEXT_AND_STYLE_TESTS_OK'.PHP_EOL;
           echo 'INTRO_ROUTING_AND_STEP_TESTS_OK'.PHP_EOL;
           '''
-          subprocess.run(['php'],input='<?php\n'+intro+validator+checks,text=True,check=True)
+          subprocess.run(['php'],input='<?php\n'+intro+validator+safety+checks,text=True,check=True)
           print('DEC15_FULL_CALCULATION_PAYLOAD_EXACT')
           PYTEST
           python3 -u - <<'PY'
@@ -137,12 +141,14 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='f72a415a05428b55f9d772dd9186d14bf14bc4b3e7395c53febe03535dbb24fa','LIVE_VERSION_CHANGED'
-                  def without_style(x):
-                      a=x.index(" Твой тон тёплый, спокойный и искренний".encode())
-                      b=x.index(" Отвечай именно на вопрос человека.".encode(),a)
-                      return x[:a]+x[b:]
-                  assert without_style(before)==without_style(data),'NON_STYLE_CHANGE'
+                  assert hashlib.sha256(before).hexdigest()=='5165b5cedcebeaa520b2923082f08be178673a030873bb32fb70456ddb222d61','LIVE_VERSION_CHANGED'
+                  def unchanged_except_integration(x):
+                      if b'function nsConsultationWithSafety(' in x:
+                          a=x.index(b'function nsConsultationWithSafety(')
+                          b=x.index(b'function nsSmallTalk(string',a)
+                          x=x[:a]+x[b:]
+                      return x.replace(b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='normal';",b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='distress';").replace(b"'content'=>nsConsultationWithSafety($prompt)",b"'content'=>nsSafetyPrompt()")
+                  assert unchanged_except_integration(before)==unchanged_except_integration(data),'UNEXPECTED_CHANGE'
                   assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
@@ -153,7 +159,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('METAPHOR_SENTENCE_PUBLISHED')
+              print('SHARED_PROMPT_WITH_SAFETY_GUIDANCE_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
