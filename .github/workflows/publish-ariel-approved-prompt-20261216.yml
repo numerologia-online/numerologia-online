@@ -154,3 +154,5 @@ jobs:
           except HTTPError as e:assert e.code==403
           print('OWNER_GATE_VERIFIED')
           PY
+
+# Re-run after read-only REG.RU hash verification on 2026-12-17.
