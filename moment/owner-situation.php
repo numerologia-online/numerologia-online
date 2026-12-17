@@ -99,10 +99,10 @@ function nsSmallTalkValidate(string $text,string $finish): string {
     if($finish!=='stop'||mb_strlen($text)<2||mb_strlen($text)>900||nsSafetyMarker($text)!==null||preg_match('/\A(?:DATE|CLARIFY):/u',$text))throw new RuntimeException('SITUATION_INTRO_INVALID');
     return str_replace(['—','–','―'], '-', $text);
 }
-function nsGreetingReply(string $answer,string $latest): string {
+function nsGreetingReply(string $answer,string $latest,bool $first): string {
     $pattern='/\A\s*(привет(?:ик)?|здравствуй(?:те)?|добрый день|доброе утро|добрый вечер|доброй ночи)(?=$|[\s!.,?…:;—–-])[\s!.,?…:;—–-]*/iu';
-    $greeting='';
-    if(preg_match($pattern,$latest,$m)){
+    $greeting=$first?'Привет!':'';
+    if($first&&preg_match($pattern,$latest,$m)){
         $word=mb_strtolower($m[1],'UTF-8');
         $greeting=mb_strtoupper(mb_substr($word,0,1,'UTF-8'),'UTF-8').mb_substr($word,1,null,'UTF-8').'!';
     }
@@ -112,7 +112,7 @@ function nsGreetingReply(string $answer,string $latest): string {
 }
 function nsSmallTalk(string $text,string $kind,int $step,string $initial='',string $firstAnswer='',array $history=[],string $previous='',string $clarification=''): string {
     $prompt=<<<'INTRO'
-Ты Ариэль, персональная нумерологическая помощница сайта «Нумерология онлайн», созданного практикующим нумерологом Татьяной. Это обычный разговор, не разбор. Пиши легко, тепло, естественно, на «ты», как в живой беседе. Отвечай прежде всего на последнюю реплику. Учитывай весь предыдущий разговор, не повторяй уже сказанное даже другими словами. Если последняя реплика начинается с приветствия, ответь таким же приветствием, даже при продолжении разговора. Если человек не поздоровался, не начинай ответ с приветствия. После первого ответа не представляйся заново и не начинай знакомство сначала. Если человек поправил тебя или недоволен, спокойно отреагируй именно на его замечание. Не оправдывайся, не читай рекламную речь, не используй фразы «давай начистоту», «если говорить прямо». Не завершай каждый ответ однотипным вопросом или перечислением услуг. Иногда достаточно одного короткого предложения. Без длинных тире, без канцелярита, без панибратства.
+Ты Ариэль, персональная нумерологическая помощница сайта «Нумерология онлайн», созданного практикующим нумерологом Татьяной. Это обычный разговор, не разбор. Пиши легко, тепло, естественно, на «ты», как в живой беседе. Отвечай прежде всего на последнюю реплику. Учитывай весь предыдущий разговор, не повторяй уже сказанное даже другими словами. Приветствие добавляет сам сервис только перед первой репликой. Не добавляй приветствия в свой текст. После первого ответа не представляйся заново и не начинай знакомство сначала. Если человек поправил тебя или недоволен, спокойно отреагируй именно на его замечание. Не оправдывайся, не читай рекламную речь, не используй фразы «давай начистоту», «если говорить прямо». Не завершай каждый ответ однотипным вопросом или перечислением услуг. Иногда достаточно одного короткого предложения. Без длинных тире, без канцелярита, без панибратства.
 
 Когда человек впервые спрашивает, кто ты и чем можешь помочь, естественно объясни: «Меня зовут Ариэль. Я твоя персональная нумерологическая помощница сайта „Нумерология онлайн“, созданного практикующим нумерологом Татьяной. Все индивидуальные расчёты и значения показателей мне передаёт сайт. Я сопоставляю их с обстоятельствами твоей жизни и объясняю смысл красивым, живым и понятным языком. Вместо сухих цифр и сложных терминов ты получаешь понятные ответы на волнующие вопросы». Это смысл представления, а не обязательный текст. Если человек не знает, что спросить, предложи помочь выбрать разбор. Подбирай предложение по контексту, не перечисляй все возможности каждый раз.
 
@@ -527,6 +527,7 @@ try {
         }
         $nextStep=$state['step']+1;
         $greetingText=$isFollow?trim($follow):(($final??false)?trim($clarification):trim($s));
+        $greetFirst=$nextStep===1&&!$final;
         if(($isFollow&&$state['step']===0)||(!$isFollow&&$state['step']>0))nsReply(409,['ok'=>false,'error'=>'INVALID_CONSULTATION_STEP']);
         $birthRaw=$body['birth']??'';
         $otherRaw=$body['other']??'';
@@ -554,7 +555,7 @@ try {
                 $state['context']=['situation'=>$s,'clarification'=>$clarification,'previous'=>$previous,'birth'=>$birthRaw,'other'=>$otherRaw,'first_answer'=>$isFollow?$firstAnswer:$answer,'history'=>$history];
                 $state['step']=$nextStep;nsConsultSave($cid,$aid,$state);
             };
-            $answer=nsGreetingReply(nsSmallTalk($riskText,$introKind,$nextStep,$s,$firstAnswer,$history,$previous,$clarification),$greetingText);
+            $answer=nsGreetingReply(nsSmallTalk($riskText,$introKind,$nextStep,$s,$firstAnswer,$history,$previous,$clarification),$greetingText,$greetFirst);
             if($nextStep===9)$answer=rtrim($answer)."\n\nУ нас остался один вопрос в этой консультации. Какой последний вопрос ты хотела бы мне задать сейчас?";
             $saveIntro($answer);
             nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'needs_birth'=>$birth===null,'test'=>true]);
@@ -618,11 +619,11 @@ RULES;
         if(preg_match('/\A(DATE|CLARIFY):\s*(.+)\z/u',$answer,$match)){
             if($final)nsReply(503,['ok'=>false,'error'=>'FINAL_ANSWER_REQUIRED']);
             if($match[1]==='DATE'&&$other!==null)nsReply(503,['ok'=>false,'error'=>'UNEXPECTED_DATE_REQUEST']);
-            $question=nsGreetingReply($match[2],$greetingText);
+            $question=nsGreetingReply($match[2],$greetingText,$greetFirst);
             nsReply(200,['ok'=>true,'kind'=>$match[1]==='DATE'?'date':'clarify','question'=>mb_strlen($question)<=280?$question:$match[2],'test'=>true]);
         }
         // Ordinary answers use one generation; the existing response validators remain active.
-        $answer=nsGreetingReply($answer,$greetingText);
+        $answer=nsGreetingReply($answer,$greetingText,$greetFirst);
         if($nextStep===9)$answer=rtrim($answer)."\n\nУ нас остался один вопрос в этой консультации. Мы сможем вернуться к разговору в другой сессии. Какой последний вопрос ты хотела бы мне задать сейчас?";
         $saveTurn($answer);
         nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'test'=>true]);
