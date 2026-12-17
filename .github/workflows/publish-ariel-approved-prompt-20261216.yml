@@ -122,7 +122,7 @@ jobs:
                   fixture=root/'private';fixture.mkdir(parents=True)
                   tests=root/'tests';tests.mkdir()
                   # Only source files, never any production DB/provider credentials.
-                  for name in ['core.php','wallet.php','store.php','subscriptions.php','club-plans.php','referrals.php','referral-redemptions.php','wallet-real-payment.php']:
+                  for name in ['core.php','wallet.php','store.php','subscriptions.php','club-plans.php','referrals.php','referral-redemptions.php','wallet-real-payment.php','question-repeat.php']:
                       (fixture/name).write_bytes(read(private+name))
                   (fixture/'wallet-real.php').write_bytes(desired_wallet)
                   (fixture/'ariel-sales.php').write_bytes(helper)
