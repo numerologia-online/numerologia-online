@@ -38,7 +38,10 @@ jobs:
                       except ftplib.all_errors: continue
                       found=[]
                       for line in raw.splitlines():
-                          if 'MOMENT_OWNER_PREVIEW:' in line:
+                          if re.search(r'NUMI_(?:OWNER_SITUATION|SITUATION_RISK_GATE_FAILED|SITUATION_SAFETY_FALLBACK|SITUATION_INTRO_FALLBACK):',line):
+                              m=re.search(r'(NUMI_(?:OWNER_SITUATION|SITUATION_RISK_GATE_FAILED|SITUATION_SAFETY_FALLBACK|SITUATION_INTRO_FALLBACK)):(\w+)',line)
+                              if m: found.append({'event':m.group(1),'class':m.group(2),'recent':bool(re.search(r'17.Dec.2026|Dec.17|2026-12-17',line))})
+                          elif 'MOMENT_OWNER_PREVIEW:' in line:
                               found.append('MOMENT_OWNER_PREVIEW '+str(re.findall(r'MOMENT_OWNER_PREVIEW:([A-Za-z]+)',line)))
                           elif 'INTIMACY_PROVIDER ' in line:
                               m=re.search(r'INTIMACY_PROVIDER (\{.*?\})',line)
@@ -47,6 +50,6 @@ jobs:
                                       data=json.loads(m.group(1))
                                       found.append({k:data.get(k) for k in ('error','http_status','finish_reason','prompt_tokens','completion_tokens','reasoning_tokens')})
                                   except Exception: pass
-                      if found: print('RECENT_ERRORS',json.dumps(found[-15:]),flush=True)
+                      if found: print('RECENT_ERRORS',json.dumps(found[-40:]),flush=True)
               print('READ_ONLY_AUDIT_COMPLETE',flush=True)
           PY
