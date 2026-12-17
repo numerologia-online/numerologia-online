@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e9d86d7fd61053b16b10930885e3174745e22c38
+          ref: a11af592ef88788b3f606dad1f8c5ad06cd3b7fb
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -47,11 +47,15 @@ jobs:
           print('DEC15_MAIN_PROMPT_WITH_LITERARY_STYLE_ONLY')
           assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
-          previous=subprocess.check_output(['git','show','cab2053a94132289fffd37c20d056784f811dbf2:moment/owner-situation.php'])
-          assert section(s,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')==section(previous,b"        $prompt=<<<'PROMPT'",b'        if(function_exists'),'MAIN_PROMPT_CHANGED'
+          previous=subprocess.check_output(['git','show','e9d86d7fd61053b16b10930885e3174745e22c38:moment/owner-situation.php'])
+          def without_style(x):
+              return x.replace(section(x," Твой тон тёплый, спокойный и искренний".encode()," Отвечай именно на вопрос человека.".encode()),b'')
+          assert without_style(s)==without_style(previous),'NON_STYLE_CHANGE'
+          assert "глубина и точность нумерологической интерпретации".encode() in p
+          assert "Эмоциональная окраска зависит от смысла разговора".encode() in p
           assert section(s,b'function nsSafetyRoute',b"        $nextStep=$state['step']+1;")==section(previous,b'function nsSafetyRoute',b"        $nextStep=$state['step']+1;"),'SAFETY_CHANGED'
           assert s.split(b'<!doctype html>',1)[1]==previous.split(b'<!doctype html>',1)[1],'UI_CHANGED'
-          print('MAIN_PROMPT_AND_SAFETY_UNCHANGED')
+          print('ONLY_STYLE_CHANGED')
           intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
           validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
           branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
@@ -131,8 +135,12 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='22fa020ccf986b93763403fa60dcf6998cd38b635b97ec9247ea9ab5a4b74f74','LIVE_VERSION_CHANGED'
-                  assert before.split(b"        $prompt=<<<'PROMPT'",1)[1].split(b'        if(function_exists',1)[0]==data.split(b"        $prompt=<<<'PROMPT'",1)[1].split(b'        if(function_exists',1)[0],'MAIN_PROMPT_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='a8de0001e3f607dfbe8ca06cad0c1316c1b01047fa4a54617aae319e9dbc8594','LIVE_VERSION_CHANGED'
+                  def without_style(x):
+                      a=x.index(" Твой тон тёплый, спокойный и искренний".encode())
+                      b=x.index(" Отвечай именно на вопрос человека.".encode(),a)
+                      return x[:a]+x[b:]
+                  assert without_style(before)==without_style(data),'NON_STYLE_CHANGE'
                   assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
@@ -143,7 +151,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('FIRST_REPLY_GREETING_PUBLISHED')
+              print('DEEP_CONSULTATION_STYLE_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
