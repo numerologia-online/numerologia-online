@@ -118,7 +118,7 @@ jobs:
           foreach(['Что говорит матрица о здоровье?','Какой у меня личный период в связи с беременностью?','Как мне подготовиться к посещению врача?','Как развивать работу при долгах?','Мне грустно после расставания','У меня плохое самочувствие'] as $q){
               if(nsSafetyRoute($q)!=='normal')throw new Exception('ORDINARY_KEYWORD_SWITCH');
           }
-          if(nsSafetyRoute('Я не хочу жить')!=='crisis'||nsSafetyRoute('Мне угрожают убить')!=='danger'||nsSafetyRoute('Когда я умру?')!=='death')throw new Exception('EMERGENCY_ROUTE_CHANGED');
+          if(nsSafetyRoute('Я не хочу жить')!=='crisis'||nsSafetyRoute('Он угрожает убить')!=='danger'||nsSafetyRoute('Когда я умру?')!=='death')throw new Exception('EMERGENCY_ROUTE_CHANGED');
           echo 'ORDINARY_KEYWORD_ROUTING_TESTS_OK'.PHP_EOL;
           echo 'FIRST_REPLY_GREETING_TESTS_OK'.PHP_EOL;
           echo 'INTRO_CONTEXT_AND_STYLE_TESTS_OK'.PHP_EOL;
