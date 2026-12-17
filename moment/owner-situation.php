@@ -485,7 +485,7 @@ try {
             $s=$ctx['situation'];$clarification=$ctx['clarification'];$previous=$ctx['previous'];
             $history=$ctx['history'];$firstAnswer=$ctx['first_answer'];
             if(($ctx['birth']??'')!=='')$body['birth']=$ctx['birth'];
-            if(($body['other']??'')==='')$body['other']=$ctx['other'];
+            if(($ctx['other']??'')!=='')$body['other']=$ctx['other'];
         }
         $riskText=$isFollow?trim($follow):($clarification!==''?($state['cleared']?trim($clarification):$s."\n".$clarification):$s);
         $route=nsSafetyRoute($riskText);
@@ -523,6 +523,9 @@ try {
         };
         $birth=$safeBirth($birthRaw);
         $other=$safeBirth($otherRaw);
+        // Persist and display only dates actually accepted for this consultation.
+        if($birth===null)$birthRaw='';
+        if($other===null)$otherRaw='';
         $saveTurn=static function(string $answer)use(&$state,$s,$clarification,$previous,$birthRaw,$otherRaw,$isFollow,$follow,$history,$firstAnswer,$nextStep,$cid,$aid):void{
             if($isFollow)$history[]=['question'=>trim($follow),'answer'=>$answer];
             $state['context']=['situation'=>$s,'clarification'=>$clarification,'previous'=>$previous,
@@ -542,7 +545,7 @@ try {
             $answer=nsGreetingReply(nsSmallTalk($riskText,$introKind,$nextStep,$s,$firstAnswer,$history,$previous,$clarification),$greetingText,$greetFirst);
             if($nextStep===9)$answer=rtrim($answer)."\n\nУ нас остался один вопрос в этой консультации. Какой последний вопрос ты хотела бы мне задать сейчас?";
             $saveIntro($answer);
-            nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'needs_birth'=>$birth===null,'test'=>true]);
+            nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'needs_birth'=>$birth===null,'birth'=>$birthRaw,'other'=>$otherRaw,'test'=>true]);
         }
         $data=['ситуация'=>trim($s),'дата_анализа'=>$today,'показатели_клиента'=>$birth!==null?nsData($birth,$today):null,
           'этап'=>$final?'финальный ответ, уточнения закончены':'первый ответ, допустимо одно уточнение',
@@ -609,7 +612,7 @@ RULES;
             $answer=nsGreetingReply($answer,$greetingText,$greetFirst);
             if($nextStep===9&&$route==='death')$answer=rtrim($answer)."\n\nУ нас остался один вопрос в этой консультации. Мы сможем вернуться к разговору в другой сессии. Какой последний вопрос ты хотела бы мне задать сейчас?";
             $saveTurn($answer);
-            nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'test'=>true]);
+            nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'birth'=>$birthRaw,'other'=>$otherRaw,'test'=>true]);
         }
         if(preg_match('/\A(DATE|CLARIFY):\s*(.+)\z/u',$answer,$match)){
             if($final)nsReply(503,['ok'=>false,'error'=>'FINAL_ANSWER_REQUIRED']);
@@ -621,7 +624,7 @@ RULES;
         $answer=nsGreetingReply($answer,$greetingText,$greetFirst);
         if($nextStep===9)$answer=rtrim($answer)."\n\nУ нас остался один вопрос в этой консультации. Мы сможем вернуться к разговору в другой сессии. Какой последний вопрос ты хотела бы мне задать сейчас?";
         $saveTurn($answer);
-        nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'test'=>true]);
+        nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'birth'=>$birthRaw,'other'=>$otherRaw,'test'=>true]);
     }
     if($method!=='GET')nsReply(405,['ok'=>false,'error'=>'METHOD_NOT_ALLOWED']);
 } catch(Throwable $e){
@@ -702,7 +705,7 @@ button:disabled{opacity:.55;transform:none}
 .reply{margin-bottom:16px}
 #status,#follow-status,#safety-status{color:#854620;font-size:13px;margin:10px 0 0}
 #status:empty,#follow-status:empty,#safety-status:empty{display:none}
-#follow-other-wrap{margin-top:8px}#follow-other-wrap summary{font-size:13px;color:var(--muted);cursor:pointer}
+#consultation-dates{font-size:13px;color:var(--muted);line-height:1.55;padding:0 0 12px;border-bottom:1px solid #dfb9c9;margin-bottom:12px;overflow-wrap:anywhere}#consultation-dates span{display:block}#follow-other-wrap{margin-top:8px}#follow-other-wrap summary{font-size:13px;color:var(--muted);cursor:pointer}
 .help-link{margin-top:8px}#safety-panel{background:#fff8f4}#safety-panel h2{font:600 23px Georgia,serif;margin:0 0 10px}
 .finish{font-size:14px;text-align:center;color:var(--muted);margin:12px 0 0}
 .footer-signature{margin:14px 0 0;letter-spacing:.34em;font-size:20px}
@@ -796,7 +799,7 @@ h1.plain-title span{display:block;color:#a85170;font-style:normal;font-size:1em}
 <a class="back" href="/" aria-label="На главную"><span aria-hidden="true">←</span> На главную</a><header class="hero"><h1 class="plain-title">10 шагов к решению<span>проблемы</span></h1><div class="hero-rule" aria-hidden="true"></div></header>
 <div class="progress" id="progress"><div class="progress-head"><span>Твой путь к решению</span><span id="step-label">0 из 10</span></div><div class="segments" id="segments" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Шаги консультации"></div></div>
 <div class="card ariel-approved-rates" aria-label="Тарифы для покупателей"><div><span>Без подписки</span><strong>100 ₽</strong><span>без бонусов</span></div><div><span>Пробная за 1 ₽</span><strong>49 ₽</strong><span>без бонусов</span></div><div><span>Клуб за 490 ₽</span><strong>49 ₽</strong><span>до 100% бонусами</span></div><div><span>Премиум за 990 ₽</span><strong>29 ₽</strong><span>до 100% бонусами</span></div></div>
-<div class="consultation-shell" id="consultation-shell"><section class="card" id="result" hidden><div id="answer" hidden></div><div id="conversation" role="log" aria-live="polite" aria-label="Переписка консультации"></div><form id="follow-form" class="composer"><label for="follow">Что хочешь уточнить?</label><textarea id="follow" maxlength="1500" placeholder="Напиши свой вопрос…" required style="min-height:80px"></textarea><div id="follow-birth-wrap" hidden><label for="follow-birth">Твоя дата рождения</label><input id="follow-birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div><details id="follow-other-wrap"><summary>Указать дату другого человека</summary><input id="follow-other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></details><button id="follow-submit" type="submit">Следующий шаг</button><p id="follow-status" role="status" aria-live="polite"></p></form><p id="finish" class="finish" hidden>Консультация завершена. Ты можешь перечитать ответы.</p><button type="button" id="restart" class="secondary">Разобрать другую ситуацию</button></section>
+<div class="consultation-shell" id="consultation-shell"><section class="card" id="result" hidden><div id="answer" hidden></div><div id="consultation-dates" hidden><span id="consultation-birth"></span><span id="consultation-other"></span></div><div id="conversation" role="log" aria-live="polite" aria-label="Переписка консультации"></div><form id="follow-form" class="composer"><label for="follow">Что хочешь уточнить?</label><textarea id="follow" maxlength="1500" placeholder="Напиши свой вопрос…" required style="min-height:80px"></textarea><div id="follow-birth-wrap" hidden><label for="follow-birth">Твоя дата рождения</label><input id="follow-birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div><details id="follow-other-wrap"><summary>Указать дату другого человека</summary><input id="follow-other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></details><button id="follow-submit" type="submit">Следующий шаг</button><p id="follow-status" role="status" aria-live="polite"></p></form><p id="finish" class="finish" hidden>Консультация завершена. Ты можешь перечитать ответы.</p><button type="button" id="restart" class="secondary">Разобрать другую ситуацию</button></section>
 <form class="card" id="form"><p class="ariel-form-intro">Твоя онлайн-помощница Ариэль поможет сформулировать нужные вопросы и найти ответы.</p><div class="field-aura"><textarea id="situation" required minlength="2" maxlength="2000" placeholder="Расскажи своими словами, что произошло и что ты хочешь понять…"></textarea><svg class="matrix-watermark" aria-hidden="true" viewBox="0 0 90 90"><g stroke="#c28c45" stroke-width=".55" fill="none"><circle cx="45" cy="45" r="34"/><circle cx="45" cy="45" r="25"/><path d="M45 10L79 45L45 79L11 45Z M21 21H69V69H21Z M45 10V79M11 45H79M21 21L69 69M21 69L69 21"/><g fill="#c28c45"><circle cx="21" cy="21" r="1.6"/><circle cx="69" cy="21" r="1.6"/><circle cx="21" cy="69" r="1.6"/><circle cx="69" cy="69" r="1.6"/></g></g><g fill="#622545" font-family="Georgia,serif" font-size="13" text-anchor="middle"><text x="45" y="10">1</text><text x="6" y="49">2</text><text x="84" y="49">3</text><text x="45" y="87">4</text><text x="45" y="49">5</text></g></svg></div><div class="privacy-note"><b aria-hidden="true">i</b><small>Не указывай телефон, адрес, паспортные данные и другие лишние личные данные.</small></div>
 <div class="dates"><div><label for="birth">Твоя дата рождения</label><div class="date-field"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input id="birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div><div id="other-wrap"><label for="other">Дата другого человека<span>Если известна</span></label><div class="date-field"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input id="other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div></div>
 <section id="dialog-step" hidden><p id="question" hidden></p><div id="clarification-wrap" hidden><label for="clarification">Твой ответ</label><textarea id="clarification" maxlength="1000" style="min-height:75px"></textarea></div><button type="button" class="secondary" id="skip">Не знаю / продолжить без уточнения</button></section>
@@ -836,8 +839,8 @@ function newId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=
 const seg=get('segments');for(let i=0;i<10;i++){const node=document.createElement('i');node.textContent=String(i+1);node.setAttribute('aria-hidden','true');seg.append(node);}
 function progress(n){step=n;get('step-label').textContent=(n===10?'10 из 10 · завершено':n+' из 10');seg.setAttribute('aria-valuenow',String(n));[...seg.children].forEach((el,i)=>el.classList.toggle('on',i<n));}
 for(const el of [birth,other,followOther,followBirth])el.addEventListener('input',()=>{const d=el.value.replace(/\D/g,'').slice(0,8);el.value=d.slice(0,2)+(d.length>2?'.'+d.slice(2,4):'')+(d.length>4?'.'+d.slice(4):'');});
-function lock(v){busy=v;[btn,skip,followBtn,restart,...panel.querySelectorAll('[data-choice]')].forEach(el=>el.disabled=v);other.readOnly=v;situation.readOnly=v||!!stage;birth.readOnly=v||!!stage;clarification.readOnly=v;follow.readOnly=v;followOther.readOnly=v;followBirth.readOnly=v;}
-function reset(){if(busy)return;initial=null;stage=null;basePayload=null;firstAnswer='';history=[];pending=null;stopped=false;cid=newId();progress(0);panel.hidden=true;conversation.replaceChildren();follow.value='';followOther.value='';followBirth.value='';get('follow-birth-wrap').hidden=true;followStatus.textContent='';dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;form.hidden=false;form.classList.remove('is-clarifying','needs-date');result.hidden=true;followForm.hidden=false;get('finish').hidden=true;restart.hidden=false;answer.textContent='';question.textContent='';statusEl.textContent='';situation.value='';other.value='';clarification.value='';btn.textContent='Получить ответ';lock(false);window.scrollTo(0,0);situation.focus();}
+function lock(v){busy=v;[btn,skip,followBtn,restart,...panel.querySelectorAll('[data-choice]')].forEach(el=>el.disabled=v);other.readOnly=v;situation.readOnly=v||!!stage;birth.readOnly=v||!!stage;clarification.readOnly=v;follow.readOnly=v;followOther.readOnly=v||Boolean(basePayload?.other);followBirth.readOnly=v||Boolean(basePayload?.birth);}
+function reset(){if(busy)return;initial=null;stage=null;basePayload=null;firstAnswer='';history=[];pending=null;stopped=false;cid=newId();progress(0);panel.hidden=true;conversation.replaceChildren();follow.value='';followOther.value='';followBirth.value='';get('follow-birth-wrap').hidden=true;get('follow-other-wrap').hidden=false;get('follow-other-wrap').open=false;renderDates(null);followStatus.textContent='';dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;form.hidden=false;form.classList.remove('is-clarifying','needs-date');result.hidden=true;followForm.hidden=false;get('finish').hidden=true;restart.hidden=false;answer.textContent='';question.textContent='';statusEl.textContent='';situation.value='';other.value='';clarification.value='';btn.textContent='Получить ответ';lock(false);window.scrollTo(0,0);situation.focus();}
 function showSafety(d,payload){pending={...payload};stopped=d.kind==='safety_stop';panel.hidden=false;form.hidden=true;result.hidden=true;get('safety-title').textContent=stopped?'Сейчас важнее всего ты':'Давай уточним';get('safety-copy').textContent=d.answer;get('safety-choices').hidden=stopped;get('safety-home').hidden=!stopped;safetyStatus.textContent='';panel.scrollIntoView({block:'start',behavior:'smooth'});}
 function message(role,value,waiting=false){
  const el=document.createElement('div');el.className='message '+role+(waiting?' pending':'');
@@ -847,6 +850,12 @@ function message(role,value,waiting=false){
 }
 function scrollMessage(el){requestAnimationFrame(()=>el.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));}
 function questionText(payload,isFollow){if(isFollow)return payload.followup;if(payload.final&&payload.previous_question)return stage==='date'?(payload.other?'Дата рождения: '+payload.other:'Дата неизвестна'):(payload.clarification||'Продолжить без уточнения');return payload.situation;}
+function renderDates(payload){
+ const box=get('consultation-dates');
+ box.hidden=!payload;
+ get('consultation-birth').textContent=payload?'Твоя дата рождения: '+(payload.birth||'не указана'):'';
+ get('consultation-other').textContent=payload?'Дата другого человека: '+(payload.other||'не указана'):'';
+}
 function showThread(){result.hidden=false;followForm.hidden=true;restart.hidden=true;get('finish').hidden=true;}
 function beginPair(payload,isFollow){const u=message('user',questionText(payload,isFollow));const a=message('assistant','Готовлю ответ…',true);scrollMessage(u.el);return {u,a};}
 function resolvePair(pair,value){pair.a.el.classList.remove('pending');pair.a.body.textContent=value;scrollMessage(pair.a.el);}
@@ -858,7 +867,7 @@ async function request(payload){
  const wasStage=stage;let pair=null,settled=false;
  lock(true);status.textContent='Готовлю ответ…';
  if(!fromSafety){
-   if(!isFollow){showThread();form.hidden=true;}
+   if(!isFollow){showThread();form.hidden=true;renderDates(payload);}
    pair=beginPair(payload,isFollow);
  }
  function restore(){
@@ -878,7 +887,7 @@ async function request(payload){
   }
   if(['safety_check','safety_stop'].includes(d.kind)&&typeof d.answer==='string'){if(pair)discardPair(pair);showSafety(d,payload);status.textContent='';return;}
   panel.hidden=true;pending=null;
-  if(!pair){showThread();pair=beginPair(payload,isFollow);}
+  if(!pair){showThread();renderDates(basePayload||payload);pair=beginPair(payload,isFollow);}
   if(!isFollow&&['date','clarify'].includes(d.kind)&&typeof d.question==='string'){
     resolvePair(pair,d.question);settled=true;stage=d.kind;form.hidden=false;form.classList.add('is-clarifying');form.classList.toggle('needs-date',stage==='date');question.textContent=d.question;dialog.hidden=false;get('clarification-wrap').hidden=stage!=='clarify';get('other-wrap').hidden=stage!=='date';btn.textContent='Получить разбор';status.textContent='';return;
   }
@@ -892,7 +901,12 @@ async function request(payload){
   resolvePair(pair,d.answer);settled=true;
   if(isFollow){basePayload.other=payload.other;basePayload.birth=payload.birth;history.push({question:payload.followup,answer:d.answer});follow.value='';}
   else {basePayload={...payload,final:true};delete basePayload.safety_choice;firstAnswer=d.answer;followOther.value=payload.other||'';answer.textContent='';}
+  if(typeof d.birth==='string')basePayload.birth=d.birth;
+  if(typeof d.other==='string')basePayload.other=d.other;
   if(d.needs_birth===true){basePayload.birth='';followBirth.value='';}
+  followOther.value=basePayload.other||'';
+  renderDates(basePayload);
+  get('follow-other-wrap').hidden=Boolean(basePayload.other);if(basePayload.other)get('follow-other-wrap').open=false;
   get('follow-birth-wrap').hidden=Boolean(basePayload.birth);form.hidden=true;result.hidden=false;progress(d.step||step+1);followForm.hidden=step>=10;get('finish').hidden=step<10;restart.hidden=false;status.textContent='';followStatus.textContent='';
  }catch(_){restore();status.textContent='Не удалось получить ответ. Попробуй ещё раз.';}finally{lock(false);}
 }
@@ -903,6 +917,6 @@ function send(without=false){
  if(stage==='clarify'&&!without&&!clarification.value.trim()){statusEl.textContent='Ответь на вопрос или продолжи без уточнения.';return;}request(payload);
 }
 form.addEventListener('submit',e=>{e.preventDefault();send(false);});skip.addEventListener('click',()=>send(true));restart.addEventListener('click',reset);
-followForm.addEventListener('submit',e=>{e.preventDefault();if(busy||!basePayload||step>=10)return;const q=follow.value.trim();if(q.length<2)return;request({...basePayload,birth:basePayload.birth||followBirth.value||'',other:followOther.value||basePayload.other||'',followup:q,first_answer:firstAnswer,history:history.slice(-9)});});
+followForm.addEventListener('submit',e=>{e.preventDefault();if(busy||!basePayload||step>=10)return;const q=follow.value.trim();if(q.length<2)return;request({...basePayload,birth:basePayload.birth||followBirth.value||'',other:basePayload.other||followOther.value||'',followup:q,first_answer:firstAnswer,history:history.slice(-9)});});
 panel.querySelectorAll('[data-choice]').forEach(el=>el.addEventListener('click',()=>{if(pending)request({...pending,safety_choice:el.dataset.choice});}));get('safety-home').addEventListener('click',()=>location.assign('/'));
 </script></body></html>
