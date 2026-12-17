@@ -479,20 +479,14 @@ function naRealWalletAllocateReceiptSources(PDO $db,string $accountId,int $kopek
  * Manual balance purchase. Never executes an external charge; no cart.
  * Only REAL paid entitlements count as owned or grant the club discount.
  */
-function naRealWalletBuy(PDO $db,array $account,array $config,array $input,string $requestKey,callable $materialReady,?int $confirmedPrice=null,?callable $serverCheckout=null): array {
+function naRealWalletBuy(PDO $db,array $account,array $config,array $input,string $requestKey,callable $materialReady,?int $confirmedPrice=null): array {
     naRealWalletRequireLive($config);
     $requestKey=naWalletKey($requestKey);
     // Fiscal contact comes from the original paid top-up, not the account email.
     // All schema migrations must have run before any money transaction.
     // Check material presence before the account lock, then again after.
-    if($serverCheckout===null){
-        $pre=naRealWalletQuote($db,$account,$input,$materialReady);
-        if(!$pre['ready'])throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-    }else{
-        // Internal PHP callers only. No HTTP body can supply a callable.
-        $pre=$serverCheckout($db,$account,$input);
-        if(!$materialReady($pre['item']))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-    }
+    $pre=naRealWalletQuote($db,$account,$input,$materialReady);
+    if(!$pre['ready'])throw new RuntimeException('REAL_MATERIAL_NOT_READY');
     $db->beginTransaction();
     try{
         $q=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');
@@ -500,12 +494,7 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
         $q=$db->prepare('SELECT * FROM numi_real_wallet_spends WHERE account_id=? AND request_key=? FOR UPDATE');
         $q->execute([$account['id'],$requestKey]);$prior=$q->fetch();
         $club=naRealWalletHasAccess($db,$account,'club_month','club');
-        if($serverCheckout===null)$item=naCatalogResolve($input,$club);
-        else {
-            // Re-resolve the live tariff and available bonuses under the same account lock.
-            $resolved=$serverCheckout($db,$account,$input);
-            $item=$resolved['item'];$input=$resolved['input'];
-        }
+        $item=naCatalogResolve($input,$club);
         if($prior){
             if($prior['product_code']!==$item['product_code'] || $prior['resource_id']!==$item['resource_id']
                 || (isset($input['club_plan'])&&(int)$prior['kopeks']!==$item['price_kopeks']))
@@ -514,9 +503,9 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
             return ['already_purchased'=>true,'entitlement_id'=>$prior['entitlement_id'],
                 'balance_kopeks'=>naRealWalletBalance($db,$account['id'])];
         }
-        $quote=$serverCheckout===null?naCartResolve([$input],$club,
+        $quote=naCartResolve([$input],$club,
             fn($code,$resource)=>naRealWalletHasAccess($db,$account,$code,$resource),[],
-            $materialReady):['items'=>[$item],'fulfillment_ready'=>$materialReady($item)];
+            $materialReady);
         $item=$quote['items'][0];
         $price=(int)$item['price_kopeks'];
         if($item['product_code']==='club_month'&&(isset($input['club_plan'])||naClubPlansEnabled($config))){
