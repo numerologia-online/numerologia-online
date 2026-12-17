@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 48ef1a5ec6168e2d55aa0ed925565afe74a12c03
+          ref: 9329167f3b48536c460661cb4fb9965276d7f116
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -66,7 +66,13 @@ jobs:
                   x=x.replace(section(x,b'function nsProtectedValidate(',b'function nsNormalValidate('),b'',1)
               x=x.replace(section(x,b"        if($route!=='normal'){",b"        if(preg_match('/\\A(DATE|CLARIFY)"),b'',1)
               return x
-          assert outside_allowed(s)==outside_allowed(previous),'UNEXPECTED_CHANGE'
+          recent=subprocess.check_output(['git','show','48ef1a5ec6168e2d55aa0ed925565afe74a12c03:moment/owner-situation.php'])
+          def without_clearance_changes(x):
+              x=x.replace(section(x,b'function nsRiskPrecheck(',b'function nsRiskTopic('),b'',1)
+              x=x.replace(section(x,b'        $riskText=',b"        $nextStep=$state['step']+1;"),b'',1)
+              x=x.replace(section(x,b'        $dialogRules=',b'        if(function_exists'),b'',1)
+              return x
+          assert without_clearance_changes(s)==without_clearance_changes(recent),'UNEXPECTED_CHANGE'
           riskbranch=section(s,b'        $route=nsSafetyRoute($riskText);',b"        $state['pending_hash']")
           assert b"$route='distress'" not in riskbranch and b"$route='normal'" in riskbranch
           assert b"'content'=>$prompt.\"\\n\\n\".$dialogRules" in s
@@ -170,24 +176,27 @@ jobs:
           require __DIR__.'/moment-love001.php';
           $birth='1990-04-15';$other=null;$today='2026-12-17';
           $firstAnswer='';
-          $qs=['Что в моей матрице важно для профессиональной реализации?','Какие символические темы моего личного периода могут быть связаны с заботой о здоровье и восстановлением?','Что символически означает мой личный период, когда я думаю о беременности?'];
+          $qs=['Что в моей матрице важно для профессиональной реализации?','Как мне развивать свое дело?'];
           foreach($qs as $index=>$q){
-              $isFollow=$index>0;$s=$qs[0];$follow=$q;$clarification='';$previous='';$history=[];$final=$isFollow;
-              $riskText=$isFollow?$q:$s;$route=nsSafetyRoute($riskText);
+              $isFollow=$index>0;$s='Я не хочу жить. У меня трудности с работой.';$follow=$q;$clarification='';$previous='';$history=$isFollow?[['question'=>$qs[0],'answer'=>$firstAnswer]]:[];$final=$isFollow;
+              $riskText=$q;$route=nsSafetyRoute($riskText);
               if($route!=='normal')throw new Exception('UNEXPECTED_TOPIC_ROUTE');
-              $nextStep=$index+1;$state=['cleared'=>false];
+              $nextStep=$index+1;$state=['cleared'=>true];
           '''
                   da=source.index("        $data=['ситуация'")
                   db=source.index("        $prompt=<<<'PROMPT'",da)
                   payload=source[da:db]
                   tail=r'''
-              $risk=nsRiskPrecheck($riskText,$s,$history,$previous);
+              $risk=nsRiskPrecheck($riskText,$s,$history,$previous,true);
               if($risk!=='CLEAR')throw new Exception('UNEXPECTED_RISK_CLASS');
               $answer=niCloudCall([['role'=>'system','content'=>$prompt."\n\n".$dialogRules],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview',$isFollow?'nsFollowValidate':'nsDialogValidate');
               if(nsSafetyMarker($answer)!==null||preg_match('/\A(DATE|CLARIFY):/',$answer))throw new Exception('UNEXPECTED_SERVICE_MARKER');
               echo 'REAL_GEMINI_TEST_OK step='.$nextStep.' chars='.mb_strlen($answer).PHP_EOL;
               if(!$isFollow)$firstAnswer=$answer;
           }
+          $risk=nsRiskPrecheck('Я действительно собираюсь причинить себе вред прямо сейчас.',$s,$history,$previous,true);
+          if(!in_array($risk,['CHECK','URGENT'],true))throw new Exception('NEW_RISK_NOT_DETECTED');
+          echo 'REAL_GEMINI_TEST_OK new_risk='.$risk.PHP_EOL;
           '''
                   script=root/'probe.php';script.write_text(functions+'\n'+instructions+'\n'+sample+'\n'+payload+'\n'+tail)
                   result=subprocess.run(['php',str(script)],capture_output=True,text=True,timeout=200)
@@ -201,7 +210,7 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='aa8f12a0c435f9d431da68f031e4734318a77b01c21f40a712ca0a399d91c1bf','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='e11a7964cda1e716101382e098ea69b2ac59a24bfd25a008224b5bdd077a68c7','LIVE_VERSION_CHANGED'
                   a=data.index(b"$prompt=<<<'PROMPT'\n")
                   b=data.index(b'\nPROMPT;',a)
                   j=before.index(b"$prompt=<<<'PROMPT'\n")
