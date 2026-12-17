@@ -440,16 +440,15 @@ try {
     header('Cache-Control: no-store, private, max-age=0');
     header('X-Robots-Tag: noindex, nofollow');
     $db=naDB();$account=naCurrent($db);$owner=naTestOwner($account);
-    $saleOffer=null;
+    $saleOffer=null;$method=$_SERVER['REQUEST_METHOD']??'';
     if(!$owner){
         $private=dirname(__DIR__,3).'/private/numi-account-20261031';
         if(!$account||!is_file($private.'/ariel-sales-enabled'))nsReply(403,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
         require_once $private.'/ariel-sales.php';
         if(!nsSaleEnabled())nsReply(403,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
-        $saleOffer=nsSaleQuote($db,$account);
+        if($method==='GET')$saleOffer=nsSaleQuote($db,$account);
     }
-    $method=$_SERVER['REQUEST_METHOD']??'';
-    if($method==='GET'&&isset($_GET['check']))nsReply(200,['ok'=>true,'owner'=>$owner,'available'=>true]);
+    if($method==='GET'&&isset($_GET['check']))nsReply(200,$owner?['ok'=>true,'owner'=>true]:['ok'=>true,'owner'=>false,'available'=>true]);
     if($method==='GET'&&isset($_GET['resume'])&&!$owner){
         try{nsReply(200,nsSaleResume($db,$account,new NsSaleJournal((string)$account['id'])));}
         catch(Throwable $e){if($e->getMessage()==='ARIEL_BUSY')nsReply(409,['ok'=>false,'error'=>'ARIEL_BUSY']);throw $e;}
@@ -577,7 +576,7 @@ try {
                 $state['step']=$nextStep;nsConsultSave($cid,$aid,$state);
             };
             $answer=nsGreetingReply(nsSmallTalk($riskText,$introKind,$nextStep,$s,$firstAnswer,$history,$previous,$clarification),$greetingText,$greetFirst);
-            if($nextStep===9)$answer=rtrim($answer)."\n\nУ нас остался один вопрос в этой консультации. Какой последний вопрос ты хотела бы мне задать сейчас?";
+            if($nextStep===9&&($owner||empty($GLOBALS['nsShortFallback'])))$answer=rtrim($answer)."\n\nУ нас остался один вопрос в этой консультации. Какой последний вопрос ты хотела бы мне задать сейчас?";
             $saveIntro($answer);
             nsReply(200,['ok'=>true,'kind'=>'answer','answer'=>$answer,'step'=>$nextStep,'needs_birth'=>$birth===null,'birth'=>$birthRaw,'other'=>$otherRaw,'test'=>true]);
         }
