@@ -146,7 +146,7 @@ function nsSaleBegin(PDO $db,array $account,array $body,string $cid): array {
     nsSaleRecover($db,$account,$journal);
     $r=$journal->record;
     if($r['cid']!==$cid){
-        if($step!==0||($r['cid']!==null&&($body['new_dialogue']??false)!==true))throw new RuntimeException('STALE_CONSULTATION');
+        if($step!==0||($r['cid']!==null&&(($body['new_dialogue']??false)!==true||($body['previous_cid']??null)!==$r['cid']||($body['previous_request_id']??null)!==($r['last']['id']??null))))throw new RuntimeException('STALE_CONSULTATION');
         $r=['cid'=>$cid,'state'=>NsSaleJournal::emptyState(),'last'=>null,'pending'=>null];
         $journal->write($r);
     }
