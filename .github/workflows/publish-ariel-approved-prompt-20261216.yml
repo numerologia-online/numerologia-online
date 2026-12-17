@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a11af592ef88788b3f606dad1f8c5ad06cd3b7fb
+          ref: ae8b919f4274be449984b82a589f468df7081f2b
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -47,9 +47,11 @@ jobs:
           print('DEC15_MAIN_PROMPT_WITH_LITERARY_STYLE_ONLY')
           assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
-          previous=subprocess.check_output(['git','show','e9d86d7fd61053b16b10930885e3174745e22c38:moment/owner-situation.php'])
+          previous=subprocess.check_output(['git','show','a11af592ef88788b3f606dad1f8c5ad06cd3b7fb:moment/owner-situation.php'])
           def without_style(x):
               return x.replace(section(x," Твой тон тёплый, спокойный и искренний".encode()," Отвечай именно на вопрос человека.".encode()),b'')
+          sentence=" Уместно используй мудрые метафоры и образные сравнения, которые помогают человеку увидеть свою ситуацию по-новому и глубже понять её смысл.".encode()
+          assert s.count(sentence)==1 and s.replace(sentence,b'',1)==previous,'UNEXPECTED_CHANGE'
           assert without_style(s)==without_style(previous),'NON_STYLE_CHANGE'
           assert "глубина и точность нумерологической интерпретации".encode() in p
           assert "Эмоциональная окраска зависит от смысла разговора".encode() in p
@@ -135,7 +137,7 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='a8de0001e3f607dfbe8ca06cad0c1316c1b01047fa4a54617aae319e9dbc8594','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='f72a415a05428b55f9d772dd9186d14bf14bc4b3e7395c53febe03535dbb24fa','LIVE_VERSION_CHANGED'
                   def without_style(x):
                       a=x.index(" Твой тон тёплый, спокойный и искренний".encode())
                       b=x.index(" Отвечай именно на вопрос человека.".encode(),a)
@@ -151,7 +153,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('DEEP_CONSULTATION_STYLE_PUBLISHED')
+              print('METAPHOR_SENTENCE_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
