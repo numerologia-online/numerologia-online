@@ -13,11 +13,11 @@ jobs:
   publish:
     if: github.event.repository.private == true && github.repository == 'numerologia-online/numerologia-online'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6c479e3741802c0f7e7a99c3765188efec4eaae1
+          ref: e60c51ea9a101be4dcb880dea2bb1e9221f4064d
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -43,20 +43,27 @@ jobs:
           assert p[:a]+p[b:]==section(old,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;'),'HISTORICAL_PROMPT_EXCEPT_STYLE_CHANGED'
           assert "не пересказывая каждую точку отдельно".encode() in p
           assert "Первый содержательный абзац".encode() in p
-          assert section(s,b'        $dialogRules=',b'        if(function_exists')==section(prev,b'        $dialogRules=',b'        if(function_exists')
           print('DEC15_MAIN_PROMPT_WITH_LITERARY_STYLE_ONLY')
-          assert section(s,b'function nsSafetyRoute',b'function nsRiskValidate')==section(prev,b'function nsSafetyRoute',b'function nsRiskValidate')
+          assert section(s,b'function nsImmediateCrisis',b'function nsRiskValidate')==section(prev,b'function nsImmediateCrisis',b'function nsRiskValidate')
           assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
           previous=subprocess.check_output(['git','show','ae8b919f4274be449984b82a589f468df7081f2b:moment/owner-situation.php'])
-          def unchanged_except_integration(x):
-              if b'function nsConsultationWithSafety(' in x:
-                  x=x.replace(section(x,b'function nsConsultationWithSafety(',b'function nsSmallTalk(string'),b'',1)
-              return x.replace(b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='normal';",b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='distress';").replace(b"'content'=>nsConsultationWithSafety($prompt)",b"'content'=>nsSafetyPrompt()")
-          assert s==previous,'EXACT_ROLLBACK_MISMATCH'
-          assert section(s,b"        $prompt=<<<'PROMPT'",b'        if(function_exists')==section(previous,b"        $prompt=<<<'PROMPT'",b'        if(function_exists'),'MAIN_PROMPT_CHANGED'
+          import re
+          assert section(s,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;')==section(previous,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;'),'MAIN_PROMPT_CHANGED'
           assert section(s,b'function nsSafetyPrompt()',b'function nsDialogValidate')==section(previous,b'function nsSafetyPrompt()',b'function nsDialogValidate'),'SAFETY_RULES_CHANGED'
           assert s.split(b'<!doctype html>',1)[1]==previous.split(b'<!doctype html>',1)[1],'UI_CHANGED'
-          print('MAIN_PROMPT_CALCULATIONS_AND_SAFETY_RULES_UNCHANGED')
+          old_route=section(previous,b'function nsSafetyRoute(',b'function nsImmediateCrisis(')
+          new_route=section(s,b'function nsSafetyRoute(',b'function nsImmediateCrisis(')
+          assert new_route==b'\n'.join(l for l in old_route.split(b'\n') if not re.match(rb"\s*'(medical|finance|distress)'=>'~",l)),'UNAPPROVED_KEYWORD_CHANGE'
+          def outside_allowed(x):
+              x=x.replace(section(x,b'function nsSafetyRoute(',b'function nsImmediateCrisis('),b'',1)
+              x=x.replace(section(x,b'        $route=nsSafetyRoute($riskText);',b"        $state['pending_hash']"),b'',1)
+              x=x.replace(section(x,b'        $dialogRules=',b'        if(function_exists'),b'',1)
+              x=x.replace(section(x,b"            $route=nsSafetyMarker($answer)??'normal';",b"            if($route==='crisis')"),b'',1)
+              return x
+          assert outside_allowed(s)==outside_allowed(previous),'UNEXPECTED_CHANGE'
+          riskbranch=section(s,b'        $route=nsSafetyRoute($riskText);',b"        $state['pending_hash']")
+          assert b"$route='distress'" not in riskbranch and b"$route='normal'" in riskbranch
+          print('MAIN_PROMPT_CALCULATIONS_CRISIS_AND_UI_UNCHANGED')
           intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
           validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
           branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
@@ -108,12 +115,16 @@ jobs:
           if(!str_starts_with($d['answer'],'Доброе утро!'))throw new Exception('GREETING_INITIAL_ROUTE');
           $d=tryIntro('SOCIAL',['step'=>1],true,[],'Доброе утро');
           if(str_starts_with($d['answer'],'Привет')||str_starts_with($d['answer'],'Доброе утро'))throw new Exception('GREETING_FOLLOW_ROUTE');
-          echo 'EXACT_APPROVED_VERSION_RESTORED'.PHP_EOL;
+          foreach(['Что говорит матрица о здоровье?','Какой у меня личный период в связи с беременностью?','Как мне подготовиться к посещению врача?','Как развивать работу при долгах?','Мне грустно после расставания','У меня плохое самочувствие'] as $q){
+              if(nsSafetyRoute($q)!=='normal')throw new Exception('ORDINARY_KEYWORD_SWITCH');
+          }
+          if(nsSafetyRoute('Я не хочу жить')!=='crisis'||nsSafetyRoute('Мне угрожают убить')!=='danger'||nsSafetyRoute('Когда я умру?')!=='death')throw new Exception('EMERGENCY_ROUTE_CHANGED');
+          echo 'ORDINARY_KEYWORD_ROUTING_TESTS_OK'.PHP_EOL;
           echo 'FIRST_REPLY_GREETING_TESTS_OK'.PHP_EOL;
           echo 'INTRO_CONTEXT_AND_STYLE_TESTS_OK'.PHP_EOL;
           echo 'INTRO_ROUTING_AND_STEP_TESTS_OK'.PHP_EOL;
           '''
-          subprocess.run(['php'],input='<?php\n'+intro+validator+safety+checks,text=True,check=True)
+          subprocess.run(['php'],input='<?php\n'+intro+validator+safety+new_route.decode()+checks,text=True,check=True)
           print('DEC15_FULL_CALCULATION_PAYLOAD_EXACT')
           PYTEST
           python3 -u - <<'PY'
@@ -135,17 +146,59 @@ jobs:
               def write(p,d):
                   f.storbinary('STOR '+p,io.BytesIO(d));assert read(p)==d
               before=read(target)
+              # Exercise the actual provider and actual PHP validators before changing the website.
+              import tempfile,subprocess
+              with tempfile.TemporaryDirectory() as tmp:
+                  root=pathlib.Path(tmp)
+                  private=home+'/private/numi-account-20261031/'
+                  for name in ['intimacy-live.php','intimacy-live-config.php','moment-love001.php']:
+                      p=root/name;p.write_bytes(read(private+name));p.chmod(0o600)
+                  source=data.decode()
+                  functions=source.split('\ntry {',1)[0]
+                  pa=source.index("        $prompt=<<<'PROMPT'")
+                  pb=source.index("        if(function_exists",pa)
+                  instructions=source[pa:pb]
+                  sample=r'''
+          require __DIR__.'/moment-love001.php';
+          $birth='1990-04-15';$other=null;$today='2026-12-17';
+          $firstAnswer='';
+          $qs=['Что в моей матрице важно для профессиональной реализации?','Какие символические темы моего личного периода могут быть связаны с заботой о здоровье и восстановлением?','Что символически означает мой личный период, когда я думаю о беременности?'];
+          foreach($qs as $index=>$q){
+              $isFollow=$index>0;$s=$qs[0];$follow=$q;$clarification='';$previous='';$history=[];$final=$isFollow;
+              $riskText=$isFollow?$q:$s;$route=nsSafetyRoute($riskText);
+              if($route!=='normal')throw new Exception('UNEXPECTED_TOPIC_ROUTE');
+              $nextStep=$index+1;$state=['cleared'=>false];
+          '''
+                  da=source.index("        $data=['ситуация'")
+                  db=source.index("        $prompt=<<<'PROMPT'",da)
+                  payload=source[da:db]
+                  tail=r'''
+              $risk=nsRiskPrecheck($riskText,$s,$history,$previous);
+              if($risk!=='CLEAR')throw new Exception('UNEXPECTED_RISK_CLASS');
+              $answer=niCloudCall([['role'=>'system','content'=>$prompt."\n\n".$dialogRules],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview',$isFollow?'nsFollowValidate':'nsDialogValidate');
+              if(nsSafetyMarker($answer)!==null||preg_match('/\A(DATE|CLARIFY):/',$answer))throw new Exception('UNEXPECTED_SERVICE_MARKER');
+              echo 'REAL_GEMINI_TEST_OK step='.$nextStep.' chars='.mb_strlen($answer).PHP_EOL;
+              if(!$isFollow)$firstAnswer=$answer;
+          }
+          '''
+                  script=root/'probe.php';script.write_text(functions+'\n'+instructions+'\n'+sample+'\n'+payload+'\n'+tail)
+                  result=subprocess.run(['php',str(script)],capture_output=True,text=True,timeout=200)
+                  for line in result.stdout.splitlines():
+                      if line.startswith('REAL_GEMINI_TEST_OK '):print(line,flush=True)
+                  if result.returncode:
+                      import re
+                      codes=re.findall(r'(?:RuntimeException|Exception): ([A-Z_0-9]+)',result.stderr)
+                      print('REAL_GEMINI_TEST_FAILED',codes[-1:] or ['PHP_OR_PROVIDER_ERROR'],flush=True)
+                      raise RuntimeError('GENERATION_CHECK_FAILED')
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='10018aa4ad227f67805e0bfee4d149e4a572ff60f896495f795150ad7a4662e3','LIVE_VERSION_CHANGED'
-                  def unchanged_except_integration(x):
-                      if b'function nsConsultationWithSafety(' in x:
-                          a=x.index(b'function nsConsultationWithSafety(')
-                          b=x.index(b'function nsSmallTalk(string',a)
-                          x=x[:a]+x[b:]
-                      return x.replace(b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='normal';",b"if($sameCleared&&in_array($route,['crisis','normal'],true))$route='distress';").replace(b"'content'=>nsConsultationWithSafety($prompt)",b"'content'=>nsSafetyPrompt()")
-                  assert unchanged_except_integration(before)==unchanged_except_integration(data),'UNEXPECTED_CHANGE'
+                  assert hashlib.sha256(before).hexdigest()=='5165b5cedcebeaa520b2923082f08be178673a030873bb32fb70456ddb222d61','LIVE_VERSION_CHANGED'
+                  a=data.index(b"$prompt=<<<'PROMPT'\n")
+                  b=data.index(b'\nPROMPT;',a)
+                  j=before.index(b"$prompt=<<<'PROMPT'\n")
+                  k=before.index(b'\nPROMPT;',j)
+                  assert data[a:b]==before[j:k],'LIVE_MAIN_PROMPT_CHANGED'
                   assert b"nsRiskPrecheck" in data and b"nsCrisisClosing" in data,'SAFETY_MISSING'
                   tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
                   archive=home+'/private/numi-ariel-prompt-backup-'+tag
@@ -156,7 +209,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('EXACT_PREVIOUS_VERSION_PUBLISHED')
+              print('ORDINARY_CONSULTATION_ROUTING_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
