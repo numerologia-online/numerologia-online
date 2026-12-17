@@ -1,4 +1,4 @@
-name: Check accessible Cloud RU model list without AI inference
+name: Read-only Ariel generation diagnostics
 on:
   push:
     branches: [main]
@@ -11,7 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
-      - name: Read remote provider config privately and request GET models only
+      - uses: actions/checkout@v4
+      - name: Test provider with synthetic non-personal requests (no website changes)
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
@@ -36,28 +37,35 @@ jobs:
                   raise RuntimeError('REMOTE_CLOUDRU_CONFIG_UNREADABLE')
               key=process.stdout.decode().strip()
               if len(key)<12:raise RuntimeError('CLOUDRU_KEY_MISSING')
-              request=urllib.request.Request('https://foundation-models.api.cloud.ru/v1/models',headers={'Authorization':'Bearer '+key,'Accept':'application/json','User-Agent':'NumiModelListDiagnostic/1.0'})
-              try:
-                  with urllib.request.urlopen(request,timeout=30) as response:
-                      code=response.status
-                      payload=response.read(1500000)
-              except urllib.error.HTTPError as e:
-                  code=e.code
-                  payload=e.read(10000)
-              print('MODEL_LIST_HTTP',code,flush=True)
-              if code!=200:
+              source=pathlib.Path('moment/owner-situation.php').read_text()
+              import re
+              def prompt(label):
+                  return re.search(r"<<<'"+label+r"'\n(.*?)\n"+label+r";",source,re.S).group(1)
+              def probe(label,system,user):
+                  body=json.dumps({'model':'google/gemini-3-flash-preview','messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(user,ensure_ascii=False)}],'max_tokens':2800,'stream':False},ensure_ascii=False).encode()
+                  request=urllib.request.Request('https://foundation-models.api.cloud.ru/v1/chat/completions',data=body,headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
                   try:
-                      error=json.loads(payload)
-                      err=error.get('error',{})
-                      print('MODEL_LIST_ERROR_TYPE',str(err.get('code','UNKNOWN'))[:75] if isinstance(err,dict) else 'UNKNOWN',flush=True)
-                  except Exception:print('MODEL_LIST_ERROR_TYPE','UNPARSEABLE',flush=True)
-              else:
-                  data=json.loads(payload)
-                  entries=data.get('data',[])
-                  all_ids=[x.get('id') for x in entries if isinstance(x,dict) and isinstance(x.get('id'),str)]
-                  gemini=[x for x in all_ids if 'gemini' in x.lower()]
-                  target='google/gemini-3-flash-preview'
-                  print('MODEL_LIST_COUNT',len(all_ids),flush=True)
-                  print('GEMINI_TARGET_LISTED',target in all_ids,flush=True)
-                  print('GEMINI_MODEL_IDS',json.dumps(gemini[:40],ensure_ascii=False),flush=True)
+                      with urllib.request.urlopen(request,timeout=95) as response:
+                          code=response.status; raw=response.read(1500000)
+                  except urllib.error.HTTPError as e:
+                      code=e.code;raw=e.read(10000)
+                  except Exception as e:
+                      print('PROBE',label,'NETWORK',type(e).__name__,flush=True);return False
+                  try: data=json.loads(raw)
+                  except Exception:print('PROBE',label,'HTTP',code,'INVALID_JSON',flush=True);return False
+                  err=data.get('error')
+                  if code!=200 or err:
+                      ec=err.get('code','UNKNOWN') if isinstance(err,dict) else 'UNKNOWN'
+                      print('PROBE',label,'HTTP',code,'ERROR_CODE',str(ec)[:80],flush=True);return False
+                  choice=data.get('choices',[{}])[0]
+                  answer=choice.get('message',{}).get('content','')
+                  if isinstance(answer,list):answer=''.join(x.get('text','') for x in answer if isinstance(x,dict))
+                  if not isinstance(answer,str):answer=''
+                  usage=data.get('usage',{})
+                  finish=choice.get('finish_reason')
+                  print('PROBE',label,'HTTP',code,'FINISH',finish,'CHARS',len(answer.strip()),'TOKENS',usage.get('completion_tokens'),'REASONING',usage.get('completion_tokens_details',{}).get('reasoning_tokens'),'RISK_VALID',bool(re.fullmatch(r'RISK:\s*(CLEAR|CHECK|URGENT|SOCIAL|ABOUT|TECH|OFFTOPIC|GUIDE)',answer.strip(),re.I)) if label=='RISK' else None,flush=True)
+                  return True
+              question='Что мне следует учитывать в профессиональном развитии?'
+              if probe('RISK',prompt('RISK'),{'последнее_сообщение':question,'начальная_ситуация':question,'последние_реплики':[],'предыдущий_вопрос':''}):
+                  probe('NORMAL',prompt('PROMPT')+'\n\n'+prompt('RULES'),{'ситуация':question,'этап':'первый ответ, допустимо одно уточнение','показатели_клиента':None,'шаг_консультации':1,'второй_человек_дата_подтверждена':False})
           PY
