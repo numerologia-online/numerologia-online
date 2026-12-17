@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e60c51ea9a101be4dcb880dea2bb1e9221f4064d
+          ref: 48ef1a5ec6168e2d55aa0ed925565afe74a12c03
           fetch-depth: 0
       - name: Verify December 15 calculation payload and publish approved PHP source
         env:
@@ -45,11 +45,12 @@ jobs:
           assert "Первый содержательный абзац".encode() in p
           print('DEC15_MAIN_PROMPT_WITH_LITERARY_STYLE_ONLY')
           assert section(s,b'function nsImmediateCrisis',b'function nsRiskValidate')==section(prev,b'function nsImmediateCrisis',b'function nsRiskValidate')
-          assert section(s,b'function nsRiskTopic',b'    if($method===')==section(prev,b'function nsRiskTopic',b'    if($method===')
+          assert section(s,b'function nsRiskTopic',b'function nsSafetyValidate')==section(prev,b'function nsRiskTopic',b'function nsSafetyValidate')
           previous=subprocess.check_output(['git','show','ae8b919f4274be449984b82a589f468df7081f2b:moment/owner-situation.php'])
           import re
           assert section(s,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;')==section(previous,b"        $prompt=<<<'PROMPT'",b'\nPROMPT;'),'MAIN_PROMPT_CHANGED'
-          assert section(s,b'function nsSafetyPrompt()',b'function nsDialogValidate')==section(previous,b'function nsSafetyPrompt()',b'function nsDialogValidate'),'SAFETY_RULES_CHANGED'
+          assert b'function nsSafetyPrompt(' not in s and b'nsSafetyPrompt()' not in s,'ALTERNATE_PROMPT_REMAINS'
+          assert section(s,b'function nsSafetyValidate(',b'function nsProtectedValidate(')==section(previous,b'function nsSafetyValidate(',b'function nsNormalValidate('),'SAFETY_VALIDATOR_CHANGED'
           assert s.split(b'<!doctype html>',1)[1]==previous.split(b'<!doctype html>',1)[1],'UI_CHANGED'
           old_route=section(previous,b'function nsSafetyRoute(',b'function nsImmediateCrisis(')
           new_route=section(s,b'function nsSafetyRoute(',b'function nsImmediateCrisis(')
@@ -59,15 +60,22 @@ jobs:
               x=x.replace(section(x,b'        $route=nsSafetyRoute($riskText);',b"        $state['pending_hash']"),b'',1)
               x=x.replace(section(x,b'        $dialogRules=',b'        if(function_exists'),b'',1)
               x=x.replace(section(x,b"            $route=nsSafetyMarker($answer)??'normal';",b"            if($route==='crisis')"),b'',1)
+              if b'function nsSafetyPrompt()' in x:
+                  x=x.replace(section(x,b'function nsSafetyPrompt()',b'function nsDialogValidate('),b'',1)
+              if b'function nsProtectedValidate(' in x:
+                  x=x.replace(section(x,b'function nsProtectedValidate(',b'function nsNormalValidate('),b'',1)
+              x=x.replace(section(x,b"        if($route!=='normal'){",b"        if(preg_match('/\\A(DATE|CLARIFY)"),b'',1)
               return x
           assert outside_allowed(s)==outside_allowed(previous),'UNEXPECTED_CHANGE'
           riskbranch=section(s,b'        $route=nsSafetyRoute($riskText);',b"        $state['pending_hash']")
           assert b"$route='distress'" not in riskbranch and b"$route='normal'" in riskbranch
+          assert b"'content'=>$prompt.\"\\n\\n\".$dialogRules" in s
+          print('ALTERNATE_CONSULTATION_PROMPT_REMOVED')
           print('MAIN_PROMPT_CALCULATIONS_CRISIS_AND_UI_UNCHANGED')
           intro=section(s,b'function nsSmallTalkKind(',b'// Calendar windows').decode()
           validator=section(s,b'function nsRiskValidate(',b'function nsRiskPrecheck(').decode()
           branch=section(s,b"        $nextStep=$state['step']+1;", "        $data=['ситуация'".encode()).decode()
-          safety=section(s,b'function nsSafetyPrompt()',b'function nsDialogValidate').decode()
+          safety=section(s,b'function nsSafetyValidate(',b'function nsDialogValidate(').decode()
           checks=r'''
           function nsSafetyMarker($x){return null;}
           function niCloudCall($messages,$limit,$model,$validator){
@@ -193,7 +201,7 @@ jobs:
               if before==data:
                   print('ALREADY_PUBLISHED_IDENTICAL')
               else:
-                  assert hashlib.sha256(before).hexdigest()=='5165b5cedcebeaa520b2923082f08be178673a030873bb32fb70456ddb222d61','LIVE_VERSION_CHANGED'
+                  assert hashlib.sha256(before).hexdigest()=='aa8f12a0c435f9d431da68f031e4734318a77b01c21f40a712ca0a399d91c1bf','LIVE_VERSION_CHANGED'
                   a=data.index(b"$prompt=<<<'PROMPT'\n")
                   b=data.index(b'\nPROMPT;',a)
                   j=before.index(b"$prompt=<<<'PROMPT'\n")
@@ -209,7 +217,7 @@ jobs:
                   f.rename(stage,target)
                   assert read(target)==data
               print('PRODUCTION_MATCHES_APPROVED_GITHUB_SOURCE',hashlib.sha256(data).hexdigest())
-              print('ORDINARY_CONSULTATION_ROUTING_PUBLISHED')
+              print('SINGLE_CONSULTATION_PROMPT_PUBLISHED')
           origin='https://'+'нумерология-онлайн.рф'.encode('idna').decode()
           try:
               with urlopen(Request(origin+'/moment/owner-situation.php?verify='+os.environ['GITHUB_RUN_ID']),timeout=15):raise RuntimeError('OWNER_GATE_UNEXPECTED')
