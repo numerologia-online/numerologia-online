@@ -60,6 +60,7 @@ function body(string $cid,int $step,int $price): array {
 }
 $ready=static fn()=>true;
 verify(!nsSaleEnabled(),'customer gate closed');
+verify(function_exists('arielPlan')&&function_exists('arielPurchase'),'legacy catalog compatible');
 foreach([[0,10000,7000,10000,0],[100,4900,7000,4900,0],[49000,4900,2000,2900,2000],[99000,2900,200000,0,2900]] as [$club,$price,$bonus,$cashPaid,$bonusPaid]){
     $a=fixtureAccount($db,$club,30000,$bonus);$cid=bin2hex(random_bytes(16));$resource=nsSaleResource($a['id'],$cid,1);
     $offer=nsSaleQuote($db,$a);verify($offer['price_kopeks']===$price&&$offer['cash_kopeks']===$cashPaid&&$offer['bonus_kopeks']===$bonusPaid,'tariff '.$club);
