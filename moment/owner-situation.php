@@ -1,7 +1,16 @@
 <?php
 declare(strict_types=1);
-// Isolated owner-only experiment. No wallet, entitlements, history or public generation.
+// One consultation engine. Customer sales remain closed unless the private release marker is enabled.
 function nsReply(int $status,array $data): never {
+    if($status===200&&isset($GLOBALS['nsSaleCtx'])){
+        try{$data=nsSaleFinish($GLOBALS['nsSaleCtx'],$data,!empty($GLOBALS['nsShortFallback']));}
+        catch(Throwable $e){
+            $code=$e->getMessage();
+            if(!in_array($code,['REAL_INSUFFICIENT_BALANCE','REAL_PRICE_CHANGED','REAL_PAYMENTS_DISABLED','REAL_MATERIAL_NOT_READY'],true))throw $e;
+            $status=$code==='REAL_INSUFFICIENT_BALANCE'?402:409;
+            $data=['ok'=>false,'error'=>$code,'offer'=>nsSaleQuote($GLOBALS['nsSaleCtx']['db'],$GLOBALS['nsSaleCtx']['account'])];
+        }
+    }
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
@@ -126,6 +135,7 @@ INTRO;
         return $answer;
     }catch(Throwable $e){
         error_log('NUMI_SITUATION_INTRO_FALLBACK:'.get_class($e));
+        if($kind==='technology'||$step>1||$kind!=='identity')$GLOBALS['nsShortFallback']=true;
         if($kind==='technology'){
             if(preg_match('~(?:модел[ьи]|gemini|джемини|гемини)~iu',$text))return 'Я работаю с моделью Gemini 3 Flash Preview. Индивидуальные числовые расчёты выполняет сайт.';
             return 'Я автоматизированная помощница. Искусственный интеллект помогает мне интерпретировать готовые расчёты сайта.';
@@ -320,12 +330,14 @@ function nsImmediateCrisis(string $text): bool {
         ||preg_match('~(?:^|[.!?]\s*)я\s+(?:собираюсь|решил[аи]?|намерен[а]?)\s+(?:прямо сейчас|сейчас|сегодня ночью|в ближайшие минуты)\s+(?:покончить с собой|покончить с жизнью|убить себя|причинить себе вред)~u',$t)===1
         ||preg_match('~(?:^|[.!?]\s*)я\s+уже\s+(?:попытался|попыталась)\s+покончить с собой~u',$t)===1;
 }
-function nsConsultState(string $id,int $account): array {
+function nsConsultState(string $id,int|string $account): array {
+    if(isset($GLOBALS['nsSaleCtx']))return $GLOBALS['nsSaleCtx']['state'];
     $key=$account.':'.$id;
     $all=$_SESSION['numi_situation']??[];
     return $all[$key]??['step'=>0,'mode'=>'normal','cleared'=>false,'cleared_hash'=>'','pending_hash'=>''];
 }
-function nsConsultSave(string $id,int $account,array $state): void {
+function nsConsultSave(string $id,int|string $account,array $state): void {
+    if(isset($GLOBALS['nsSaleCtx'])){$GLOBALS['nsSaleCtx']['state']=$state;return;}
     $all=$_SESSION['numi_situation']??[];
     $key=$account.':'.$id;unset($all[$key]);$all[$key]=$state;
     $_SESSION['numi_situation']=array_slice($all,-30,null,true);
@@ -427,10 +439,21 @@ try {
     naHeaders();
     header('Cache-Control: no-store, private, max-age=0');
     header('X-Robots-Tag: noindex, nofollow');
-    $account=naCurrent(naDB());
-    if(!naTestOwner($account))nsReply(403,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
+    $db=naDB();$account=naCurrent($db);$owner=naTestOwner($account);
+    $saleOffer=null;
+    if(!$owner){
+        $private=dirname(__DIR__,3).'/private/numi-account-20261031';
+        if(!$account||!is_file($private.'/ariel-sales-enabled'))nsReply(403,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
+        require_once $private.'/ariel-sales.php';
+        if(!nsSaleEnabled())nsReply(403,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
+        $saleOffer=nsSaleQuote($db,$account);
+    }
     $method=$_SERVER['REQUEST_METHOD']??'';
-    if($method==='GET'&&isset($_GET['check']))nsReply(200,['ok'=>true,'owner'=>true]);
+    if($method==='GET'&&isset($_GET['check']))nsReply(200,['ok'=>true,'owner'=>$owner,'available'=>true]);
+    if($method==='GET'&&isset($_GET['resume'])&&!$owner){
+        try{nsReply(200,nsSaleResume($db,$account,new NsSaleJournal((string)$account['id'])));}
+        catch(Throwable $e){if($e->getMessage()==='ARIEL_BUSY')nsReply(409,['ok'=>false,'error'=>'ARIEL_BUSY']);throw $e;}
+    }
     if($method==='POST'){
         if(!in_array((string)($_SERVER['HTTP_ORIGIN']??''),naAllowedOrigins(),true))nsReply(403,['ok'=>false,'error'=>'ORIGIN_DENIED']);
         $raw=file_get_contents('php://input',false,null,0,120001);
@@ -439,12 +462,23 @@ try {
         if(!is_array($body))nsReply(400,['ok'=>false,'error'=>'INVALID_REQUEST']);
         $cid=$body['consultation_id']??'';
         if(!is_string($cid)||!preg_match('/\A[a-f0-9]{32}\z/D',$cid))nsReply(400,['ok'=>false,'error'=>'INVALID_CONSULTATION']);
-        if(session_status()!==PHP_SESSION_ACTIVE){
+        if($owner&&session_status()!==PHP_SESSION_ACTIVE){
             session_name('numi_situation_preview');
             session_set_cookie_params(['lifetime'=>0,'path'=>'/moment/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
             if(!session_start(['use_strict_mode'=>1]))nsReply(503,['ok'=>false,'error'=>'SESSION_UNAVAILABLE']);
         }
-        $aid=(int)$account['id'];
+        $aid=$owner?(int)$account['id']:(string)$account['id'];
+        if(!$owner){
+            try{$saleCtx=nsSaleBegin($db,$account,$body,$cid);}
+            catch(InvalidArgumentException $e){nsReply(400,['ok'=>false,'error'=>'INVALID_SALE_REQUEST']);}
+            catch(Throwable $e){
+                if(in_array($e->getMessage(),['ARIEL_BUSY','STALE_CONSULTATION'],true))
+                    nsReply(409,['ok'=>false,'error'=>$e->getMessage()]);
+                throw $e;
+            }
+            if(isset($saleCtx['replay']))nsReply(200,$saleCtx['replay']);
+            $GLOBALS['nsSaleCtx']=$saleCtx;
+        }
         $state=nsConsultState($cid,$aid);
         $choice=$body['safety_choice']??'';
         $respond=static function(string $kind,string $answer)use(&$state,$cid,$aid):never{
@@ -798,6 +832,7 @@ h1.plain-title span{display:block;color:#a85170;font-style:normal;font-size:1em}
 </style></head><body><svg class="scenery" aria-hidden="true" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ribbon" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#795480" stop-opacity=".5"/><stop offset=".45" stop-color="#fff5ec" stop-opacity=".75"/><stop offset="1" stop-color="#bc83aa" stop-opacity=".5"/></linearGradient><linearGradient id="metal"><stop stop-color="#a96c33"/><stop offset=".42" stop-color="#fff1ba"/><stop offset=".65" stop-color="#e8b36c"/><stop offset="1" stop-color="#a86a3c"/></linearGradient><radialGradient id="spark"><stop stop-color="#fff"/><stop offset=".2" stop-color="#fff3cd"/><stop offset="1" stop-color="#ffdf92" stop-opacity="0"/></radialGradient></defs><g fill="none" stroke="#f8dfaf" stroke-width=".55" opacity=".8"><circle cx="10" cy="68" r="63"/><circle cx="10" cy="68" r="49"/><path d="M-25 34L56 101L10 5L-25 101L56 34Z M10 5V131 M-53 68H73"/><circle cx="390" cy="54" r="32" transform="rotate(-20 390 54)"/><ellipse cx="390" cy="54" rx="50" ry="15" transform="rotate(-24 390 54)"/><path d="M-30 780Q60 674 212 766T440 712M-20 766Q74 704 210 787T430 736"/></g><g font-family="Georgia,serif" font-size="29" fill="#fff2cd"><text x="20" y="52">9</text><text x="20" y="89">6</text><text x="352" y="38" fill="#855170">9</text><text x="374" y="77" fill="#855170">6</text></g><path d="M-40 764C90 693 147 840 276 772S438 710 445 692V830H-40Z" fill="url(#ribbon)"/><path d="M-30 764C90 693 147 840 276 772S438 710 445 692" stroke="url(#metal)" stroke-width="1.5" fill="none"/><path d="M-10 791Q80 731 188 796T430 746" stroke="#fff6e3" stroke-width="1.1" fill="none"/><g fill="url(#spark)"><circle cx="33" cy="19" r="12"/><circle cx="365" cy="81" r="14"/><circle cx="83" cy="756" r="12"/><circle cx="340" cy="752" r="15"/></g></svg><main>
 <a class="back" href="/" aria-label="На главную"><span aria-hidden="true">←</span> На главную</a><header class="hero"><h1 class="plain-title">10 шагов к решению<span>проблемы</span></h1><div class="hero-rule" aria-hidden="true"></div></header>
 <div class="progress" id="progress"><div class="progress-head"><span>Твой путь к решению</span><span id="step-label">0 из 10</span></div><div class="segments" id="segments" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Шаги консультации"></div></div>
+<?php if($saleOffer!==null): ?><div class="card" id="ariel-sale-offer" data-offer="<?=htmlspecialchars(json_encode($saleOffer,JSON_THROW_ON_ERROR),ENT_QUOTES,'UTF-8')?>"><small id="ariel-sale-price"></small> <a href="/?wallet_add=1" id="ariel-sale-topup" hidden>Пополнить баланс</a></div><?php endif; ?>
 <div class="card ariel-approved-rates" aria-label="Тарифы для покупателей"><div><span>Без подписки</span><strong>100 ₽</strong><span>без бонусов</span></div><div><span>Пробная за 1 ₽</span><strong>49 ₽</strong><span>без бонусов</span></div><div><span>Клуб за 490 ₽</span><strong>49 ₽</strong><span>до 100% бонусами</span></div><div><span>Премиум за 990 ₽</span><strong>29 ₽</strong><span>до 100% бонусами</span></div></div>
 <div class="consultation-shell" id="consultation-shell"><section class="card" id="result" hidden><div id="answer" hidden></div><div id="consultation-dates" hidden><span id="consultation-birth"></span><span id="consultation-other"></span></div><div id="conversation" role="log" aria-live="polite" aria-label="Переписка консультации"></div><form id="follow-form" class="composer"><label for="follow">Что хочешь уточнить?</label><textarea id="follow" maxlength="1500" placeholder="Напиши свой вопрос…" required style="min-height:80px"></textarea><div id="follow-birth-wrap" hidden><label for="follow-birth">Твоя дата рождения</label><input id="follow-birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div><details id="follow-other-wrap"><summary>Указать дату другого человека</summary><input id="follow-other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></details><button id="follow-submit" type="submit">Следующий шаг</button><p id="follow-status" role="status" aria-live="polite"></p></form><p id="finish" class="finish" hidden>Консультация завершена. Ты можешь перечитать ответы.</p><button type="button" id="restart" class="secondary">Разобрать другую ситуацию</button></section>
 <form class="card" id="form"><p class="ariel-form-intro">Твоя онлайн-помощница Ариэль поможет сформулировать нужные вопросы и найти ответы.</p><div class="field-aura"><textarea id="situation" required minlength="2" maxlength="2000" placeholder="Расскажи своими словами, что произошло и что ты хочешь понять…"></textarea><svg class="matrix-watermark" aria-hidden="true" viewBox="0 0 90 90"><g stroke="#c28c45" stroke-width=".55" fill="none"><circle cx="45" cy="45" r="34"/><circle cx="45" cy="45" r="25"/><path d="M45 10L79 45L45 79L11 45Z M21 21H69V69H21Z M45 10V79M11 45H79M21 21L69 69M21 69L69 21"/><g fill="#c28c45"><circle cx="21" cy="21" r="1.6"/><circle cx="69" cy="21" r="1.6"/><circle cx="21" cy="69" r="1.6"/><circle cx="69" cy="69" r="1.6"/></g></g><g fill="#622545" font-family="Georgia,serif" font-size="13" text-anchor="middle"><text x="45" y="10">1</text><text x="6" y="49">2</text><text x="84" y="49">3</text><text x="45" y="87">4</text><text x="45" y="49">5</text></g></svg></div><div class="privacy-note"><b aria-hidden="true">i</b><small>Не указывай телефон, адрес, паспортные данные и другие лишние личные данные.</small></div>
@@ -835,12 +870,29 @@ document.addEventListener('click',e=>dismissKeyboardOutside(e.target));
 const form=get('form'),btn=get('submit'),statusEl=get('status'),answer=get('answer'),result=get('result'),dialog=get('dialog-step'),question=get('question'),other=get('other'),birth=get('birth'),situation=get('situation'),clarification=get('clarification'),skip=get('skip');
 const followForm=get('follow-form'),follow=get('follow'),followOther=get('follow-other'),followBirth=get('follow-birth'),followBtn=get('follow-submit'),followStatus=get('follow-status'),conversation=get('conversation'),restart=get('restart'),panel=get('safety-panel'),safetyStatus=get('safety-status');
 let initial=null,stage=null,busy=false,basePayload=null,firstAnswer='',history=[],step=0,cid=newId(),pending=null,stopped=false;
+const saleBox=get('ariel-sale-offer'),saleMode=Boolean(saleBox);
+let saleOffer=saleMode?JSON.parse(saleBox.dataset.offer):null,saleRetry=null,saleNew=false,saleLastId=null,salePrevious=null,saleRestoreFailed=false;
+function renderSaleOffer(offer){
+ if(!saleMode||!offer)return;saleOffer=offer;
+ const rub=v=>(v/100).toLocaleString('ru-RU',{maximumFractionDigits:2});
+ get('ariel-sale-price').textContent='Ответ: '+rub(offer.price_kopeks)+' ₽. '+(offer.bonus_allowed?'Доступные бонусы списываются автоматически. ':'')+'Баланс: '+rub(offer.balance_kopeks)+' ₽.';
+ get('ariel-sale-topup').hidden=offer.balance_kopeks>=offer.cash_kopeks;
+}
+if(saleMode)renderSaleOffer(saleOffer);
+function saleBody(payload){
+ if(!saleMode)return {...payload,consultation_id:cid};
+ const clean={...payload,consultation_id:cid,expected_step:step,maximum_price_kopeks:saleOffer.price_kopeks,new_dialogue:saleNew,previous_cid:salePrevious,previous_request_id:saleNew?saleLastId:null};
+ delete clean.request_id;
+ const signature=JSON.stringify(clean);
+ if(!saleRetry||saleRetry.signature!==signature)saleRetry={signature,id:newId()};
+ return {...clean,request_id:saleRetry.id};
+}
 function newId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');}
 const seg=get('segments');for(let i=0;i<10;i++){const node=document.createElement('i');node.textContent=String(i+1);node.setAttribute('aria-hidden','true');seg.append(node);}
 function progress(n){step=n;get('step-label').textContent=(n===10?'10 из 10 · завершено':n+' из 10');seg.setAttribute('aria-valuenow',String(n));[...seg.children].forEach((el,i)=>el.classList.toggle('on',i<n));}
 for(const el of [birth,other,followOther,followBirth])el.addEventListener('input',()=>{const d=el.value.replace(/\D/g,'').slice(0,8);el.value=d.slice(0,2)+(d.length>2?'.'+d.slice(2,4):'')+(d.length>4?'.'+d.slice(4):'');});
 function lock(v){busy=v;[btn,skip,followBtn,restart,...panel.querySelectorAll('[data-choice]')].forEach(el=>el.disabled=v);other.readOnly=v;situation.readOnly=v||!!stage;birth.readOnly=v||!!stage;clarification.readOnly=v;follow.readOnly=v;followOther.readOnly=v||Boolean(basePayload?.other);followBirth.readOnly=v||Boolean(basePayload?.birth);}
-function reset(){if(busy)return;initial=null;stage=null;basePayload=null;firstAnswer='';history=[];pending=null;stopped=false;cid=newId();progress(0);panel.hidden=true;conversation.replaceChildren();follow.value='';followOther.value='';followBirth.value='';get('follow-birth-wrap').hidden=true;get('follow-other-wrap').hidden=false;get('follow-other-wrap').open=false;renderDates(null);followStatus.textContent='';dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;form.hidden=false;form.classList.remove('is-clarifying','needs-date');result.hidden=true;followForm.hidden=false;get('finish').hidden=true;restart.hidden=false;answer.textContent='';question.textContent='';statusEl.textContent='';situation.value='';other.value='';clarification.value='';btn.textContent='Получить ответ';lock(false);window.scrollTo(0,0);situation.focus();}
+function reset(){if(busy)return;if(saleMode){salePrevious=cid;saleNew=true;saleRetry=null;}initial=null;stage=null;basePayload=null;firstAnswer='';history=[];pending=null;stopped=false;cid=newId();progress(0);panel.hidden=true;conversation.replaceChildren();follow.value='';followOther.value='';followBirth.value='';get('follow-birth-wrap').hidden=true;get('follow-other-wrap').hidden=false;get('follow-other-wrap').open=false;renderDates(null);followStatus.textContent='';dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;form.hidden=false;form.classList.remove('is-clarifying','needs-date');result.hidden=true;followForm.hidden=false;get('finish').hidden=true;restart.hidden=false;answer.textContent='';question.textContent='';statusEl.textContent='';situation.value='';other.value='';clarification.value='';btn.textContent='Получить ответ';lock(false);window.scrollTo(0,0);situation.focus();}
 function showSafety(d,payload){pending={...payload};stopped=d.kind==='safety_stop';panel.hidden=false;form.hidden=true;result.hidden=true;get('safety-title').textContent=stopped?'Сейчас важнее всего ты':'Давай уточним';get('safety-copy').textContent=d.answer;get('safety-choices').hidden=stopped;get('safety-home').hidden=!stopped;safetyStatus.textContent='';panel.scrollIntoView({block:'start',behavior:'smooth'});}
 function message(role,value,waiting=false){
  const el=document.createElement('div');el.className='message '+role+(waiting?' pending':'');
@@ -861,7 +913,7 @@ function beginPair(payload,isFollow){const u=message('user',questionText(payload
 function resolvePair(pair,value){pair.a.el.classList.remove('pending');pair.a.body.textContent=value;scrollMessage(pair.a.el);}
 function discardPair(pair){pair.u.el.remove();pair.a.el.remove();}
 async function request(payload){
- if(busy||stopped)return;
+ if(busy||stopped||saleRestoreFailed)return;
  const isFollow=typeof payload.followup==='string';const fromSafety=!panel.hidden;
  const status=fromSafety?safetyStatus:(isFollow?followStatus:statusEl);
  const wasStage=stage;let pair=null,settled=false;
@@ -876,15 +928,22 @@ async function request(payload){
    if(!isFollow){form.hidden=false;result.hidden=!wasStage;followForm.hidden=true;restart.hidden=true;}
  }
  try{
-  const r=await fetch('./owner-situation.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({...payload,consultation_id:cid})});
+  const outgoing=saleBody(payload);
+  const r=await fetch('./owner-situation.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(outgoing)});
   const d=await r.json();
   if(!r.ok||!d.ok){
     restore();
     const msg=d.error==='INVALID_BIRTH'?'Проверь дату рождения.':d.error==='CONSULTATION_COMPLETE'?'Все 10 шагов завершены.':d.error==='OWNER_LOGIN_REQUIRED'?'Войди в аккаунт владельца.':'Не удалось получить ответ. Попробуй ещё раз.';
+    if(saleMode&&d.offer)renderSaleOffer(d.offer);
+    if(saleMode&&d.error==='REAL_INSUFFICIENT_BALANCE'){get('ariel-sale-topup').hidden=false;status.textContent='Недостаточно средств. Пополни баланс и повтори запрос.';return;}
+    if(saleMode&&d.error==='REAL_PRICE_CHANGED'){saleRetry=null;status.textContent='Тариф изменился. Проверь стоимость и повтори запрос.';return;}
+    if(saleMode&&d.error==='STALE_CONSULTATION'){saleRestoreFailed=true;status.textContent='Консультация обновилась. Обнови страницу, чтобы восстановить ответы.';return;}
+    if(saleMode&&d.error==='ARIEL_BUSY'){status.textContent='Предыдущий запрос ещё обрабатывается. Повтори попытку.';return;}
     status.textContent=msg;
     if(d.error==='INVALID_BIRTH'&&!isFollow){panel.hidden=true;form.hidden=false;stage=null;dialog.hidden=true;form.classList.remove('is-clarifying','needs-date');get('other-wrap').hidden=false;result.hidden=true;conversation.replaceChildren();birth.readOnly=false;birth.focus();statusEl.textContent=msg;}
     return;
   }
+  if(saleMode){saleLastId=outgoing.request_id;saleRetry=null;saleNew=false;if(d.payment){saleOffer={...saleOffer,balance_kopeks:Math.max(0,saleOffer.balance_kopeks-d.payment.cash_kopeks),bonus_kopeks:Math.max(0,saleOffer.bonus_kopeks-d.payment.bonus_kopeks)};saleOffer.cash_kopeks=saleOffer.price_kopeks-saleOffer.bonus_kopeks;renderSaleOffer(saleOffer);}}
   if(['safety_check','safety_stop'].includes(d.kind)&&typeof d.answer==='string'){if(pair)discardPair(pair);showSafety(d,payload);status.textContent='';return;}
   panel.hidden=true;pending=null;
   if(!pair){showThread();renderDates(basePayload||payload);pair=beginPair(payload,isFollow);}
@@ -899,6 +958,12 @@ async function request(payload){
   }
   if(d.kind!=='answer'||typeof d.answer!=='string')throw Error('response');
   resolvePair(pair,d.answer);settled=true;
+  if(saleMode&&d.free_retry===true){
+    panel.hidden=true;progress(d.step);
+    if(isFollow){followForm.hidden=false;restart.hidden=false;follow.value='';}
+    else{stage=null;initial=null;form.hidden=false;form.classList.remove('is-clarifying','needs-date');dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;followForm.hidden=true;restart.hidden=true;btn.textContent='Получить ответ';}
+    status.textContent='Ответ не оплачен. Можно продолжить.';followStatus.textContent='';return;
+  }
   if(isFollow){basePayload.other=payload.other;basePayload.birth=payload.birth;history.push({question:payload.followup,answer:d.answer});follow.value='';}
   else {basePayload={...payload,final:true};delete basePayload.safety_choice;firstAnswer=d.answer;followOther.value=payload.other||'';answer.textContent='';}
   if(typeof d.birth==='string')basePayload.birth=d.birth;
@@ -907,7 +972,7 @@ async function request(payload){
   followOther.value=basePayload.other||'';
   renderDates(basePayload);
   get('follow-other-wrap').hidden=Boolean(basePayload.other);if(basePayload.other)get('follow-other-wrap').open=false;
-  get('follow-birth-wrap').hidden=Boolean(basePayload.birth);form.hidden=true;result.hidden=false;progress(d.step||step+1);followForm.hidden=step>=10;get('finish').hidden=step<10;restart.hidden=false;status.textContent='';followStatus.textContent='';
+  get('follow-birth-wrap').hidden=Boolean(basePayload.birth);form.hidden=true;result.hidden=false;progress(Number.isInteger(d.step)?d.step:step+1);followForm.hidden=step>=10;get('finish').hidden=step<10;restart.hidden=false;status.textContent='';followStatus.textContent='';
  }catch(_){restore();status.textContent='Не удалось получить ответ. Попробуй ещё раз.';}finally{lock(false);}
 }
 function send(without=false){
@@ -919,4 +984,40 @@ function send(without=false){
 form.addEventListener('submit',e=>{e.preventDefault();send(false);});skip.addEventListener('click',()=>send(true));restart.addEventListener('click',reset);
 followForm.addEventListener('submit',e=>{e.preventDefault();if(busy||!basePayload||step>=10)return;const q=follow.value.trim();if(q.length<2)return;request({...basePayload,birth:basePayload.birth||followBirth.value||'',other:basePayload.other||followOther.value||'',followup:q,first_answer:firstAnswer,history:history.slice(-9)});});
 panel.querySelectorAll('[data-choice]').forEach(el=>el.addEventListener('click',()=>{if(pending)request({...pending,safety_choice:el.dataset.choice});}));get('safety-home').addEventListener('click',()=>location.assign('/'));
+async function restoreSale(){
+ if(!saleMode)return;lock(true);
+ try{
+  const res=await fetch('./owner-situation.php?resume=1',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+  const d=await res.json();if(!res.ok||!d.ok)throw Error('restore');
+  renderSaleOffer(d.offer);if(!d.cid)return;
+  cid=d.cid;saleLastId=d.last?.id||null;saleNew=false;
+  const st=d.state,ctx=st.context,last=d.last?.response,req=d.last?.request;
+  progress(st.step);
+  conversation.replaceChildren();
+  if(ctx&&st.step>0){
+    basePayload={situation:ctx.situation,birth:ctx.birth,other:ctx.other,final:true,previous_question:ctx.previous,clarification:ctx.clarification};
+    firstAnswer=ctx.first_answer;history=ctx.history||[];
+    message('user',ctx.situation);message('assistant',firstAnswer);
+    for(const t of history){message('user',t.question);message('assistant',t.answer);}
+    renderDates(basePayload);followOther.value=basePayload.other||'';
+    get('follow-birth-wrap').hidden=Boolean(basePayload.birth);get('follow-other-wrap').hidden=Boolean(basePayload.other);
+    form.hidden=true;result.hidden=false;followForm.hidden=step>=10;get('finish').hidden=step<10;restart.hidden=false;
+  }
+  if(req&&last){
+    const p={...req};for(const k of ['consultation_id','request_id','expected_step','maximum_price_kopeks','new_dialogue','previous_cid','previous_request_id'])delete p[k];
+    if(['safety_check','safety_stop'].includes(last.kind)){showSafety(last,p);return;}
+    if(st.step===0&&['date','clarify'].includes(last.kind)){
+      initial={situation:p.situation,birth:p.birth,other:p.other};situation.value=p.situation||'';birth.value=p.birth||'';other.value=p.other||'';
+      stage=last.kind;question.textContent=last.question;dialog.hidden=false;form.hidden=false;form.classList.add('is-clarifying');form.classList.toggle('needs-date',stage==='date');get('clarification-wrap').hidden=stage!=='clarify';get('other-wrap').hidden=stage!=='date';btn.textContent='Получить разбор';
+      message('user',p.situation);message('assistant',last.question);result.hidden=false;followForm.hidden=true;restart.hidden=true;renderDates(initial);return;
+    }
+    if(last.free_retry){
+      message('user',p.followup||p.situation);message('assistant',last.answer);result.hidden=false;
+      if(st.step===0){situation.value=p.situation||'';birth.value=p.birth||'';other.value=p.other||'';form.hidden=false;followForm.hidden=true;restart.hidden=true;}
+    }
+  }
+ }catch(_){saleRestoreFailed=true;statusEl.textContent='Не удалось восстановить консультацию. Обнови страницу.';}
+ finally{lock(false);}
+}
+if(saleMode)restoreSale();
 </script></body></html>
