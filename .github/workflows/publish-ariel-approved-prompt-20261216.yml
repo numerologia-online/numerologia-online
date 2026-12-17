@@ -65,7 +65,7 @@ jobs:
           subprocess.run(['node','--check','/tmp/ariel-sales-ui.js'],check=True)
           print('JAVASCRIPT_SYNTAX_OK')
           old_wallet=subprocess.check_output(['git','cat-file','blob','dffbad0498d55de53a7f6c5baff4dee7db7ce88f'])
-          new_wallet=pathlib.Path('account-service/private/wallet-real.php').read_bytes()
+          new_wallet=subprocess.check_output(['git','show','edebef833895:account-service/private/wallet-real.php'])
           a=b'function naRealWalletBuy(';b=b'function naRealWalletCancelSubscription('
           old_fn=section(old_wallet,a,b);new_fn=section(new_wallet,a,b)
           assert old_wallet.replace(old_fn,new_fn,1)==new_wallet,'UNRELATED_WALLET_CHANGE'
