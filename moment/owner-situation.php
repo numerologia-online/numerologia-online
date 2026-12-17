@@ -446,7 +446,7 @@ try {
         if(!$account||!is_file($private.'/ariel-sales-enabled'))nsReply(403,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
         require_once $private.'/ariel-sales.php';
         if(!nsSaleEnabled())nsReply(403,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
-        if($method==='GET')$saleOffer=nsSaleQuote($db,$account);
+        if($method==='GET'&&!isset($_GET['check']))$saleOffer=nsSaleQuote($db,$account);
     }
     if($method==='GET'&&isset($_GET['check']))nsReply(200,$owner?['ok'=>true,'owner'=>true]:['ok'=>true,'owner'=>false,'available'=>true]);
     if($method==='GET'&&isset($_GET['resume'])&&!$owner){
