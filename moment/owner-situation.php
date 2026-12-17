@@ -870,7 +870,7 @@ const form=get('form'),btn=get('submit'),statusEl=get('status'),answer=get('answ
 const followForm=get('follow-form'),follow=get('follow'),followOther=get('follow-other'),followBirth=get('follow-birth'),followBtn=get('follow-submit'),followStatus=get('follow-status'),conversation=get('conversation'),restart=get('restart'),panel=get('safety-panel'),safetyStatus=get('safety-status');
 let initial=null,stage=null,busy=false,basePayload=null,firstAnswer='',history=[],step=0,cid=newId(),pending=null,stopped=false;
 const saleBox=get('ariel-sale-offer'),saleMode=Boolean(saleBox);
-let saleOffer=saleMode?JSON.parse(saleBox.dataset.offer):null,saleRetry=null,saleNew=false,saleLastId=null,salePrevious=null,saleRestoreFailed=false;
+let saleOffer=saleMode?JSON.parse(saleBox.dataset.offer):null,saleRetry=null,saleNew=false,saleLastId=null,salePrevious=null,saleRestoreFailed=false,saleReady=null;
 function renderSaleOffer(offer){
  if(!saleMode||!offer)return;saleOffer=offer;
  const rub=v=>(v/100).toLocaleString('ru-RU',{maximumFractionDigits:2});
@@ -927,6 +927,8 @@ async function request(payload){
    if(!isFollow){form.hidden=false;result.hidden=!wasStage;followForm.hidden=true;restart.hidden=true;}
  }
  try{
+  if(saleReady)await saleReady;
+  if(saleRestoreFailed)throw Error('restore');
   const outgoing=saleBody(payload);
   const r=await fetch('./owner-situation.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(outgoing)});
   const d=await r.json();
@@ -984,39 +986,12 @@ form.addEventListener('submit',e=>{e.preventDefault();send(false);});skip.addEve
 followForm.addEventListener('submit',e=>{e.preventDefault();if(busy||!basePayload||step>=10)return;const q=follow.value.trim();if(q.length<2)return;request({...basePayload,birth:basePayload.birth||followBirth.value||'',other:basePayload.other||followOther.value||'',followup:q,first_answer:firstAnswer,history:history.slice(-9)});});
 panel.querySelectorAll('[data-choice]').forEach(el=>el.addEventListener('click',()=>{if(pending)request({...pending,safety_choice:el.dataset.choice});}));get('safety-home').addEventListener('click',()=>location.assign('/'));
 async function restoreSale(){
- if(!saleMode)return;lock(true);
  try{
   const res=await fetch('./owner-situation.php?resume=1',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
   const d=await res.json();if(!res.ok||!d.ok)throw Error('restore');
-  renderSaleOffer(d.offer);if(!d.cid)return;
-  cid=d.cid;saleLastId=d.last?.id||null;saleNew=false;
-  const st=d.state,ctx=st.context,last=d.last?.response,req=d.last?.request;
-  progress(st.step);
-  conversation.replaceChildren();
-  if(ctx&&st.step>0){
-    basePayload={situation:ctx.situation,birth:ctx.birth,other:ctx.other,final:true,previous_question:ctx.previous,clarification:ctx.clarification};
-    firstAnswer=ctx.first_answer;history=ctx.history||[];
-    message('user',ctx.situation);message('assistant',firstAnswer);
-    for(const t of history){message('user',t.question);message('assistant',t.answer);}
-    renderDates(basePayload);followOther.value=basePayload.other||'';
-    get('follow-birth-wrap').hidden=Boolean(basePayload.birth);get('follow-other-wrap').hidden=Boolean(basePayload.other);
-    form.hidden=true;result.hidden=false;followForm.hidden=step>=10;get('finish').hidden=step<10;restart.hidden=false;
-  }
-  if(req&&last){
-    const p={...req};for(const k of ['consultation_id','request_id','expected_step','maximum_price_kopeks','new_dialogue','previous_cid','previous_request_id'])delete p[k];
-    if(['safety_check','safety_stop'].includes(last.kind)){showSafety(last,p);return;}
-    if(st.step===0&&['date','clarify'].includes(last.kind)){
-      initial={situation:p.situation,birth:p.birth,other:p.other};situation.value=p.situation||'';birth.value=p.birth||'';other.value=p.other||'';
-      stage=last.kind;question.textContent=last.question;dialog.hidden=false;form.hidden=false;form.classList.add('is-clarifying');form.classList.toggle('needs-date',stage==='date');get('clarification-wrap').hidden=stage!=='clarify';get('other-wrap').hidden=stage!=='date';btn.textContent='Получить разбор';
-      message('user',p.situation);message('assistant',last.question);result.hidden=false;followForm.hidden=true;restart.hidden=true;renderDates(initial);return;
-    }
-    if(last.free_retry){
-      message('user',p.followup||p.situation);message('assistant',last.answer);result.hidden=false;
-      if(st.step===0){situation.value=p.situation||'';birth.value=p.birth||'';other.value=p.other||'';form.hidden=false;followForm.hidden=true;restart.hidden=true;}
-    }
-  }
- }catch(_){saleRestoreFailed=true;statusEl.textContent='Не удалось восстановить консультацию. Обнови страницу.';}
- finally{lock(false);}
+  renderSaleOffer(d.offer);
+  if(d.cid){salePrevious=d.cid;saleLastId=d.last?.id||null;saleNew=true;}
+ }catch(_){saleRestoreFailed=true;statusEl.textContent='Не удалось проверить предыдущую оплату. Обнови страницу перед покупкой.';}
 }
-if(saleMode)restoreSale();
+if(saleMode)saleReady=restoreSale();
 </script></body></html>
