@@ -12,11 +12,14 @@ on:
       - moment/owner-situation.php
       - moment/owner-ai.php
       - moment/paid-save.php
+      - moment/choice-answer.php
       - account-service/private/subscriptions.php
       - account-service/private/wallet-real-payment.php
       - account-service/private/wallet-real.php
       - account-service/private/club-plans.php
       - account-service/private/moment-love-paid-questions.json
+      - account-service/private/moment-choice25.php
+      - account-service/private/moment-love-paid.php
       - .github/workflows/publish-existing-site-files.yml
   workflow_dispatch:
 permissions:
@@ -46,9 +49,9 @@ jobs:
           private="private/numi-account-20261031/"
           public=('index.html','account-browser.js','club-plans.js','moment/index.html',
                   'moment/moment.js','moment/questions.json','moment/owner-situation.php',
-                  'moment/owner-ai.php','moment/paid-save.php')
+                  'moment/owner-ai.php','moment/paid-save.php','moment/choice-answer.php')
           internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php',
-                    'club-plans.php','moment-love-paid-questions.json')
+                    'club-plans.php','moment-love-paid-questions.json','moment-choice25.php','moment-love-paid.php')
           mapping={p:webroot+p for p in public}
           mapping.update({'account-service/private/'+p:private+p for p in internal})
           changed=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
