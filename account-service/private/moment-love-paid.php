@@ -126,7 +126,7 @@ function momPaidQuestions(): array {
 }
 function momPaidParse(string $resource): ?array {
     $resource=naRepeatBase($resource);
-    if(preg_match('/^moment:(home-(?:00[1-9]|01[0-9]|02[0-5])):(\\d{4}-\\d{2}-\\d{2}):(\\d{4}-\\d{2}-\\d{2})$/D',$resource,$home)){
+    if(preg_match('/^moment:(home-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$home)){
         if(!naCatalogDate($home[2])||!naCatalogDate($home[3])||$home[2]>$home[3])return null;
         return ['id'=>$home[1],'self'=>$home[2],'other'=>null,'date'=>$home[3]];
     }
