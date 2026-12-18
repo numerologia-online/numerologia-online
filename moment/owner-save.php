@@ -13,7 +13,7 @@ try{
     $body=json_decode($raw,true,12,JSON_THROW_ON_ERROR);
     $id=$body['question_id']??null;$text=$body['text']??null;
     $catalog=json_decode((string)file_get_contents(__DIR__.'/questions.json'),true,20,JSON_THROW_ON_ERROR);
-    $q=null;foreach($catalog['questions']??[] as $item)if(($item['id']??null)===$id&&($item['category']??null)==='love'){$q=$item;break;}
+    $q=null;foreach($catalog['questions']??[] as $item)if(($item['id']??null)===$id){$q=$item;break;}
     if(!$q||!is_string($text)||mb_strlen($text)<100||mb_strlen($text)>3800||
         !str_starts_with($text,"✨ 300 вопросов о жизни\nВопрос: ".$q['title']."\n"))
         naReply(400,['ok'=>false,'error'=>'INVALID_REPORT']);
