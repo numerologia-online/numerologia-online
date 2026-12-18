@@ -20,7 +20,9 @@ try {
   require_once $private.'moment-love001.php';
   momLoveDate($birth);
   $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
-  $asOf=$event===null||$event===''?$today:$event;
+  $hasEventDate=$event!==null&&$event!=='';
+  if(in_array($id,['work-002','work-011','work-020'],true)&&!$hasEventDate)naReply(400,['ok'=>false,'error'=>'EVENT_DATE_REQUIRED']);
+  $asOf=$hasEventDate?$event:$today;
   if(!is_string($asOf))naReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
   momLoveDate($asOf);
   if($birth>$today || $asOf<$today)naReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
@@ -29,6 +31,6 @@ try {
   foreach($catalog['questions']??[] as $q)if(($q['id']??null)===$id&&($q['category']??null)==='work'){$question=$q;break;}
   if(!$question||!is_string($question['title']??null))naReply(400,['ok'=>false,'error'=>'INVALID_QUESTION']);
   require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
-  $answer=momWorkGenerate($id,$birth,$asOf);
+  $answer=momWorkGenerate($id,$birth,$asOf,$hasEventDate);
   naReply(200,['ok'=>true,'question_id'=>$id,'answer'=>$answer]);
 } catch(Throwable $e){error_log('MOMENT_SELF_OWNER:'.get_class($e));naReply(503,['ok'=>false,'error'=>'TEMPORARILY_UNAVAILABLE']);}
