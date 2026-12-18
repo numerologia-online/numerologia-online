@@ -437,7 +437,7 @@ function momChoiceMessages(string $id,string $birth,string $asOf,bool $eventDate
     if($eventDate)$data['дата_события']=$asOf;
     else $data['текущий_период_с_месяца']=substr($asOf,0,7);
     if($q['window']!==null){
-        $start=new DateTimeImmutable($asOf,new DateTimeZone('UTC'));
+        $start=new DateTimeImmutable($eventDate?$asOf:substr($asOf,0,7).'-01',new DateTimeZone('UTC'));
         $dates=[];
         if($eventDate&&($q['window']==='days'||$q['window']==='two_days')){
             for($i=0;$i<($q['window']==='two_days'?2:14);$i++){
