@@ -44,6 +44,15 @@ on:
       - account-service/private/moment-self25.php
       - account-service/private/moment-self25-questions.json
       - account-service/private/moment-work25.php
+      - account-service/private/moment-choice25-sales-enabled
+      - account-service/private/moment-family-sales-enabled.json
+      - account-service/private/moment-future25-sales-enabled
+      - account-service/private/moment-love-sales-enabled
+      - account-service/private/moment-men-sales-enabled.json
+      - account-service/private/moment-money001-sales-enabled
+      - account-service/private/moment-money25-sales-enabled
+      - account-service/private/moment-self25-sales-enabled
+      - account-service/private/moment-work25-sales-enabled
       - .github/workflows/publish-existing-site-files.yml
   workflow_dispatch:
 permissions:
@@ -77,7 +86,8 @@ jobs:
                   'moment/future-answer.php','moment/self-answer.php','moment/work-answer.php','moment/money-owner-test.php','moment/money-owner.php','moment/owner-first-answer.php','moment/owner-queue.php','moment/owner-review.php','moment/owner-save.php','moment/sales-status.php','moment/club-gift-status-20261206.js','moment/numi-date-fields-20261206.js')
           internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php',
                     'club-plans.php','moment-love-paid-questions.json','moment-choice25.php','moment-love-paid.php',
-                    'moment-family25.php','moment-men25.php','moment-future25.php','moment-future25-questions.json','moment-money001.php','moment-money25.php','moment-money25-owner-prompts.php','moment-money25-questions.json','moment-self25.php','moment-self25-questions.json','moment-work25.php')
+                    'moment-family25.php','moment-men25.php','moment-future25.php','moment-future25-questions.json','moment-money001.php','moment-money25.php','moment-money25-owner-prompts.php','moment-money25-questions.json','moment-self25.php','moment-self25-questions.json','moment-work25.php',
+                    'moment-choice25-sales-enabled','moment-family-sales-enabled.json','moment-future25-sales-enabled','moment-love-sales-enabled','moment-men-sales-enabled.json','moment-money001-sales-enabled','moment-money25-sales-enabled','moment-self25-sales-enabled','moment-work25-sales-enabled')
           mapping={p:webroot+p for p in public}
           mapping.update({'account-service/private/'+p:private+p for p in internal})
           changed=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
