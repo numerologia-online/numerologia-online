@@ -521,8 +521,9 @@ const html = [
   }
   // Prepare an idempotent payment after the customer finishes entering details.
   // This lets the actual tap open the existing YooKassa URL in an external browser.
-  const telegramExternal=Boolean(window.Telegram?.WebApp?.initData&&
-    typeof window.Telegram.WebApp.openLink==="function");
+  // Keep YooKassa in the same Telegram WebView as direct Club checkout.
+  // Existing return_url and wallet_sync handle the payment on return.
+  const telegramExternal=false;
   let preparedTopup=null,prepareTimer=null,prepareSequence=0;
   function paymentSelection(){
     const amount=Number(amountInput.value);
