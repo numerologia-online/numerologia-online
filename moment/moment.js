@@ -472,6 +472,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const slot=elem('div','moment-paid-purchase');body.append(slot);
     requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
     const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),question_date:asOf};
+    if(q.category==='choice')itemForSale.period_mode=period==='date'?'date':'current';
     try{
       const {showInlinePurchase}=await import(walletClientUrl);
       if(version!==loveRequestVersion||!slot.isConnected)return;
