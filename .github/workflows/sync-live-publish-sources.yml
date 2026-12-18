@@ -1,0 +1,65 @@
+name: Sync approved live sources into main
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync-live-publish-sources.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'numerologia-online/numerologia-online'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read current server source and align existing repository paths
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          public=('index.html','account-browser.js','club-plans.js',
+                  'moment/index.html','moment/moment.js','moment/questions.json','moment/owner-situation.php')
+          internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=90) as ftp:
+              ftp.connect('server172.hosting.reg.ru',21)
+              ftp.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              ftp.prot_p();ftp.set_pasv(True)
+              home=ftp.pwd().rstrip('/')
+              def fetch(path):
+                  b=io.BytesIO();ftp.retrbinary('RETR '+path,b.write)
+                  data=b.getvalue()
+                  if not data or len(data)>2000000 or b'<?php' in data[:100] and path.endswith(('.js','.json','.html')):
+                      raise RuntimeError('SOURCE_CONTENT_INVALID '+path)
+                  return data
+              for name in public:
+                  target=home+'/www/xn--c1adkkdfjbp1a4l.online/'+name
+                  data=fetch(target);path=pathlib.Path(name)
+                  assert path.is_file() and not path.is_symlink(),'SOURCE_MISSING '+name
+                  path.write_bytes(data);print('SYNCED_PUBLIC',name,len(data))
+              for name in internal:
+                  target=home+'/private/numi-account-20261031/'+name
+                  data=fetch(target);path=pathlib.Path('account-service/private')/name
+                  assert path.is_file() and not path.is_symlink(),'SOURCE_MISSING '+name
+                  path.write_bytes(data);print('SYNCED_PRIVATE',name,len(data))
+          subprocess.run(['node','--check','account-browser.js'],check=True)
+          subprocess.run(['node','--input-type=module','--check'],input=pathlib.Path('club-plans.js').read_bytes(),check=True)
+          subprocess.run(['php','-l','moment/owner-situation.php'],check=True,stdout=subprocess.DEVNULL)
+          for name in internal:subprocess.run(['php','-l',str(pathlib.Path('account-service/private')/name)],check=True,stdout=subprocess.DEVNULL)
+          PY
+      - name: Commit only matching live source
+        run: |
+          git add -- index.html account-browser.js club-plans.js moment/index.html moment/moment.js moment/questions.json moment/owner-situation.php account-service/private/subscriptions.php account-service/private/wallet-real-payment.php account-service/private/wallet-real.php
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git -c user.name='numi-live-source-sync' -c user.email='actions@users.noreply.github.com' commit -m 'Sync verified live publication sources to main'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
