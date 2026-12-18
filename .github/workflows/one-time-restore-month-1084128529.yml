@@ -1,0 +1,34 @@
+name: Restore paid monthly subscription once
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/one-time-restore-month-1084128529.yml']
+permissions:
+  contents: read
+jobs:
+  correct:
+    if: github.repository == 'numerologia-online/numerologia-online'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Restore one paid month without money or bonus mutation
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,secrets,json,os
+          from urllib.request import Request,urlopen
+          token=secrets.token_hex(32);name='support-month-'+secrets.token_hex(16)+'.php'
+          source="<?php\ndeclare(strict_types=1);\nheader('Content-Type: application/json; charset=utf-8');\nif(($_SERVER['REQUEST_METHOD']??'')!=='POST'||!hash_equals('__TOKEN__',(string)($_SERVER['HTTP_X_GRANT_TOKEN']??''))){http_response_code(404);exit;}\n$base=dirname(__DIR__,2).'/private/numi-account-20261031/';\nrequire_once $base.'core.php';\ntry {\n$db=naDB();$db->beginTransaction();\n$q=$db->prepare(\"SELECT account_id FROM numi_identities WHERE provider='telegram' AND provider_user_id=?\");$q->execute(['1084128529']);$accounts=$q->fetchAll(PDO::FETCH_COLUMN);\nif(count($accounts)!==1)throw new RuntimeException('IDENTITY_NOT_UNIQUE');$id=$accounts[0];\n$q=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');$q->execute([$id]);if(!$q->fetchColumn())throw new RuntimeException('ACCOUNT_MISSING');\n$q=$db->prepare(\"SELECT o.id,o.amount_kopeks,o.provider,o.status AS order_status,o.verified_at,e.id AS eid,e.status AS estate,e.expires_at\nFROM numi_orders o JOIN numi_entitlements e ON e.order_id=o.id AND e.account_id=o.account_id AND e.product_code='club_month'\nWHERE o.account_id=? AND o.id IN (?,?) FOR UPDATE\");\n$q->execute([$id,'9fac2c4e-64cd-40b3-9f0a-50bc207d31a7','11ae235c-3cc3-44b1-9b54-c9174241159f']);$rows=$q->fetchAll(PDO::FETCH_ASSOC);\nif(count($rows)!==2)throw new RuntimeException('ORDERS_CHANGED');\n$by=[];foreach($rows as $r)$by[$r['id']]=$r;\n$day=$by['9fac2c4e-64cd-40b3-9f0a-50bc207d31a7'];$month=$by['11ae235c-3cc3-44b1-9b54-c9174241159f'];\n$now=new DateTimeImmutable('now',new DateTimeZone('UTC'));$at=$now->format('Y-m-d H:i:s');\nif((int)$day['amount_kopeks']!==100||$day['provider']!=='real_subscription'||$day['order_status']!=='paid'||$day['estate']!=='active'||$day['expires_at']<=$at\n|| (int)$month['amount_kopeks']!==49000||$month['provider']!=='real_wallet'||$month['order_status']!=='paid'||$month['estate']!=='active'||$month['expires_at']!==$day['verified_at'])\nthrow new RuntimeException('SUBSCRIPTION_CHANGED');\n$q=$db->prepare(\"SELECT source_order_id,auto_renew FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month' FOR UPDATE\");$q->execute([$id]);$settings=$q->fetch(PDO::FETCH_ASSOC);\nif(!$settings||$settings['source_order_id']!==$day['id']||(int)$settings['auto_renew']!==0)throw new RuntimeException('SETTINGS_CHANGED');\n$q=$db->prepare(\"SELECT COUNT(*) FROM numi_orders WHERE account_id=? AND product_code='club_month' AND status='pending'\");$q->execute([$id]);if((int)$q->fetchColumn()!==0)throw new RuntimeException('PENDING_ORDER');\n$next=$now->modify('first day of next month');\n$end=$next->setDate((int)$next->format('Y'),(int)$next->format('m'),min((int)$now->format('d'),(int)$next->format('t')))->format('Y-m-d H:i:s');\n$q=$db->prepare(\"UPDATE numi_entitlements SET expires_at=? WHERE id=? AND account_id=? AND expires_at=? AND status='active'\");\n$q->execute([$end,$month['eid'],$id,$month['expires_at']]);if($q->rowCount()!==1)throw new RuntimeException('MONTH_UPDATE_FAILED');\n$q->execute([$at,$day['eid'],$id,$day['expires_at']]);if($q->rowCount()!==1)throw new RuntimeException('DAY_UPDATE_FAILED');\n$q=$db->prepare(\"UPDATE numi_subscription_settings SET source_order_id=?,auto_renew=0,payment_method_id=NULL WHERE account_id=? AND product_code='club_month' AND source_order_id=?\");\n$q->execute([$month['id'],$id,$day['id']]);if($q->rowCount()!==1)throw new RuntimeException('SETTINGS_UPDATE_FAILED');\n$db->commit();echo json_encode(['corrected'=>true,'monthly_expiry_utc'=>$end,'new_orders'=>0,'bonus_granted'=>0]);\n}catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();http_response_code(409);echo json_encode(['corrected'=>false,'error'=>$e->getMessage()]);}\n".replace('__TOKEN__',token).encode()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+           f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+           target=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'+name
+           try:
+            f.storbinary('STOR '+target,io.BytesIO(source))
+            with urlopen(Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'+name,data=b'{}',method='POST',headers={'X-Grant-Token':token}),timeout=45) as response: result=json.load(response)
+            assert result.get('corrected') is True and result['new_orders']==0 and result['bonus_granted']==0
+            print('TARGETED_SUBSCRIPTION_CORRECTION',json.dumps(result,ensure_ascii=False))
+           finally:f.delete(target)
+          
+          PY
