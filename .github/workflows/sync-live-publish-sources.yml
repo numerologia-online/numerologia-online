@@ -26,8 +26,8 @@ jobs:
           python3 - <<'PY'
           import ftplib,ssl,io,os,pathlib,subprocess
           public=('index.html','account-browser.js','club-plans.js',
-                  'moment/index.html','moment/moment.js','moment/questions.json','moment/owner-situation.php')
-          internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php')
+                  'moment/index.html','moment/moment.js','moment/questions.json','moment/owner-situation.php','moment/owner-ai.php','moment/paid-save.php')
+          internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php','club-plans.php','moment-love-paid-questions.json')
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=90) as ftp:
               ftp.connect('server172.hosting.reg.ru',21)
               ftp.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
@@ -52,11 +52,11 @@ jobs:
           subprocess.run(['node','--check','account-browser.js'],check=True)
           subprocess.run(['node','--input-type=module','--check'],input=pathlib.Path('club-plans.js').read_bytes(),check=True)
           subprocess.run(['php','-l','moment/owner-situation.php'],check=True,stdout=subprocess.DEVNULL)
-          for name in internal:subprocess.run(['php','-l',str(pathlib.Path('account-service/private')/name)],check=True,stdout=subprocess.DEVNULL)
+          for name in internal:\n              if name.endswith('.php'):subprocess.run(['php','-l',str(pathlib.Path('account-service/private')/name)],check=True,stdout=subprocess.DEVNULL)
           PY
       - name: Commit only matching live source
         run: |
-          git add -- index.html account-browser.js club-plans.js moment/index.html moment/moment.js moment/questions.json moment/owner-situation.php account-service/private/subscriptions.php account-service/private/wallet-real-payment.php account-service/private/wallet-real.php
+          git add -- index.html account-browser.js club-plans.js moment/index.html moment/moment.js moment/questions.json moment/owner-situation.php moment/owner-ai.php moment/paid-save.php account-service/private/club-plans.php account-service/private/moment-love-paid-questions.json account-service/private/subscriptions.php account-service/private/wallet-real-payment.php account-service/private/wallet-real.php
           if ! git diff --cached --quiet; then
             git -c user.name='numi-live-source-sync' -c user.email='actions@users.noreply.github.com' commit -m 'Sync verified live publication sources to main'
             git pull --rebase origin main
