@@ -7,7 +7,7 @@
   const resultsTitle=$("results-title"), resultsMsg=$("results-message");
   const showMore=$("show-more"), showAll=$("show-all");
   const catalogStatus=$("moment-catalog-status"), catalogRetry=$("moment-catalog-retry");
-  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false, salesChecked=false;
+  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false, moneySales=false, money25Sales=false, self25Sales=false, future25Sales=false, salesChecked=false;
   const panel=$("questions-panel"), explore=grid.parentElement;
   // The 25 "Любовь и чувства" answers expand inside the catalogue for the verified owner.
   // The public purchase gate and all other questions remain unchanged.
@@ -75,18 +75,28 @@
     if(value!==undefined)el.textContent=value;
     return el;
   };
+  const walletClientUrl='/wallet-client.js?v=repeat-purchase-20261206';
+  let menSaleIds=new Set();
+  let familySaleIds=new Set();
+  let choice25Sales=false;
+  let work25Sales=false;
   function updateTopicLabels(){
     for(const group of grid.querySelectorAll('.moment-topic-group')){
-      const available=group.dataset.category==='love'&&loveSales;
-      const pending=group.dataset.category==='love'&&!salesChecked;
+      const available=((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
+      const pending=['love','money','self','future','men','family','work','choice'].includes(group.dataset.category)&&!salesChecked;
+      const moneyTest=ownerMode&&group.dataset.category==='money';
       group.classList.toggle('is-available',available);
       group.classList.toggle('is-unavailable',!available&&!pending);
       const state=group.querySelector('.category-state');
       const button=group.querySelector('.category');
       if(!state||!button)continue;
-      state.textContent=available?'Доступно':pending?'Проверяем':'В разработке';
+      const count=group.querySelector('.category-count');
+    const openCount=moneyTest?25:group.dataset.category==='money'?(money25Sales?25:moneySales?1:0):group.dataset.category==='men'?menSaleIds.size:group.dataset.category==='family'?familySaleIds.size:available?25:0;
+    state.textContent=openCount?'Доступно '+openCount+(openCount===1?' вопрос':' вопросов'):pending?'Проверяем':salesCheckFailed&&['love','money','self','future'].includes(group.dataset.category)?'Повторить проверку':'В разработке';
+    if(count)count.style.display=openCount?'none':'';
+    
       const cat=catalog.categories.find(c=>c.id===group.dataset.category);
-      button.setAttribute('aria-label',cat.title+', '+cat.count+' вопросов, '+state.textContent);
+      button.setAttribute('aria-label',cat.title+', '+state.textContent);
     }
   }
   function renderCategories(){
@@ -154,9 +164,26 @@
       window.location.assign(url);
     }
   }
-  function addLoveAnswerActions(container,q,answer,self,other,entitlement=null){
+async function mobileSaveRequest(url,payload,timeoutMs=18000){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  let timer;
+  try{
+    const request=(async()=>{
+      const response=await fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
+        ...(controller?{signal:controller.signal}:{})});
+      const data=await response.json();
+      return {response,data};
+    })();
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
+      reject(Error('SAVE_TIMEOUT'));if(controller)controller.abort();
+    },timeoutMs);});
+    return await Promise.race([request,deadline]);
+  }finally{clearTimeout(timer);}
+}
+  function addMomentAnswerActions(container,q,answer,self,other,entitlement=null){
     const report='✨ 300 вопросов о жизни\nВопрос: '+q.title+'\nВаша дата рождения: '+self+
-      '\nДата рождения мужчины: '+other+'\n\n'+answer+
+      (q.mode==='partner'?'\nДата рождения мужчины: ':'\nПериод: ')+other+'\n\n'+answer+
       '\n\n✨ Нумерология онлайн\n🌐 '+siteLink+'\n🤖 '+botLink;
     const controls=elem('div','moment-answer-actions');
     const save=elem('button','moment-answer-action moment-answer-save');
@@ -176,14 +203,12 @@
       if(report.length>3800){notice.textContent='Ответ слишком длинный для одного сообщения.';notice.hidden=false;return;}
       save.disabled=true;notice.hidden=false;notice.textContent='Сохраняю в Telegram…';
       try{
-        const response=await fetch(entitlement?'./paid-save.php':'./owner-save.php',{
-          method:'POST',credentials:'same-origin',cache:'no-store',
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(entitlement?{entitlement_id:entitlement}:{question_id:q.id,text:report})
-        });
-        const data=await response.json();
+        const {response,data}=await mobileSaveRequest(entitlement?'./paid-save.php':'./owner-save.php',
+          entitlement?{entitlement_id:entitlement}:{question_id:q.id,text:report});
         if(!response.ok||data?.ok!==true){
-          if(data?.error==='TELEGRAM_NOT_LINKED'){
+          if(data?.error==='LOGIN_REQUIRED'||data?.error==='OWNER_LOGIN_REQUIRED'){
+            notice.textContent='Войди в личный кабинет и повтори сохранение.';
+          }else if(data?.error==='TELEGRAM_NOT_LINKED'){
             notice.textContent='Привяжи Telegram в личном кабинете или выбери «Отправить».';
           }else if(data?.error==='TELEGRAM_SEND_FAILED'){
             notice.textContent='Бот не смог отправить сообщение. Открой бота, нажми «Начать» и повтори.';
@@ -193,16 +218,73 @@
         notice.textContent='Ответ сохранён в Telegram.';
         saveTitle.textContent='✓ Сохранено в боте Telegram';
         saveHint.textContent='Ответ уже в твоём Telegram';
-      }catch(_){notice.textContent='Не удалось сохранить. Попробуй ещё раз.';}
+      }catch(error){notice.textContent=error?.message==='SAVE_TIMEOUT'
+        ?'Сервер не подтвердил отправку. Проверь чат с ботом перед повторным нажатием.'
+        :'Не удалось сохранить. Проверь соединение и попробуй ещё раз.';}
       finally{save.disabled=false;}
     });
-    share.addEventListener('click',async()=>{
-      if(navigator.share){
-        try{await navigator.share({title:q.title,text:report});return;}
-        catch(error){if(error?.name==='AbortError')return;}
+    share.addEventListener("click", async () => {
+      await (async function shareAnswerWithFallback(button, title, report, siteUrl, env = globalThis) {
+  const { navigator, document, window } = env;
+  const parent = button.parentElement;
+  const feedback = parent.querySelector('[role="status"]');
+  const tell = message => {
+    if (feedback) { feedback.textContent = message; feedback.hidden = false; }
+  };
+  const selectVisibleAnswer = () => {
+    try {
+      const container = parent.parentElement;
+      const target = container.querySelector('.moment-answer-text') || container;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(target); selection.removeAllRanges(); selection.addRange(range);
+      if (typeof document.execCommand === 'function' && document.execCommand('copy')) {
+        tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+        return;
       }
-      openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(siteLink)+'&text='+encodeURIComponent(report));
+    } catch (_) {}
+    tell('Зажми текст ответа, выбери «Копировать» и вставь его в нужный мессенджер.');
+  };
+  if (button.__numiCopyAnswer === report) {
+    tell('Копирую ответ…');
+    let timer;
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') { selectVisibleAnswer(); return; }
+      const copy = navigator.clipboard.writeText(report);
+      await Promise.race([copy,new Promise((_,reject)=>{timer=window.setTimeout(()=>reject(Error('COPY_TIMEOUT')),2000);})]);
+      tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+    } catch (_) { selectVisibleAnswer(); }
+    finally { window.clearTimeout(timer); }
+    return;
+  }
+  const android = /Android/i.test(navigator.userAgent || '');
+  let timer;
+  try {
+    if (typeof navigator.share === 'function') {
+      // Invoke on the original tap, before any network request or module load.
+      const share = navigator.share({ title, text: report });
+      if (!android) { await share; return; }
+      const complete = await Promise.race([
+        Promise.resolve(share).then(()=>true),
+        new Promise(resolve=>{timer=window.setTimeout(()=>resolve(false),2000);})
+      ]);
+      if (complete) return;
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError' && !android) return;
+  } finally { window.clearTimeout(timer); }
+  // Reuse the same button and existing feedback line: no extra menu or controls.
+  button.__numiCopyAnswer = report;
+  button.textContent = '📋 Скопировать ответ';
+  tell('Меню отправки не открылось. Нажми «Скопировать ответ» и вставь его в любой мессенджер.');
+})(share, q.title, report, siteLink);
     });
+  }
+  function renderMomentAnswer(container,q,answer,self,other,entitlement=null){
+    const text=String(answer||'').trim();
+    if(!text)throw Error('EMPTY_MOMENT_ANSWER');
+    container.replaceChildren(elem('div','moment-answer-text',text));
+    addMomentAnswerActions(container,q,text,self,other,entitlement);
   }
   function closeLovePanels(){
     list.querySelectorAll('.moment-inline-item').forEach(item=>{
@@ -213,7 +295,7 @@
       if(trigger)trigger.setAttribute('aria-expanded','false');
     });
   }
-  async function toggleLoveAnswer(q,item,body,trigger){
+  async function toggleLoveAnswer(q,item,body,trigger,selectedDate=null){
     if(openLoveId===q.id&&!body.hidden){
       closeLovePanels();openLoveId=null;loveRequestVersion++;return;
     }
@@ -227,8 +309,25 @@
     trigger.setAttribute('aria-expanded','true');
     body.hidden=false;
     body.replaceChildren();
+    requestAnimationFrame(()=>{
+      if(item.isConnected&&!body.hidden&&openLoveId===q.id)trigger.scrollIntoView({block:'start',behavior:'instant'});
+    });
     const self=pairSelf.value,other=pairOther.value;
-    const moment=localQuestionMoment();
+    if(q.id==='family-009'&&!selectedDate){
+      const label=elem('label','moment-date-label','Дата свадьбы');
+      const field=elem('input','moment-date-input');
+      field.type='date';field.min=localQuestionMoment().slice(0,10);field.max='2099-12-31';
+      field.value=field.min;label.append(field);
+      const next=elem('button','moment-answer-retry','Продолжить');next.type='button';
+      next.addEventListener('click',()=>{
+        if(!field.value||!field.checkValidity()){field.reportValidity();return;}
+        if(!body.isConnected||openLoveId!==q.id)return;
+        openLoveId=null;
+        toggleLoveAnswer(q,item,body,trigger,field.value);
+      });
+      body.append(label,next);return;
+    }
+    const moment=selectedDate?selectedDate+'T12:00':localQuestionMoment();
     const key=q.id+'|'+self+'|'+other+'|'+moment.slice(0,10);
     if(!ownerMode){
       const requestId=++loveRequestVersion;
@@ -236,23 +335,20 @@
       body.append(slot);
       const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),other_date:isoDate(other),question_date:moment.slice(0,10)};
       try{
-        const {showInlinePurchase}=await import('/wallet-client.js');
+        const {showInlinePurchase}=await import(walletClientUrl);
         if(requestId!==loveRequestVersion||openLoveId!==q.id||!slot.isConnected)return;
         await showInlinePurchase(itemForSale,slot,(material,entitlement)=>{
           if(requestId!==loveRequestVersion||openLoveId!==q.id||!slot.isConnected)return;
-          if(!entitlement){slot.replaceChildren(elem('p','moment-answer-error','Обнови страницу для проверки владельца.'));return;}
           const answer=material.sections.flatMap(s=>s.paragraphs||[]).join('\n\n');
           if(!answer.trim()){slot.replaceChildren(elem('p','moment-answer-error','Ответ сохранён. Открой его в личном кабинете.'));return;}
-          body.replaceChildren(elem('div','moment-answer-text',answer));
-          addLoveAnswerActions(body,q,answer,self,other,entitlement);
+          renderMomentAnswer(body,q,answer,self,other,entitlement);
         });
       }catch(_){if(requestId===loveRequestVersion&&slot.isConnected)slot.replaceChildren(elem('p','moment-answer-error','Не удалось открыть покупку. Попробуй ещё раз.'));}
       return;
     }
     const cached=loveAnswers.get(key);
     if(cached){
-      body.append(elem('div','moment-answer-text',cached));
-      addLoveAnswerActions(body,q,cached,self,other);return;
+      renderMomentAnswer(body,q,cached,self,other);return;
     }
     const requestId=++loveRequestVersion;
     const feedback=elem('p','moment-answer-loading','Идёт расчёт…');
@@ -273,8 +369,7 @@
       if(requestId!==loveRequestVersion||openLoveId!==q.id||!body.isConnected||
           pairSelf.value!==self||pairOther.value!==other)return;
       loveAnswers.set(key,data.answer.trim());
-      body.replaceChildren(elem('div','moment-answer-text',data.answer.trim()));
-      addLoveAnswerActions(body,q,data.answer.trim(),self,other);
+      renderMomentAnswer(body,q,data.answer,self,other);
     }catch(_){
       if(requestId!==loveRequestVersion||openLoveId!==q.id||!body.isConnected)return;
       body.replaceChildren();
@@ -285,10 +380,302 @@
       body.append(error,retry);
     }
   }
+  let moneyForm=null;
+  function showMoneyEntry(){
+    if(!((active==='money'&&(ownerMode||moneySales))||(active==='self'&&(ownerMode||self25Sales))||(active==='future'&&(ownerMode||future25Sales))||(active==='choice'&&(ownerMode||choice25Sales))||(active==='work'&&(ownerMode||work25Sales)))){
+      if(moneyForm)moneyForm.wrap.hidden=true;
+      return;
+    }
+    if(!moneyForm){
+      const wrap=elem('div','moment-pair-dates moment-money-form');
+    function makeDateField(caption,initial=''){
+      const input=elem('input','moment-money-date');input.type='text';input.inputMode='numeric';
+      input.placeholder='ДД.ММ.ГГГГ';input.maxLength=10;input.autocomplete='off';input.spellcheck=false;
+      input.value=initial;
+      input.addEventListener('beforeinput',event=>{
+        const pos=input.selectionStart;
+        if(event.inputType!=='insertText'||!/^\d$/.test(event.data||'')||input.value.length!==10||pos===null||pos!==input.selectionEnd||pos>=10)return;
+        let at=pos;if(input.value[at]==='.')at++;
+        if(at>=10)return;
+        event.preventDefault();
+        input.setRangeText(event.data,at,at+1,'end');
+        const next=input.value[at+1]==='.'?at+2:at+1;
+        input.setSelectionRange(next,next);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      input.addEventListener('input',()=>{
+        const raw=input.value,pos=input.selectionStart??raw.length;
+        const digits=raw.slice(0,pos).replace(/\D/g,'').length;
+        const formatted=formatDate(raw);
+        if(raw===formatted)return;
+        input.value=formatted;
+        let at=0,seen=0;
+        while(at<formatted.length&&seen<digits){if(/\d/.test(formatted[at]))seen++;at++;}
+        if(formatted[at]==='.')at++;
+        input.setSelectionRange(at,at);
+      });
+      const keepVisible=()=>{
+        if(document.activeElement!==input)return;
+        const viewport=window.visualViewport;
+        const top=viewport?.offsetTop??0,bottom=top+(viewport?.height??window.innerHeight);
+        const bounds=input.getBoundingClientRect();
+        if(bounds.bottom>bottom-24||bounds.top<top+12)input.scrollIntoView({block:'center',behavior:'instant'});
+      };
+      input.addEventListener('focus',()=>{
+        window.visualViewport?.addEventListener('resize',keepVisible);
+        setTimeout(keepVisible,350);
+      });
+      input.addEventListener('blur',()=>window.visualViewport?.removeEventListener('resize',keepVisible));
+      const label=elem('label','moment-money-field',caption);label.append(input);
+      return {input,label};
+    }
+    const birthField=makeDateField('Ваша дата рождения',validDate(pairSelf.value)?pairSelf.value:'');
+    const birth=birthField.input,label=birthField.label;
+    const modeTitle=elem('div','moment-money-caption','На какой период сделать расчёт?');
+    const modes=elem('div','moment-money-modes');modes.setAttribute('role','group');modes.setAttribute('aria-label','Период расчёта');
+    const current=elem('button','moment-money-mode','Текущий период');
+    const event=elem('button','moment-money-mode','Дата события');
+    current.type=event.type='button';modes.append(current,event);
+    const dateField=makeDateField('Дата события');
+    const date=dateField.input;dateField.label.hidden=true;
+    let period='now';
+      const invalidate=()=>{
+        loveRequestVersion++;closeLovePanels();
+        list.querySelectorAll('.moment-inline-answer').forEach(card=>card.replaceChildren());
+      };
+      const choosePeriod=value=>{
+        period=value;current.setAttribute('aria-pressed',String(value==='now'));event.setAttribute('aria-pressed',String(value==='date'));
+        dateField.label.hidden=value!=='date';invalidate();
+      };
+      current.addEventListener('click',()=>choosePeriod('now'));event.addEventListener('click',()=>choosePeriod('date'));
+      birth.addEventListener('input',invalidate);date.addEventListener('input',invalidate);
+      wrap.append(label,modeTitle,modes,dateField.label,elem('div','moment-money-caption','Выберите вопрос ниже.'));
+      pairWrap.after(wrap);
+      moneyForm={wrap,birth,date,current,event,getPeriod:()=>period};
+      choosePeriod('now');
+    }
+    moneyForm.wrap.hidden=false;
+  }
+  function moscowDate(){
+    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+    return parts.year+'-'+parts.month+'-'+parts.day;
+  }
+  async function toggleMoneySale(q,item,body,trigger){
+    if(ownerMode||!moneyForm||!(q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
+    const {birth,date}=moneyForm,period=moneyForm.getPeriod(),today=moscowDate();
+    if(!validDate(birth.value)||isoDate(birth.value)>today){birth.scrollIntoView({block:'center',behavior:'smooth'});birth.focus();return;}
+    if(period==='date'&&(!validDate(date.value)||isoDate(date.value)<today)){date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;}
+    const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;
+    const version=++loveRequestVersion;if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
+    const self=birth.value,asOf=period==='date'?isoDate(date.value):today;
+    const slot=elem('div','moment-paid-purchase');body.append(slot);
+    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+    const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),question_date:asOf};
+    try{
+      const {showInlinePurchase}=await import(walletClientUrl);
+      if(version!==loveRequestVersion||!slot.isConnected)return;
+      await showInlinePurchase(itemForSale,slot,(material,entitlement)=>{
+        if(version!==loveRequestVersion||!slot.isConnected)return;
+        const answer=material.sections.flatMap(s=>s.paragraphs||[]).join('\n\n');
+        if(!answer.trim()){slot.replaceChildren(elem('p','moment-answer-error','Ответ сохранён. Открой его в личном кабинете.'));return;}
+        renderMomentAnswer(body,q,answer,self,asOf.split('-').reverse().join('.'),entitlement);
+      });
+    }catch(_){if(version===loveRequestVersion&&slot.isConnected)slot.replaceChildren(elem('p','moment-answer-error','Не удалось открыть покупку. Попробуй ещё раз.'));}
+  }
+
+  function toggleSelfOwner(q,item,body,trigger){
+    if(!ownerMode||!moneyForm)return;
+    const {birth,date,current,event}=moneyForm, period=moneyForm.getPeriod();
+    if(!validDate(birth.value)){birth.focus();return;}
+    if(period==='date'&&!validDate(date.value)){date.focus();return;}
+    const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;loveRequestVersion++;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
+    const version=loveRequestVersion, result=elem('div',''),note=elem('p','moment-answer-loading','Только для владельца');
+    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
+    submit.addEventListener('click',async()=>{
+      if(!ownerMode||submit.disabled||version!==loveRequestVersion)return;
+      if(!validDate(birth.value)||(period==='date'&&!validDate(date.value))){note.textContent='Проверь даты.';return;}
+      submit.disabled=true;birth.disabled=true;date.disabled=true;current.disabled=true;event.disabled=true;
+      note.textContent='Идёт расчёт и подготовка ответа…';result.replaceChildren();
+      try{
+        const response=await fetch('./self-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:period==='date'?isoDate(date.value):null})});
+        const data=await response.json();
+        if(version!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||data.question_id!==q.id||typeof data.answer!=='string')throw Error('ANSWER');
+        note.textContent='Только для владельца';
+        const answer=data.answer.trim();
+        const periodLabel=period==='date'?date.value:'Текущий период';
+        renderMomentAnswer(result,q,answer,birth.value,periodLabel);
+      }catch(_){note.textContent='Не удалось получить ответ. Проверь даты и попробуй ещё раз.';}
+      finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
+    });
+    body.append(submit,note,result);
+    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+  }
+
+  function toggleFutureOwner(q,item,body,trigger){
+    if(!ownerMode||!moneyForm)return;
+    const {birth,date,current,event}=moneyForm, period=moneyForm.getPeriod();
+    if(!validDate(birth.value)){birth.focus();return;}
+    if(period==='date'&&!validDate(date.value)){date.focus();return;}
+    const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;loveRequestVersion++;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
+    const version=loveRequestVersion, result=elem('div',''),note=elem('p','moment-answer-loading','Только для владельца');
+    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
+    submit.addEventListener('click',async()=>{
+      if(!ownerMode||submit.disabled||version!==loveRequestVersion)return;
+      if(!validDate(birth.value)||(period==='date'&&!validDate(date.value))){note.textContent='Проверь даты.';return;}
+      submit.disabled=true;birth.disabled=true;date.disabled=true;current.disabled=true;event.disabled=true;
+      note.textContent='Идёт расчёт и подготовка ответа…';result.replaceChildren();
+      try{
+        const response=await fetch('./future-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:period==='date'?isoDate(date.value):null})});
+        const data=await response.json();
+        if(version!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||data.question_id!==q.id||typeof data.answer!=='string')throw Error('ANSWER');
+        note.textContent='Только для владельца';
+        const answer=data.answer.trim();
+        const periodLabel=period==='date'?date.value:'Текущий период';
+        renderMomentAnswer(result,q,answer,birth.value,periodLabel);
+      }catch(_){note.textContent='Не удалось получить ответ. Проверь даты и попробуй ещё раз.';}
+      finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
+    });
+    body.append(submit,note,result);
+    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+  }
+
+  function toggleWorkOwner(q,item,body,trigger){
+    if(!ownerMode||!moneyForm)return;
+    const {birth,date,current,event}=moneyForm, period=moneyForm.getPeriod();
+    if(!validDate(birth.value)){birth.focus();return;}
+    if(period==='date'&&!validDate(date.value)){date.focus();return;}
+    const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;loveRequestVersion++;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
+    const version=loveRequestVersion, result=elem('div',''),note=elem('p','moment-answer-loading','Только для владельца');
+    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
+    submit.addEventListener('click',async()=>{
+      if(!ownerMode||submit.disabled||version!==loveRequestVersion)return;
+      if(!validDate(birth.value)||(period==='date'&&!validDate(date.value))){note.textContent='Проверь даты.';return;}
+      submit.disabled=true;birth.disabled=true;date.disabled=true;current.disabled=true;event.disabled=true;
+      note.textContent='Идёт расчёт и подготовка ответа…';result.replaceChildren();
+      try{
+        const response=await fetch('./work-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:period==='date'?isoDate(date.value):null})});
+        const data=await response.json();
+        if(version!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||data.question_id!==q.id||typeof data.answer!=='string')throw Error('ANSWER');
+        note.textContent='Только для владельца';
+        const answer=data.answer.trim();
+        const periodLabel=period==='date'?date.value:'Текущий период';
+        renderMomentAnswer(result,q,answer,birth.value,periodLabel);
+      }catch(_){note.textContent='Не удалось получить ответ. Проверь даты и попробуй ещё раз.';}
+      finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
+    });
+    body.append(submit,note,result);
+    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+  }
+
+  function toggleChoiceOwner(q,item,body,trigger){
+    if(!ownerMode||!moneyForm)return;
+    const {birth,date,current,event}=moneyForm, period=moneyForm.getPeriod();
+    if(!validDate(birth.value)){birth.focus();return;}
+    if(period==='date'&&!validDate(date.value)){date.focus();return;}
+    const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;loveRequestVersion++;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
+    const version=loveRequestVersion, result=elem('div',''),note=elem('p','moment-answer-loading','Только для владельца');
+    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
+    submit.addEventListener('click',async()=>{
+      if(!ownerMode||submit.disabled||version!==loveRequestVersion)return;
+      if(!validDate(birth.value)||(period==='date'&&!validDate(date.value))){note.textContent='Проверь даты.';return;}
+      submit.disabled=true;birth.disabled=true;date.disabled=true;current.disabled=true;event.disabled=true;
+      note.textContent='Идёт расчёт и подготовка ответа…';result.replaceChildren();
+      try{
+        const response=await fetch('./choice-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:period==='date'?isoDate(date.value):null})});
+        const data=await response.json();
+        if(version!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||data.question_id!==q.id||typeof data.answer!=='string')throw Error('ANSWER');
+        note.textContent='Только для владельца';
+        const answer=data.answer.trim();
+        const periodLabel=period==='date'?date.value:'Текущий период';
+        renderMomentAnswer(result,q,answer,birth.value,periodLabel);
+      }catch(_){note.textContent='Не удалось получить ответ. Проверь даты и попробуй ещё раз.';}
+      finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
+    });
+    body.append(submit,note,result);
+    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+  }
+
+  function toggleMoneyPilot(q,item,body,trigger){
+    if(!ownerMode||!moneyForm)return;
+    const {birth,date,current,event}=moneyForm;
+    const period=moneyForm.getPeriod();
+    if(!validDate(birth.value)){birth.focus();return;}
+    if(period==='date'&&!validDate(date.value)){date.focus();return;}
+    const wasOpen=!body.hidden;
+    closeLovePanels();openLoveId=null;loveRequestVersion++;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;
+    body.replaceChildren();
+    body.classList.add('moment-money-form');
+    const requestVersion=loveRequestVersion;
+    const result=elem('div','');
+    const note=elem('p','moment-answer-loading','Только для владельца');
+    note.setAttribute('role','status');
+    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
+    submit.addEventListener('click',async()=>{
+      if(!ownerMode||submit.disabled||requestVersion!==loveRequestVersion)return;
+      if(!validDate(birth.value)){note.textContent='Введи корректную дату рождения.';birth.focus();return;}
+      if(period==='date'&&!validDate(date.value)){note.textContent='Введи корректную дату события.';date.focus();return;}
+      const birthValue=isoDate(birth.value),purchaseDate=period==='date'?isoDate(date.value):null;
+      submit.disabled=true;birth.disabled=true;date.disabled=true;current.disabled=true;event.disabled=true;
+      note.textContent='Идёт расчёт и подготовка ответа…';result.replaceChildren();
+      try{
+        const response=await fetch('./money-owner-test.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:birthValue,purchase_date:purchaseDate,event_date:purchaseDate})});
+        const data=await response.json();
+        if(requestVersion!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||data.question_id!==q.id||typeof data.answer!=='string'||!data.answer.trim()){
+          note.textContent=data?.error==='ENGINE_NOT_READY'?'Серверный расчёт пока не установлен.':data?.error==='INVALID_DATE'?'Проверь дату рождения и дату покупки.':data?.error==='OWNER_LOGIN_REQUIRED'?'Войди в аккаунт владельца.':'Не удалось получить ответ. Попробуй ещё раз.';
+          return;
+        }
+        note.textContent='Тест владельца';
+        const formatted=data.answer.trim().replace(/\s*[:—–]\s*/g,' - ');
+        const paragraphs=formatted.split(/\n\s*\n/);
+        const answer=paragraphs.length>2?paragraphs[0]+'\n\n'+paragraphs.slice(1).join(' '):formatted;
+        const periodLabel=period==='date'?date.value:'Текущий период';
+        renderMomentAnswer(result,q,answer,birth.value,periodLabel);
+      }catch(_){note.textContent='Не удалось получить ответ. Попробуй ещё раз.';}
+      finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
+    });
+    body.append(submit,note,result);
+    requestAnimationFrame(()=>{
+      if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});
+    });
+    submit.disabled=true;
+    note.textContent='Проверяю готовность расчёта…';
+    const readiness=async()=>{
+      try{
+        const response=await fetch('./money-owner-test.php',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+        const data=await response.json();
+        if(requestVersion!==loveRequestVersion||!body.isConnected)return;
+        if(response.ok&&(data?.ok===true&&Array.isArray(data?.questions)&&data.questions.some(x=>x.id===q.id))){
+          note.textContent='Тест владельца. Расчёт готов.';submit.disabled=false;return;
+        }
+        note.textContent=data?.stage==='engine'?'Серверный модуль не установлен.':data?.stage==='calculation'?'Расчёт пока не готов.':'Не удалось проверить доступ владельца.';
+      }catch(_){note.textContent='Не удалось проверить готовность расчёта.';}
+      const retry=elem('button','moment-answer-retry','Проверить готовность');retry.type='button';
+      retry.addEventListener('click',()=>{retry.remove();note.textContent='Проверяю готовность расчёта…';void readiness();});
+      note.after(retry);
+    };
+    void readiness();
+  }
   function renderQuestions(){
     const found=filtered(),cat=catalog.categories.find(c=>c.id===active);
     resultsTitle.textContent=cat?cat.title:"Все вопросы";
     showPairEntry();
+    showMoneyEntry();
     resultsMsg.textContent=found.length?found.length+" вопросов":"Вопросов не найдено";
     showAll.hidden=true;
     clear.hidden=!search.value;
@@ -297,6 +684,8 @@
     list.replaceChildren();
     found.slice(0,visibleCount).forEach((q,i)=>{
       const b=elem("button","question-entry moment-soon-question");
+      b.dataset.questionId=q.id;
+      if(q.id===linkedQuestionId){b.setAttribute("aria-current","true");b.style.outline="2px solid currentColor";b.style.outlineOffset="2px";}
       b.type="button";
       // Still no public purchase or paid answer. A verified site owner may review
       // the chosen item in the separate protected editor; everyone else sees
@@ -307,7 +696,49 @@
         elem("span","question-name",q.title),
         elem("span","moment-question-chevron","›")
       );
-      if((ownerMode||loveSales) && q.category==='love' && q.mode==='partner'){
+      if(q.category==='men'){b.classList.add(menSaleIds.has(q.id)?'men-question-ready':'men-question-closed');}
+      if(q.category==='men'&&!menSaleIds.has(q.id)){
+        const status=b.querySelector('.moment-question-chevron');
+        if(status){status.textContent='В разработке';status.classList.add('men-question-development');}
+      }
+      if((ownerMode||work25Sales)&&q.category==='work'){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        
+        b.addEventListener('click',()=>{if(ownerMode)toggleWorkOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
+        item.append(b,body);list.append(item);
+    }else if((ownerMode||choice25Sales)&&q.category==='choice'){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        
+        b.addEventListener('click',()=>{if(ownerMode)toggleChoiceOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
+        item.append(b,body);list.append(item);
+    }else if((ownerMode||future25Sales)&&q.category==='future'){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        
+        b.addEventListener('click',()=>{if(ownerMode)toggleFutureOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
+        item.append(b,body);list.append(item);
+    }else if((ownerMode||self25Sales)&&q.category==='self'){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        
+        b.addEventListener('click',()=>{if(ownerMode)toggleSelfOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
+        item.append(b,body);list.append(item);
+    }else if((ownerMode&&q.category==='money') || (moneySales&&q.id==='money-001') || (money25Sales&&q.category==='money')){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        b.addEventListener('click',()=>{if(ownerMode)toggleMoneyPilot(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
+        item.append(b,body);list.append(item);
+      }else if((q.category==='men'&&!ownerMode&&!menSaleIds.has(q.id))||(q.category==='family'&&!ownerMode&&!familySaleIds.has(q.id))){
+        b.addEventListener('click',()=>showComingSoon(q.title));
+        list.append(b);
+      }else if(((q.category==='love'&&(ownerMode||loveSales))||(q.category==='men'&&(ownerMode||menSaleIds.has(q.id)))||(q.category==='family'&&(ownerMode||familySaleIds.has(q.id)))) && q.mode==='partner'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');
         body.hidden=true;
@@ -355,29 +786,68 @@
     if(typeof dialog.showModal==="function")dialog.showModal();
     else alert("Вопрос в разработке. Покупка пока недоступна.");
   }
+  // Bound catalogue reads, including JSON decoding; never cancel or retry purchases.
+  async function catalogJson(url,options={},timeout=12000){
+    const controller=typeof AbortController==='function'?new AbortController():null;
+    let timer;
+    try{
+      const request=(async()=>{
+        const response=await fetch(url,{...options,...(controller?{signal:controller.signal}:{})});
+        if(!response.ok)throw Error('CATALOG_HTTP_'+response.status);
+        return await response.json();
+      })();
+      const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
+        reject(Error('CATALOG_TIMEOUT'));
+        if(controller)controller.abort();
+      },timeout);});
+      return await Promise.race([request,deadline]);
+    }finally{clearTimeout(timer);}
+  }
+  function catalogNotice(message){
+    if(!catalogStatus)return;
+    const text=catalogStatus.querySelector('p');
+    if(text)text.textContent=message;
+    catalogStatus.hidden=false;
+  }
+  let salesCheckFailed=false;
   async function verifySales(){
     try{
-      const response=await fetch('./sales-status.php',{cache:'no-store',credentials:'same-origin'});
-      const status=await response.json();
-      loveSales=response.ok&&status?.ok===true&&status?.love===true;
-    }catch(_){loveSales=false;}
+      const status=await catalogJson('./sales-status.php',{cache:'no-store',credentials:'same-origin'});
+      loveSales=status?.ok===true&&status?.love===true;
+      menSaleIds=new Set(status?.ok===true&&Array.isArray(status.men_ids)?status.men_ids:[]);
+      familySaleIds=new Set(status?.ok===true&&Array.isArray(status.family_ids)?status.family_ids:[]);
+      choice25Sales=status?.ok===true&&status?.choice25===true;
+      work25Sales=status?.ok===true&&status?.work25===true;
+      moneySales=status?.ok===true&&status?.money===true;
+      money25Sales=status?.ok===true&&status?.money25===true;
+      self25Sales=status?.ok===true&&status?.self25===true;
+      future25Sales=status?.ok===true&&status?.future25===true;
+      if(status?.ok!==true)throw Error('CATALOG_STATUS');
+      salesCheckFailed=false;
+      if(catalogStatus)catalogStatus.hidden=true;
+    }catch(_){
+      salesCheckFailed=true;
+      menSaleIds=new Set();
+      familySaleIds=new Set();
+      choice25Sales=false;
+      work25Sales=false;
+      catalogNotice('Не удалось проверить доступ к ответам. Нажми «Повторить загрузку».');
+    }
     finally{
       salesChecked=true;
-
+      const note=document.querySelector('.moment-preview-status');
       if(catalog){
         updateTopicLabels();
-        if(active==='love'&&!panel.hidden&&!ownerMode)renderQuestions();
+        if(['love','money','self','future'].includes(active)&&!panel.hidden)renderQuestions();
       }
     }
   }
   async function verifyOwner(){
     try{
-      const response=await fetch("./owner-ai.php",{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
-      if(!response.ok)return;
-      const result=await response.json();
+      const result=await catalogJson("./owner-ai.php",{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
       if(result?.ok===true&&result?.owner===true&&result?.question_count===300){
         ownerMode=true;
-        if(catalog&&active&&!panel.hidden)renderQuestions();
+        if(catalog){updateTopicLabels();if(active&&!panel.hidden)renderQuestions();}
       }
     }catch(_){
       // The public catalogue remains viewable; never grant owner access on errors.
@@ -391,11 +861,14 @@
   showMore.addEventListener("click",()=>{if(active){visibleCount+=25;renderQuestions();}});
   search.addEventListener("input",()=>{if(catalog&&active){visibleCount=25;renderQuestions();}});
   clear.addEventListener("click",()=>{search.value="";visibleCount=25;if(catalog&&active)renderQuestions();search.focus();});
+  const linkedQuestionId=new URLSearchParams(location.search).get("question")||"";
+  function resolveQuestionLink(data,id){
+    if(!/^[a-z0-9-]{1,60}$/.test(id))return null;
+    return data.questions.find(q=>q.id===id)||null;
+  }
   async function start(){
     try{
-      const response=await fetch("./questions.json?v=1",{cache:"no-store"});
-      if(!response.ok)throw Error("catalog response "+response.status);
-      const data=await response.json();
+      const data=await catalogJson("./questions.json?v=work-interview-day-20261216",{cache:"no-store"});
       if(!Array.isArray(data.categories)||data.categories.length!==12||!Array.isArray(data.questions)||data.questions.length!==300)throw Error("catalog incomplete");
       const seen=new Set();
       for(const q of data.questions){
@@ -407,16 +880,33 @@
       void verifyOwner();
       void verifySales();
       if(catalogStatus)catalogStatus.hidden=true;
-      const topic=new URLSearchParams(location.search).get("category");
+      const linked=resolveQuestionLink(data,linkedQuestionId);
+      const topic=linked?linked.category:new URLSearchParams(location.search).get("category");
       if(topic&&data.categories.some(c=>c.id===topic)){
         selectTopic(topic);
+        if(linked){
+          // Navigate only: the normal question button still controls access and purchase.
+          const index=data.questions.filter(q=>q.category===topic).findIndex(q=>q.id===linked.id);
+          if(index>=visibleCount){visibleCount=index+1;renderQuestions();}
+          requestAnimationFrame(()=>{
+            const target=Array.from(list.querySelectorAll("[data-question-id]")).find(b=>b.dataset.questionId===linked.id);
+            if(target)target.scrollIntoView({behavior:"auto",block:"center"});
+          });
+        }
       }
     }catch(error){
       // The static 300-question catalog stays accessible even if JS/JSON fails.
-      if(catalogStatus)catalogStatus.hidden=false;
+      catalogNotice('Не удалось обновить каталог. Темы и названия всех 300 вопросов доступны ниже.');
       console.error("NUMI_MOMENT_CATALOG",error);
     }
   }
-  if(catalogRetry)catalogRetry.addEventListener("click",()=>{catalogStatus.hidden=true;void start();});
+  if(catalogRetry)catalogRetry.addEventListener("click",async()=>{
+    if(catalogRetry.disabled)return;
+    catalogRetry.disabled=true;
+    try{
+      if(catalog){if(catalogStatus)catalogStatus.hidden=true;await verifySales();void verifyOwner();}
+      else await start();
+    }finally{catalogRetry.disabled=false;}
+  });
   void start();
 })();

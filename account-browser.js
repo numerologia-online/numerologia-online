@@ -162,12 +162,12 @@
       throw new Error(message);
     }
     if(['register','login','telegram'].includes(action) && document.cookie.includes('numi_partner_hint=1')) {
-      fetch('/api/numi-partners.php?action=bind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
-    }
-    return json;
+    fetch('/api/numi-partners.php?action=bind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
   }
+  return json;
+}
 
-  const html = [
+const html = [
     '<section id="numi-account-entry" class="numi-account-entry" aria-label="Регистрация и вход">',
       '<div id="numi-account-guest">',
         '<h3>Сохраните свои покупки</h3>',
@@ -304,7 +304,7 @@
   const methodGroup=document.createElement("fieldset");methodGroup.className="numi-wallet-payment-methods";methodGroup.hidden=true;
   const telegramCheckout=isTelegram()||
     Boolean(window.Telegram?.WebApp?.platform && window.Telegram.WebApp.platform!=="unknown");
-  const paymentMethods=[["bank_card","Картой"],["sbp","СБП"]];
+  const paymentMethods=[["bank_card","Картой российского банка"],["yoo_money","ЮMoney"]];
   const methodRadios=paymentMethods.map(([value,label],index)=>{
     const choice=document.createElement("label"),input=document.createElement("input");
     input.type="radio";input.name="numi-wallet-payment-method";input.value=value;input.checked=index===0;
@@ -788,7 +788,7 @@
     const plans=Array.isArray(response?.club_plans)&&response.club_plans.length===3;
     const planAccount=current?.id;
     if(plans||document.getElementById('numi-club-plan-list')?.dataset.initialized){
-      void import('/club-plans.js?v=20261215-new-period').then(m=>{
+      void import('/club-plans.js?v=20261218-vpn-notice').then(m=>{
         if(current?.id!==planAccount)return;
         m.renderClubPlans(response?{...response,linked_receipt_email:current?.email_verified===true?current.email:null,saved_receipt_email:savedReceipt(planAccount)}:response,{request,accountId:planAccount,onPaid:async()=>{
           await refreshWalletBadge();void refreshReferral(true);window.dispatchEvent(new Event('numi:club-activated'));
@@ -961,7 +961,7 @@
       const response=await request("wallet_status");
       if(typeof response.test!=="boolean")throw new Error("UNKNOWN_WALLET_MODE");
       walletMode=response.test?"test":"live";
-      ownerSmartCheckout=walletMode==="live"&&response.owner_smart_checkout===true;
+      ownerSmartCheckout=false;
       const nextSavedMethod=typeof response.saved_method_version==="string"&&topupIdValid(response.saved_method_version)?response.saved_method_version:null;
       if(nextSavedMethod!==savedMethodVersion)savedInput.checked=false;
       savedMethodVersion=nextSavedMethod;
@@ -969,7 +969,7 @@
       updateTopupAction();
       pay.disabled=topupSubmitting;
       if(telegramExternal)scheduleExternalPayment();
-      methodGroup.hidden=walletMode!=="live"||ownerSmartCheckout;
+      methodGroup.hidden=walletMode!=="live";
       receiptLabel.hidden=walletMode!=="live";
       receiptInput.required=walletMode==="live";
       testNote.textContent=walletMode==="test"?"Тестовый режим · без настоящих списаний":ownerSmartCheckout?"Способ оплаты можно выбрать на странице ЮKassa. Доступны карты Белкарт, АПРА, Корти Милли, Express Pay и карты «Мир» поддерживаемых банков.":"Оплата через ЮKassa · картой или СБП";

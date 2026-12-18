@@ -438,7 +438,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code='club_month'
                   AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
-                  AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')");
+                  AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus')");
             $q->execute([$account['id']]);
             $result['club_expires_at']=$q->fetchColumn()?:null;
             $periods=$db->prepare("SELECT e.product_code,MAX(e.expires_at) AS expires_at
@@ -446,7 +446,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                 WHERE e.account_id=? AND e.product_code IN ('club_month','school_week')
                   AND e.status='active' AND o.status='paid'
-                  AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')
+                  AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
                 GROUP BY e.product_code");
             $periods->execute([$account['id']]);
             $byPeriod=[];
@@ -491,7 +491,13 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 ORDER BY credited_at DESC,id DESC LIMIT 1");
             $mail->execute([$account['id']]);
             $result['receipt_email_suggestion']=$mail->fetchColumn()?:null;
-            $result['payment_methods']=['bank_card','sbp'];
+            $result['payment_methods']=['bank_card','yoo_money'];
+            $result['owner_smart_checkout']=true;
+            $savedMethod=$db->prepare("SELECT source_order_id FROM numi_subscription_settings
+                WHERE account_id=? AND product_code='wallet_saved_method'
+                AND payment_method_id IS NOT NULL AND cancelled_at IS NULL");
+            $savedMethod->execute([$account['id']]);
+            $result['saved_method_version']=$savedMethod->fetchColumn()?:null;
             naReply(200,$result);
         }
         // Card subscription payments require separate, recorded consent.
@@ -508,7 +514,10 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             if(!is_string($code)||($plan!==null&&$code!=='club_month'))throw new InvalidArgumentException('INVALID_SUBSCRIPTION');
             $email=naRealWalletReceiptEmail($body['receipt_email']??null);
             $key=naWalletKey($body['request_key']??null);
-            $payment=naLiveSubscriptionStart($db,$account,$config,$code,$email,$key,null,$plan,$auto);
+            $method=$body['payment_method']??'bank_card';
+            if(!in_array($method,['bank_card','yoo_money'],true))throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
+            if($method==='yoo_money'&&($plan===null||$auto))throw new InvalidArgumentException('REAL_SUBSCRIPTION_INVALID_MODE');
+            $payment=naLiveSubscriptionStart($db,$account,$config,$code,$email,$key,null,$plan,$auto,null,$method);
             naReply(200,array_merge(['ok'=>true,'test'=>false],$payment));
         }
         if($action==='subscription_status'){
@@ -539,16 +548,14 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
         if($action==='wallet_quote'){
             $input=$body['item']??null;
             if(!is_array($input))throw new InvalidArgumentException('INVALID_ITEM');
+            $input=naRepeatPrepareInput($db,$account,$input);
             require_once __DIR__.'/fulfillment.php';
             $ready=static function(array $item):bool{
                 if(($item['kind']??null)==='subscription')return true;
+                if(($item['product_code']??null)==='redflag_question')$item['resource_id']=naRepeatBase((string)$item['resource_id']);
                 if(($item['product_code']??null)==='moment_question'){
                     require_once __DIR__.'/moment-love-paid.php';
                     return momPaidReady($item);
-                }
-                if(($item['product_code']??null)==='redflag_question'&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',(string)($item['resource_id']??''))){
-                    require_once __DIR__.'/money-editor-live.php';
-                    return meReady((string)$item['resource_id']);
                 }
                 // Native family answers are generated only on wallet_buy, never on quote.
                 if(($item['product_code']??null)==='redflag_question'
@@ -592,13 +599,23 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 catch(Throwable $e){return false;}
             };
             $data=naRealWalletQuote($db,$account,$input,$ready);
+            if(($data['product_code']??null)==='moment_question'){
+                require_once __DIR__.'/moment-love-paid.php';
+                $data=momClubGiftQuote($db,$account,$data);
+            }
+            if(($data['product_code']??null)==='club_month'){
+                require_once __DIR__.'/moment-love-paid.php';
+                $data['club_gift_owner_preview']=naTestOwner($account);
+                $data['club_gift_remaining']=$data['club_gift_owner_preview']?0:momClubGiftRemaining($db,$account);
+                $data['club_gift_limit']=momClubGiftLimit($account);
+            }
             $entitlement=null;
             if($data['owned'] && $data['kind']!=='subscription'){
                 $q=$db->prepare("SELECT e.id,e.expires_at FROM numi_entitlements e
                     JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
                     WHERE e.account_id=? AND e.product_code=? AND e.resource_id=?
                       AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
-                      AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
+                      AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')
                     ORDER BY o.created_at DESC LIMIT 1");
                 $q->execute([$account['id'],$data['product_code'],$data['resource_id']]);
                 $ownedRow=$q->fetch(PDO::FETCH_ASSOC);
@@ -624,11 +641,28 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 throw new InvalidArgumentException('INVALID_TOPUP_AMOUNT');
             $method=naRealPaymentMethod($body['payment_method']??null);
             $key=naWalletKey($body['request_key']??null);
+            $smart=($body['owner_smart_checkout']??false)===true;
+            if($smart && $method!=='bank_card')
+                throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
+            $savedVersion=$body['saved_method_version']??null;
+            $savedId=null;
+            if($savedVersion!==null){
+                if(!$smart || !is_string($savedVersion) || preg_match('/^[a-f0-9-]{36}$/iD',$savedVersion)!==1)
+                    throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
+                $lookup=$db->prepare("SELECT payment_method_id FROM numi_subscription_settings
+                    WHERE account_id=? AND product_code='wallet_saved_method'
+                    AND source_order_id=? AND cancelled_at IS NULL");
+                $lookup->execute([$account['id'],$savedVersion]);
+                $savedId=$lookup->fetchColumn();
+                if(!is_string($savedId) || preg_match('/^[A-Za-z0-9-]{1,191}$/D',$savedId)!==1)
+                    throw new RuntimeException('REAL_SAVED_METHOD_UNAVAILABLE');
+            }
+            if($smart)$key=($savedId===null?'smart-':'saved-').substr(hash('sha256',$key),0,58);
             // Strictly fail before any payment initiation until legal fiscalization
             // of a wallet topup is actually supported by the configured provider.
             $email=naRealWalletReceiptEmail($body['receipt_email']??null);
             $receipt=naRealReviewedTopupReceipt($db,$account,$rub*100,$email,$config);
-            $payment=naRealWalletCreatePayment($db,$account,$config,$rub,$key,$method,$email,$receipt);
+            $payment=naRealWalletCreatePayment($db,$account,$config,$rub,$key,$method,$email,$receipt,null,$smart,$savedId);
             naReply(200,array_merge(['ok'=>true,'test'=>false],$payment));
         }
         if($action==='wallet_sync'){
@@ -643,10 +677,11 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             $input=$body['item']??null;
             if(!is_array($input))throw new InvalidArgumentException('INVALID_ITEM');
             $key=naWalletKey($body['request_key']??null);
+            $input=naRepeatPrepareInput($db,$account,$input,$key);
             if(($input['product_code']??null)==='moment_question'){
                 require_once __DIR__.'/moment-love-paid.php';
                 $confirmed=$body['expected_price_kopeks']??null;
-                if(!is_int($confirmed)||$confirmed<1)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+                if(!is_int($confirmed)||$confirmed<0)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(function_exists('set_time_limit'))@set_time_limit(125);
                 $result=momPaidPurchase($db,$account,$config,$input,$key,$confirmed);
                 naReply(200,array_merge(['ok'=>true,'test'=>false],$result));
@@ -654,10 +689,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             require_once __DIR__.'/fulfillment.php';
             $ready=static function(array $item):bool{
                 if(($item['kind']??null)==='subscription')return true;
-                if(($item['product_code']??null)==='redflag_question'&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',(string)($item['resource_id']??''))){
-                    require_once __DIR__.'/money-editor-live.php';
-                    return meReady((string)$item['resource_id']);
-                }
+                if(($item['product_code']??null)==='redflag_question')$item['resource_id']=naRepeatBase((string)$item['resource_id']);
                 // Native family answers are generated only on wallet_buy, never on quote.
                 if(($item['product_code']??null)==='redflag_question'
                   &&str_starts_with((string)($item['resource_id']??''),'redflag:family:')){
@@ -703,23 +735,18 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             // before any provider call; generate and cache the finished answer
             // BEFORE entering the existing atomic wallet debit transaction.
             $resolved=naCatalogResolve($input,naRealWalletHasAccess($db,$account,'club_month','club'));
-            $confirmed=$body['expected_price_kopeks']??$resolved['price_kopeks'];
+            $confirmed=$body['expected_price_kopeks']??(naRepeatProduct($resolved['product_code'])?null:$resolved['price_kopeks']);
             if(!is_int($confirmed)||$confirmed<1)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+            $split=nrCheckoutSplit($db,(string)$account['id'],$input,(int)$resolved['price_kopeks']);
+            $cashRequired=$split['cash_kopeks'];
             $isRedFlag=($resolved['product_code']??null)==='redflag_question';
             $already=$isRedFlag&&naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id']);
             if(!$already&&$resolved['price_kopeks']>$confirmed)throw new RuntimeException('REAL_PRICE_CHANGED');
             if($isRedFlag&&!$already){
                 if($resolved['availability']!=='FULFILLMENT_NOT_CONNECTED'||!$ready($resolved))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-                if(naRealWalletBalance($db,$account['id'])<(int)$resolved['price_kopeks'])throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
+                if(naRealWalletBalance($db,$account['id'])<$cashRequired)throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
             }
             try{
-            if($isRedFlag&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',(string)$resolved['resource_id'])&&!$already){
-                require_once __DIR__.'/money-editor-live.php';
-                $p=meParse('redflag_question',(string)$resolved['resource_id']);
-                if($p===null)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-                if(function_exists('set_time_limit'))@set_time_limit(125);
-                meEnsure(...$p);
-            }
             if($isRedFlag&&preg_match('/^redflag:(flags|infidelity):/D',(string)$resolved['resource_id'])&&!$already){
                 require_once __DIR__.'/flags-fidelity-live.php';
                 if(function_exists('set_time_limit'))@set_time_limit(125);
@@ -732,7 +759,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!nfEngineInstalled()||!nfSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         nfEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -745,7 +772,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!nlEngineInstalled()||!nlSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         nlEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -758,7 +785,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!niEngineInstalled()||!niSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         niEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -771,7 +798,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!nvEngineInstalled()||!nvSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         nvEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -784,7 +811,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
                 if(!lvlEngineInstalled()||!lvlSupportedPaidResource('redflag_question',(string)$resolved['resource_id']))
                     throw new RuntimeException('REAL_MATERIAL_NOT_READY');
                 if(!naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id'])){
-                    if(naRealWalletBalance($db,$account['id']) >= (int)$resolved['price_kopeks']){
+                    if(naRealWalletBalance($db,$account['id']) >= $cashRequired){
                         if(function_exists('set_time_limit'))@set_time_limit(125);
                         lvlEnsurePaidResource((string)$resolved['resource_id']);
                     }
@@ -794,7 +821,15 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             // Confirm the actual finished material before debit, including in the transaction.
             $material=null;
             if($isRedFlag){
-                try{$material=naMaterialBuild('redflag_question',(string)$resolved['resource_id']);
+                try{
+                    $resource=(string)$resolved['resource_id'];
+                    if(naRepeatToken($resource)!==null){
+                        $material=naRepeatRead('redflag_question',$resource);
+                        if($material===null){
+                            if($already)throw new RuntimeException('MATERIAL_NOT_READY');
+                            $material=naRepeatSave('redflag_question',$resource,naRepeatRedFlagBuild($resource));
+                        }
+                    }else $material=naMaterialBuild('redflag_question',$resource);
                     if(empty($material['sections']))throw new RuntimeException('EMPTY_MATERIAL');
                 }catch(Throwable $e){throw new RuntimeException('REAL_MATERIAL_NOT_READY',0,$e);}
                 $ready=static function(array $item):bool{
@@ -818,7 +853,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             'REAL_TOPUP_RECONCILIATION_REQUIRED','REAL_TOPUP_METHOD_CHANGED',
             'REAL_ALREADY_PURCHASED','REAL_INSUFFICIENT_BALANCE','REAL_PRICE_CHANGED',
             'REAL_MATERIAL_NOT_READY','REAL_WALLET_FROZEN',
-            'REAL_RECURRING_NOT_APPROVED','REAL_SUBSCRIPTION_PENDING_REVIEW',
+            'REAL_SAVED_METHOD_UNAVAILABLE','REAL_RECURRING_NOT_APPROVED','REAL_SUBSCRIPTION_PENDING_REVIEW',
             'REAL_SUBSCRIPTION_RECONCILIATION_REQUIRED','REAL_SUBSCRIPTION_CONSENT_REVOKED',
             'CLUB_PLANS_NOT_ENABLED','CLUB_ALREADY_ACTIVE','CLUB_DAY_NO_RENEWAL','REAL_SUBSCRIPTION_ALREADY_AUTO_RENEWING','REAL_SUBSCRIPTION_ORDER_CANCELED',
         ],true))naReply(409,['ok'=>false,'error'=>$e->getMessage()]);
@@ -827,7 +862,7 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
 }
 
 function naRealPaymentMethod(mixed $method): string {
-    if (!is_string($method) || !in_array($method,['bank_card','sbp'],true))
+    if (!is_string($method) || !in_array($method,['bank_card','sbp','yoo_money'],true))
         throw new InvalidArgumentException('REAL_UNSUPPORTED_PAYMENT_METHOD');
     return $method;
 }
@@ -856,7 +891,7 @@ function naRealPaymentReceipt(array $receipt,string $verifiedEmail,int $kopeks):
         throw new RuntimeException('REAL_FISCAL_RECEIPT_NOT_REVIEWED');
     return ['customer'=>['email'=>$verifiedEmail],'items'=>[$item]];
 }
-function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,array $receipt): array {
+function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,array $receipt,bool $smart=false,?string $savedMethodId=null): array {
     $method=naRealPaymentMethod($method);
     $kopeks=(int)($topup['kopeks']??0);
     if ($kopeks<100||$kopeks>10000000)
@@ -864,7 +899,7 @@ function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,
     $id=$topup['id']??null;
     if (!is_string($id)||preg_match('/^[a-f0-9-]{36}$/iD',$id)!==1)
         throw new InvalidArgumentException('INVALID_REAL_TOPUP_ID');
-    return [
+    $payload=[
         'amount'=>['value'=>naStoreAmount($kopeks),'currency'=>'RUB'],
         'capture'=>true,
         'payment_method_data'=>['type'=>$method],
@@ -877,6 +912,16 @@ function naRealPaymentPayload(array $topup,string $method,string $verifiedEmail,
         'metadata'=>['numi_real_wallet_topup'=>$id],
         'receipt'=>naRealPaymentReceipt($receipt,$verifiedEmail,$kopeks),
     ];
+    if($smart){
+        unset($payload['payment_method_data']);
+        if($savedMethodId===null){
+            unset($payload['save_payment_method']);
+        }else{
+            $payload['payment_method_id']=$savedMethodId;
+            unset($payload['confirmation']);
+        }
+    }
+    return $payload;
 }
 function naRealPaymentConfirmationUrl(array $payment): ?string {
     if (($payment['confirmation']['type']??null)!=='redirect')return null;
@@ -946,7 +991,7 @@ function naRealPaymentTransport(array $config,string $idempotenceKey,array $payl
  */
 function naRealWalletCreatePayment(
     PDO $db,array $account,array $config,int $rub,string $requestKey,string $method,
-    mixed $receiptEmail,array $reviewedServerReceipt,?callable $testTransport=null
+    mixed $receiptEmail,array $reviewedServerReceipt,?callable $testTransport=null,bool $smart=false,?string $savedMethodId=null
 ): array {
     naRealWalletRequireLive($config);
     $method=naRealPaymentMethod($method);
@@ -977,7 +1022,7 @@ function naRealWalletCreatePayment(
         }
         if ($topup['status']!=='pending')throw new RuntimeException('REAL_TOPUP_NOT_PENDING');
         // Check receipt before registering the intended method: bad fiscal data must fail closed.
-        $payload=naRealPaymentPayload($topup,$method,$email,$reviewedServerReceipt);
+        $payload=naRealPaymentPayload($topup,$method,$email,$reviewedServerReceipt,$smart,$savedMethodId);
         if ($topup['provider_payment_id']) {
             $db->commit();
             return [
@@ -1006,10 +1051,10 @@ function naRealWalletCreatePayment(
     $response=naRealPaymentTransport(
         $config,naRealPaymentIdempotenceKey($topupId),$payload,$testTransport);
     naRealWalletPaymentVerify($response,$topup,$config);
-    if (($response['payment_method']['type']??$method)!==$method)
+    if (!$smart && ($response['payment_method']['type']??$method)!==$method)
         throw new RuntimeException('REAL_PROVIDER_METHOD_MISMATCH');
     $url=naRealPaymentConfirmationUrl($response);
-    if (($response['status']??null)==='pending' && $url===null)
+    if (($response['status']??null)==='pending' && $url===null && $savedMethodId===null)
         throw new RuntimeException('REAL_PROVIDER_CONFIRMATION_MISSING');
     naRealWalletAttachVerifiedProvider($db,$topup,$response,$config);
     $db->prepare('UPDATE numi_real_wallet_topups SET confirmation_url=? WHERE id=? AND provider_payment_id=?')

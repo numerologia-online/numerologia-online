@@ -296,9 +296,10 @@ function naLiveSubscriptionRecoverUnlinked(
 /** Explicitly consented *initial* purchase, not a wallet top-up. */
 function naLiveSubscriptionStart(
     PDO $db,array $account,array $config,string $code,string $email,string $requestKey,
-    ?callable $testTransport=null,?string $clubPlan=null,bool $autoRenew=true,?callable $testReader=null
+    ?callable $testTransport=null,?string $clubPlan=null,bool $autoRenew=true,?callable $testReader=null,string $paymentMethod='bank_card'
 ): array {
     if(!naLiveRecurringAllowed($config))throw new RuntimeException('REAL_RECURRING_NOT_APPROVED');
+    if(!in_array($paymentMethod,['bank_card','yoo_money'],true)||($paymentMethod==='yoo_money'&&($clubPlan===null||$autoRenew)))throw new InvalidArgumentException('REAL_SUBSCRIPTION_INVALID_MODE');
     if($clubPlan!==null&&!naClubPlansEnabled($config))throw new RuntimeException('CLUB_PLANS_NOT_ENABLED');
     if($clubPlan!==null)naClubPlanAssertConsent(naClubPlan($clubPlan),$autoRenew);
     elseif(!$autoRenew)throw new InvalidArgumentException('REAL_SUBSCRIPTION_CONSENT_REQUIRED');
@@ -306,7 +307,7 @@ function naLiveSubscriptionStart(
     $item=naLiveSubscriptionItem($code,$clubPlan);
     $email=naRealWalletReceiptEmail($email);
     $key=naWalletKey($requestKey);
-    $hash=hash('sha256',json_encode([$autoRenew?'real_subscription_v1':'real_subscription_once_v1',$code,$item['price_kopeks'],$email],JSON_THROW_ON_ERROR));
+    $hash=hash('sha256',json_encode([$autoRenew?'real_subscription_v1':($paymentMethod==='yoo_money'?'real_subscription_yoomoney_v1':'real_subscription_once_v1'),$code,$item['price_kopeks'],$email],JSON_THROW_ON_ERROR));
     // Reconcile an earlier attempt before creating another order or charging again.
     $pending=$db->prepare("SELECT c.id,c.provider_payment_id,c.confirmation_url
         FROM numi_checkouts c JOIN numi_checkout_items i ON i.checkout_id=c.id
@@ -322,7 +323,7 @@ function naLiveSubscriptionStart(
             $previous=naLiveSubscriptionCheckoutData($db,$earlierId,$account['id']);
             $consent=$db->prepare('SELECT version FROM numi_checkout_consents WHERE checkout_id=? AND product_code=?');
             $consent->execute([$earlierId,$code]);$version=$consent->fetchColumn();
-            if((int)$previous['amount_kopeks']!==$item['price_kopeks'] || ($version!==false&&$version!==($autoRenew?'live-subscription-v1':'live-club-once-v1'))){
+            if((int)$previous['amount_kopeks']!==$item['price_kopeks'] || ($version!==false&&$version!==($autoRenew?'live-subscription-v1':($paymentMethod==='yoo_money'?'live-club-yoomoney-v1':'live-club-once-v1')))){
                 if($previous['provider_payment_id']!==null){
                     $oldState=naLiveSubscriptionSync($db,$config,$earlierId,$account['id'],$testReader);
                     if(in_array($oldState['status']??null,['cancelled','canceled','refunded'],true))$earlier=null;
@@ -400,7 +401,7 @@ function naLiveSubscriptionStart(
                 AND product_code=? AND provider='real_subscription' AND status='pending' LIMIT 1");
             $q->execute([$account['id'],$code]);
             if($q->fetchColumn())throw new RuntimeException('REAL_SUBSCRIPTION_PENDING_REVIEW');
-            if($clubPlan==='day'&&naRealWalletHasAccess($db,$account,'club_month','club'))throw new RuntimeException('CLUB_ALREADY_ACTIVE');
+            
             $id=naUuid();$orderId=naUuid();
             $db->prepare('INSERT INTO numi_checkouts
                 (id,account_id,request_key,cart_hash,amount_kopeks) VALUES(?,?,?,?,?)')
@@ -414,7 +415,7 @@ function naLiveSubscriptionStart(
             $db->prepare("INSERT INTO numi_checkout_consents
                 (checkout_id,product_code,consent_at,version,receipt_email)
                 VALUES(?,?,UTC_TIMESTAMP(),?,?)")
-                ->execute([$id,$code,$autoRenew?'live-subscription-v1':'live-club-once-v1',$email]);
+                ->execute([$id,$code,$autoRenew?'live-subscription-v1':($paymentMethod==='yoo_money'?'live-club-yoomoney-v1':'live-club-once-v1'),$email]);
             $db->prepare("INSERT IGNORE INTO numi_subscription_settings
                 (account_id,product_code) VALUES(?,?)")->execute([$account['id'],$code]);
             $pref=$db->prepare("SELECT auto_renew FROM numi_subscription_settings
@@ -477,10 +478,10 @@ function naLiveSubscriptionCreatePayment(
         if(!$state || $state['cancelled_at']!==null)
             throw new RuntimeException('REAL_SUBSCRIPTION_CONSENT_REVOKED');
         $consent=$db->prepare("SELECT receipt_email,version FROM numi_checkout_consents
-            WHERE checkout_id=? AND product_code=? AND version IN ('live-subscription-v1','live-club-once-v1')");
+            WHERE checkout_id=? AND product_code=? AND version IN ('live-subscription-v1','live-club-once-v1','live-club-yoomoney-v1')");
         $consent->execute([$checkoutId,$code]);$first=$consent->fetch(PDO::FETCH_ASSOC);
         $initial=$first!==false;
-        $oneOff=$initial&&$first['version']==='live-club-once-v1';
+        $oneOff=$initial&&in_array($first['version'],['live-club-once-v1','live-club-yoomoney-v1'],true);
         if($code==='club_month'&&(int)$checkout['amount_kopeks']===100&&!$oneOff)throw new RuntimeException('CLUB_DAY_NO_RENEWAL');
         if($initial){
             $replacing=$code==='club_month'&&(bool)$state['auto_renew']&&is_string($state['source_order_id']);
@@ -504,7 +505,7 @@ function naLiveSubscriptionCreatePayment(
             'receipt'=>$receipt,
         ];
         if($initial){
-            $payload['payment_method_data']=['type'=>'bank_card'];
+            $payload['payment_method_data']=['type'=>$first['version']==='live-club-yoomoney-v1'?'yoo_money':'bank_card'];
             $payload['save_payment_method']=!$oneOff;
             $payload['confirmation']=['type'=>'redirect',
                 'return_url'=>naPublicOrigin().'/?account=1&subscription_checkout='.$checkoutId];
@@ -612,7 +613,7 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                 ->execute([naUuid(),$accountId,$fresh['order_id'],$code,$fresh['resource_id'],$expires]);
             if($code==='club_month')nrClubSubscriptionGrant($db,$accountId,$fresh['order_id']);
             $consent=$db->prepare("SELECT receipt_email,consent_at,version FROM numi_checkout_consents
-                WHERE checkout_id=? AND product_code=? AND version IN ('live-subscription-v1','live-club-once-v1')");
+                WHERE checkout_id=? AND product_code=? AND version IN ('live-subscription-v1','live-club-once-v1','live-club-yoomoney-v1')");
             $consent->execute([$checkoutId,$code]);$first=$consent->fetch(PDO::FETCH_ASSOC);
             if($first){
                 $method=$payment['payment_method']??[];

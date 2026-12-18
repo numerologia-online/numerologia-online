@@ -115,11 +115,11 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     if(id==='day')benefit.append(el('span','Без скрытых платежей и автопродления','ncp-day-copy'));
     else benefit.append(el('span','Начислим','ncp-small ncp-credit-label'),el('div',money(plan.bonus_kopeks),'ncp-bonus'),el('span','на бонусный счёт','ncp-small'));
     card.append(benefit);
-    const choose=el('button',id==='day'?'Попробовать':active?(currentClub?.price_kopeks===plan.price_kopeks?'Обновить':'Перейти'):id==='month'?'Подключить':'Выбрать','ncp-button');choose.type='button';choose.setAttribute('aria-expanded','false');
-    choose.disabled=id==='day'&&active;
+    const choose=el('button',active?(currentClub?.price_kopeks===plan.price_kopeks?'Обновить':'Перейти'):id==='day'?'Попробовать':id==='month'?'Подключить':'Выбрать','ncp-button');choose.type='button';choose.setAttribute('aria-expanded','false');
+    choose.disabled=false;
     const form=el('div','','ncp-form');form.hidden=true;form.style.display='none';
     const note=el('p','','ncp-status');note.setAttribute('role','status');
-    if(choose.disabled)choose.title='Клуб уже активен.';
+    
     choose.addEventListener('click',()=>{
       if(host.dataset.busy==='1')return;
       const opening=form.hidden;
@@ -134,16 +134,17 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     const check=el('input');check.type='checkbox';check.checked=plan.recurring;
     const label=el('label','','ncp-renewal');label.append(check,document.createTextNode('Автопродление: '+money(plan.price_kopeks)+' в месяц до отмены. Карту сохраняет ЮKassa. Отключить можно в кабинете.'));
     const pay=el('button','','ncp-button');pay.type='button';
-    const update=()=>{pay.textContent='Оплатить '+money(plan.price_kopeks);};
+    const yoo=el('button','Оплатить через ЮMoney','ncp-button ncp-secondary');yoo.type='button';
+    const update=()=>{pay.textContent='Оплатить картой '+money(plan.price_kopeks);};
     check.addEventListener('change',update);update();
     const wallet=el('button','Оплатить с баланса','ncp-button ncp-secondary');wallet.type='button';
     const canWallet=Number.isSafeInteger(balance)&&balance>=plan.price_kopeks;
     wallet.disabled=!canWallet;
     const perform=async(mode)=>{
       if(host.dataset.busy==='1')return;
-      if(mode==='card'&&(!email.value.trim()||!email.checkValidity())){email.reportValidity();email.focus();return;}
+      if((mode==='card'||mode==='yoo_money')&&(!email.value.trim()||!email.checkValidity())){email.reportValidity();email.focus();return;}
       const renew=mode==='card'&&plan.recurring&&check.checked;
-      host.dataset.busy='1';pay.disabled=wallet.disabled=true;note.textContent='Проверяем и оформляем оплату…';
+      host.dataset.busy='1';pay.disabled=wallet.disabled=yoo.disabled=true;note.textContent='Проверяем и оформляем оплату…';
       let k;
       try{
         const session=await request('session');
@@ -153,7 +154,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
           const result=await request('wallet_buy',{item:{product_code:'club_month',club_plan:id},request_key:k.value,expected_price_kopeks:plan.price_kopeks});
           if(result.test!==false||!result.entitlement_id)throw Error('PURCHASE_UNCONFIRMED');
         }else{
-          const body={product_code:'club_month',club_plan:id,auto_renew_consent:renew,receipt_email:email.value.trim().toLowerCase(),request_key:k.value};
+          const body={product_code:'club_month',club_plan:id,auto_renew_consent:renew,receipt_email:email.value.trim().toLowerCase(),request_key:k.value,payment_method:mode==='yoo_money'?'yoo_money':'bank_card'};
           let result;
           try{result=await request('subscription_checkout',body);}
           catch(e){
@@ -169,14 +170,15 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
         clear(k.key);note.textContent='Оплата подтверждена. Клуб подключён.';
         delete host.dataset.snapshot;host.dataset.busy='0';await onPaid?.();
       }catch(e){note.textContent=message(e);}
-      finally{host.dataset.busy='0';pay.disabled=false;wallet.disabled=!canWallet;}
+      finally{host.dataset.busy='0';pay.disabled=yoo.disabled=false;wallet.disabled=!canWallet;}
     };
     pay.addEventListener('click',()=>void perform('card'));
+    yoo.addEventListener('click',()=>void perform('yoo_money'));
     wallet.addEventListener('click',()=>void perform('wallet'));
     form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)));
-    if(active&&id!=='day')form.append(el('p','После оплаты начнётся новый месяц подписки. Оставшиеся дни прежнего тарифа не переносятся, бонусы сохраняются.','ncp-payment-note'));
-    form.append(email,pay);
-    if(plan.recurring)form.append(label);
+    if(active)form.append(el('p','После оплаты начнётся новый срок выбранного тарифа. Оставшиеся дни прежнего не переносятся. Денежный баланс и бонусы сохраняются.','ncp-payment-note'));
+    form.append(email,pay,yoo);
+    if(plan.recurring){form.append(label,el('p','ЮMoney: разовая оплата без автопродления.','ncp-payment-note'));}
     form.append(wallet);
     form.append(el('p',(canWallet?'Оплата с баланса разовая. '+(autoActive?'После успешной оплаты прежнее автопродление отключится. ':''):'На денежном балансе недостаточно средств. ')+'Бонусы не используются для оплаты подписки.','ncp-payment-note'));
     form.append(note);card.append(choose);grid.append(card);forms.append(form);
