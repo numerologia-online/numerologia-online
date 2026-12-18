@@ -1411,6 +1411,7 @@
     redflag_question: "Вопрос о мужчине",
     yesno_question: "Ответ «Да или нет»",
     moment_question: "300 вопросов обо всём",
+    ariel_question: "Ариэль · ответ",
     year_full: "Полный разбор года",
     life_full: "Полный разбор жизни",
     compatibility_full: "Совместимость",
