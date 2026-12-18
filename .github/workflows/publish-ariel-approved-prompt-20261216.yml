@@ -1,11 +1,5 @@
 name: Publish Ariel and club interface to REG.RU
 on:
-  push:
-    branches: [main]
-    paths:
-      - moment/owner-situation.php
-      - club-plans.js
-      - .github/workflows/publish-ariel-approved-prompt-20261216.yml
   workflow_dispatch:
 permissions:
   contents: read
