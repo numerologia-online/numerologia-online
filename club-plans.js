@@ -102,7 +102,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
   warning.append(arrow,el('strong','Экспериментальный тариф'),el('span','Предложение временное и может завершиться в любой момент. Даже если тариф станет недоступен, начисленные бонусы сохранятся.'));
   const trust=el('p','','ncp-trust');trust.append(el('strong','1 бонус = 1 ₽. '),document.createTextNode('Бонусами можно оплатить до 100% стоимости вопросов и разборов на сайте. Подписку бонусами оплатить нельзя.'));
   const forms=el('div');
-  host.append(style,el('p','Выберите тариф. Все преимущества Клуба доступны в каждом.','ncp-intro'),grid,warning,trust,forms);
+  host.append(style,grid,warning,trust,forms);
   const balance=Number(response.balance_kopeks);
   const currentClub=response.subscriptions?.find(s=>s.product_code==='club_month'&&s.active===true);
   const autoActive=currentClub?.auto_renew===true;
