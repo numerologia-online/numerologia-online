@@ -29,6 +29,6 @@ try {
   foreach($catalog['questions']??[] as $q)if(($q['id']??null)===$id&&($q['category']??null)==='choice'){$question=$q;break;}
   if(!$question||!is_string($question['title']??null))naReply(400,['ok'=>false,'error'=>'INVALID_QUESTION']);
   require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-choice25.php';
-  $answer=momChoiceGenerate($id,$birth,$asOf);
+  $answer=momChoiceGenerate($id,$birth,$asOf,$event!==null&&$event!=='');
   naReply(200,['ok'=>true,'question_id'=>$id,'answer'=>$answer]);
 } catch(Throwable $e){error_log('MOMENT_SELF_OWNER:'.get_class($e));naReply(503,['ok'=>false,'error'=>'TEMPORARILY_UNAVAILABLE']);}
