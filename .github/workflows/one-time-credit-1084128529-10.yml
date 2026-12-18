@@ -2,7 +2,7 @@ name: One-time targeted customer bonus credit
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/one-time-credit-1084128529.yml']
+    paths: ['.github/workflows/one-time-credit-1084128529-10.yml']
 permissions:
   contents: read
 jobs:
