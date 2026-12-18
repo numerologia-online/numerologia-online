@@ -139,7 +139,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     check.addEventListener('change',update);update();
     const wallet=el('button','Оплатить с баланса','ncp-button ncp-secondary');wallet.type='button';
     const canWallet=Number.isSafeInteger(balance)&&balance>=plan.price_kopeks;
-    wallet.disabled=!canWallet;
+    wallet.disabled=false;
     const perform=async(mode)=>{
       if(host.dataset.busy==='1')return;
       if((mode==='card'||mode==='yoo_money')&&(!email.value.trim()||!email.checkValidity())){email.reportValidity();email.focus();return;}
@@ -170,11 +170,14 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
         clear(k.key);note.textContent='Оплата подтверждена. Клуб подключён.';
         delete host.dataset.snapshot;host.dataset.busy='0';await onPaid?.();
       }catch(e){note.textContent=message(e);}
-      finally{host.dataset.busy='0';pay.disabled=yoo.disabled=false;wallet.disabled=!canWallet;}
+      finally{host.dataset.busy='0';pay.disabled=yoo.disabled=false;wallet.disabled=false;}
     };
     pay.addEventListener('click',()=>void perform('card'));
     yoo.addEventListener('click',()=>void perform('yoo_money'));
-    wallet.addEventListener('click',()=>void perform('wallet'));
+    wallet.addEventListener('click',()=>{
+      if(!canWallet){window.alert('Подписку нельзя оплатить бонусными баллами. Для оплаты нужен денежный баланс, карта или ЮMoney.');return;}
+      void perform('wallet');
+    });
     form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)));
     if(active)form.append(el('p','После оплаты начнётся новый срок выбранного тарифа. Оставшиеся дни прежнего не переносятся. Денежный баланс и бонусы сохраняются.','ncp-payment-note'));
     form.append(email,pay,yoo);
