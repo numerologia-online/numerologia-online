@@ -63,9 +63,11 @@ jobs:
           PY
       - name: Commit only matching live source
         run: |
+          git config user.name numi-live-source-sync
+          git config user.email actions@users.noreply.github.com
           git add -- index.html account-browser.js club-plans.js moment/index.html moment/moment.js moment/questions.json moment/owner-situation.php moment/owner-ai.php moment/paid-save.php moment/choice-answer.php account-service/private/club-plans.php account-service/private/moment-love-paid-questions.json account-service/private/moment-choice25.php account-service/private/moment-love-paid.php account-service/private/subscriptions.php account-service/private/wallet-real-payment.php account-service/private/wallet-real.php moment/future-answer.php moment/self-answer.php moment/work-answer.php moment/money-owner-test.php moment/money-owner.php moment/owner-first-answer.php moment/owner-queue.php moment/owner-review.php moment/owner-save.php moment/sales-status.php moment/club-gift-status-20261206.js moment/numi-date-fields-20261206.js account-service/private/moment-family25.php account-service/private/moment-men25.php account-service/private/moment-future25.php account-service/private/moment-future25-questions.json account-service/private/moment-money001.php account-service/private/moment-money25.php account-service/private/moment-money25-owner-prompts.php account-service/private/moment-money25-questions.json account-service/private/moment-self25.php account-service/private/moment-self25-questions.json account-service/private/moment-work25.php account-service/private/moment-choice25-sales-enabled account-service/private/moment-family-sales-enabled.json account-service/private/moment-future25-sales-enabled account-service/private/moment-love-sales-enabled account-service/private/moment-men-sales-enabled.json account-service/private/moment-money001-sales-enabled account-service/private/moment-money25-sales-enabled account-service/private/moment-self25-sales-enabled account-service/private/moment-work25-sales-enabled
           if ! git diff --cached --quiet; then
-            git -c user.name='numi-live-source-sync' -c user.email='actions@users.noreply.github.com' commit -m 'Sync verified live publication sources to main'
+            git commit -m 'Sync verified live publication sources to main'
             git pull --rebase origin main
             git push origin HEAD:main
           fi
