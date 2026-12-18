@@ -822,7 +822,7 @@ h1.plain-title span{display:block;color:#a85170;font-style:normal;font-size:1em}
 #submit::before{color:#f5d5a7}
 
 
-.ariel-inline-price{display:block;color:#754a60;font-size:13px;margin:9px 0 0;text-align:center}
+.ariel-topup-dialog{border:1px solid #d9b17c;border-radius:20px;padding:24px;max-width:min(360px,calc(100vw - 32px));background:#fff7f2;color:#542942;text-align:center;box-shadow:0 12px 40px #36182f55}.ariel-topup-dialog::backdrop{background:#28132099}.ariel-topup-dialog p{font-size:20px;font-weight:700;margin:0 0 20px}.ariel-topup-dialog a{display:block;padding:12px;border-radius:14px;background:#713a5d;color:white;text-decoration:none}.ariel-topup-dialog button{margin-top:12px;background:none;border:0;color:#713a5d}
 .ariel-form-intro{text-align:left;margin:0 0 9px;max-width:none}
 </style></head><body><svg class="scenery" aria-hidden="true" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ribbon" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#795480" stop-opacity=".5"/><stop offset=".45" stop-color="#fff5ec" stop-opacity=".75"/><stop offset="1" stop-color="#bc83aa" stop-opacity=".5"/></linearGradient><linearGradient id="metal"><stop stop-color="#a96c33"/><stop offset=".42" stop-color="#fff1ba"/><stop offset=".65" stop-color="#e8b36c"/><stop offset="1" stop-color="#a86a3c"/></linearGradient><radialGradient id="spark"><stop stop-color="#fff"/><stop offset=".2" stop-color="#fff3cd"/><stop offset="1" stop-color="#ffdf92" stop-opacity="0"/></radialGradient></defs><g fill="none" stroke="#f8dfaf" stroke-width=".55" opacity=".8"><circle cx="10" cy="68" r="63"/><circle cx="10" cy="68" r="49"/><path d="M-25 34L56 101L10 5L-25 101L56 34Z M10 5V131 M-53 68H73"/><circle cx="390" cy="54" r="32" transform="rotate(-20 390 54)"/><ellipse cx="390" cy="54" rx="50" ry="15" transform="rotate(-24 390 54)"/><path d="M-30 780Q60 674 212 766T440 712M-20 766Q74 704 210 787T430 736"/></g><g font-family="Georgia,serif" font-size="29" fill="#fff2cd"><text x="20" y="52">9</text><text x="20" y="89">6</text><text x="352" y="38" fill="#855170">9</text><text x="374" y="77" fill="#855170">6</text></g><path d="M-40 764C90 693 147 840 276 772S438 710 445 692V830H-40Z" fill="url(#ribbon)"/><path d="M-30 764C90 693 147 840 276 772S438 710 445 692" stroke="url(#metal)" stroke-width="1.5" fill="none"/><path d="M-10 791Q80 731 188 796T430 746" stroke="#fff6e3" stroke-width="1.1" fill="none"/><g fill="url(#spark)"><circle cx="33" cy="19" r="12"/><circle cx="365" cy="81" r="14"/><circle cx="83" cy="756" r="12"/><circle cx="340" cy="752" r="15"/></g></svg><main>
 <a class="back" href="/" aria-label="На главную"><span aria-hidden="true">←</span> На главную</a><header class="hero"><h1 class="plain-title">10 шагов к решению<span>проблемы</span></h1><div class="hero-rule" aria-hidden="true"></div></header>
@@ -832,7 +832,7 @@ h1.plain-title span{display:block;color:#a85170;font-style:normal;font-size:1em}
 <form class="card" id="form"><p class="ariel-form-intro">Твоя онлайн-помощница Ариэль поможет сформулировать нужные вопросы и найти ответы.</p><div class="field-aura"><textarea id="situation" required minlength="2" maxlength="2000" placeholder="Расскажи своими словами, что произошло и что ты хочешь понять…"></textarea><svg class="matrix-watermark" aria-hidden="true" viewBox="0 0 90 90"><g stroke="#c28c45" stroke-width=".55" fill="none"><circle cx="45" cy="45" r="34"/><circle cx="45" cy="45" r="25"/><path d="M45 10L79 45L45 79L11 45Z M21 21H69V69H21Z M45 10V79M11 45H79M21 21L69 69M21 69L69 21"/><g fill="#c28c45"><circle cx="21" cy="21" r="1.6"/><circle cx="69" cy="21" r="1.6"/><circle cx="21" cy="69" r="1.6"/><circle cx="69" cy="69" r="1.6"/></g></g><g fill="#622545" font-family="Georgia,serif" font-size="13" text-anchor="middle"><text x="45" y="10">1</text><text x="6" y="49">2</text><text x="84" y="49">3</text><text x="45" y="87">4</text><text x="45" y="49">5</text></g></svg></div><div class="privacy-note"><b aria-hidden="true">i</b><small>Не указывай телефон, адрес, паспортные данные и другие лишние личные данные.</small></div>
 <div class="dates"><div><label for="birth">Твоя дата рождения</label><div class="date-field"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input id="birth" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div><div id="other-wrap"><label for="other">Дата другого человека<span>Если известна</span></label><div class="date-field"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input id="other" inputmode="numeric" autocomplete="off" placeholder="ДД.ММ.ГГГГ" maxlength="10"></div></div></div>
 <section id="dialog-step" hidden><p id="question" hidden></p><div id="clarification-wrap" hidden><label for="clarification">Твой ответ</label><textarea id="clarification" maxlength="1000" style="min-height:75px"></textarea></div><button type="button" class="secondary" id="skip">Не знаю / продолжить без уточнения</button></section>
-<?php if($saleOffer!==null): ?><small id="ariel-sale-price" class="ariel-inline-price"></small><a href="/?wallet_add=1" id="ariel-sale-topup" hidden>Пополнить баланс</a><?php endif; ?><button id="submit" type="submit">Получить ответ</button><p id="status" role="status" aria-live="polite"></p></form>
+<?php if($saleOffer!==null): ?><dialog id="ariel-sale-topup" class="ariel-topup-dialog"><p>Пополните баланс</p><a href="/?wallet_add=1">Пополнить баланс</a><button type="button" id="ariel-sale-topup-close">Закрыть</button></dialog><?php endif; ?><button id="submit" type="submit">Получить ответ</button><p id="status" role="status" aria-live="polite"></p></form>
 </div>
 <section id="safety-panel" class="card" hidden><h2 id="safety-title">Давай уточним</h2><div id="safety-copy"></div><div id="safety-choices"><button type="button" data-choice="figurative" class="secondary">Это выражение, я в безопасности</button><button type="button" data-choice="thoughts" class="secondary">Есть такие мысли, но сейчас я в безопасности</button><button type="button" data-choice="urgent">Есть риск навредить себе сейчас</button></div><div id="safety-contacts"><a class="help-link" href="tel:112" target="_blank" rel="noopener">112 · Экстренная помощь в России</a><a class="help-link" href="tel:103" target="_blank" rel="noopener">103 · Скорая помощь в России</a><small style="display:block;margin-top:12px">Если кнопка не открывает звонок, открой приложение «Телефон» и набери 112 или 103 вручную. В другой стране используй местный экстренный номер. Сайт не является экстренной службой.</small></div><p id="safety-status" role="status"></p><button type="button" class="secondary" id="safety-home" hidden>Вернуться на главную</button></section>
 <div class="signature footer-signature" aria-hidden="true">9 9 6 6</div></main><script>
@@ -866,12 +866,16 @@ const followForm=get('follow-form'),follow=get('follow'),followOther=get('follow
 let initial=null,stage=null,busy=false,basePayload=null,firstAnswer='',history=[],step=0,cid=newId(),pending=null,stopped=false;
 const saleBox=get('ariel-sale-offer'),saleMode=Boolean(saleBox);
 let saleOffer=saleMode?JSON.parse(saleBox.dataset.offer):null,saleRetry=null,saleNew=false,saleLastId=null,salePrevious=null,saleRestoreFailed=false,saleReady=null;
-function renderSaleOffer(offer){
- if(!saleMode||!offer)return;saleOffer=offer;
- const rub=v=>(v/100).toLocaleString('ru-RU',{maximumFractionDigits:2});
- get('ariel-sale-price').textContent='Стоимость ответа '+rub(offer.price_kopeks)+' ₽';
+function updateButtonPrices(){
+ if(!saleMode)return;
+ const price=(saleOffer.price_kopeks/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽';
+ btn.textContent=(stage?'Получить разбор':'Получить ответ')+' за '+price;
+ followBtn.textContent='Следующий шаг за '+price;
 }
-if(saleMode)renderSaleOffer(saleOffer);
+function renderSaleOffer(offer){
+ if(!saleMode||!offer)return;saleOffer=offer;updateButtonPrices();
+}
+if(saleMode){renderSaleOffer(saleOffer);get('ariel-sale-topup-close').addEventListener('click',()=>get('ariel-sale-topup').close());}
 function saleBody(payload){
  if(!saleMode)return {...payload,consultation_id:cid};
  const clean={...payload,consultation_id:cid,expected_step:step,maximum_price_kopeks:saleOffer.price_kopeks,new_dialogue:saleNew,previous_cid:salePrevious,previous_request_id:saleNew?saleLastId:null};
@@ -885,7 +889,7 @@ const seg=get('segments');for(let i=0;i<10;i++){const node=document.createElemen
 function progress(n){step=n;get('step-label').textContent=(n===10?'10 из 10 · завершено':n+' из 10');seg.setAttribute('aria-valuenow',String(n));[...seg.children].forEach((el,i)=>el.classList.toggle('on',i<n));}
 for(const el of [birth,other,followOther,followBirth])el.addEventListener('input',()=>{const d=el.value.replace(/\D/g,'').slice(0,8);el.value=d.slice(0,2)+(d.length>2?'.'+d.slice(2,4):'')+(d.length>4?'.'+d.slice(4):'');});
 function lock(v){busy=v;[btn,skip,followBtn,restart,...panel.querySelectorAll('[data-choice]')].forEach(el=>el.disabled=v);other.readOnly=v;situation.readOnly=v||!!stage;birth.readOnly=v||!!stage;clarification.readOnly=v;follow.readOnly=v;followOther.readOnly=v||Boolean(basePayload?.other);followBirth.readOnly=v||Boolean(basePayload?.birth);}
-function reset(){if(busy)return;if(saleMode){salePrevious=cid;saleNew=true;saleRetry=null;}initial=null;stage=null;basePayload=null;firstAnswer='';history=[];pending=null;stopped=false;cid=newId();progress(0);panel.hidden=true;conversation.replaceChildren();follow.value='';followOther.value='';followBirth.value='';get('follow-birth-wrap').hidden=true;get('follow-other-wrap').hidden=false;get('follow-other-wrap').open=false;renderDates(null);followStatus.textContent='';dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;form.hidden=false;form.classList.remove('is-clarifying','needs-date');result.hidden=true;followForm.hidden=false;get('finish').hidden=true;restart.hidden=false;answer.textContent='';question.textContent='';statusEl.textContent='';situation.value='';other.value='';clarification.value='';btn.textContent='Получить ответ';lock(false);window.scrollTo(0,0);situation.focus();}
+function reset(){if(busy)return;if(saleMode){salePrevious=cid;saleNew=true;saleRetry=null;}initial=null;stage=null;basePayload=null;firstAnswer='';history=[];pending=null;stopped=false;cid=newId();progress(0);panel.hidden=true;conversation.replaceChildren();follow.value='';followOther.value='';followBirth.value='';get('follow-birth-wrap').hidden=true;get('follow-other-wrap').hidden=false;get('follow-other-wrap').open=false;renderDates(null);followStatus.textContent='';dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;form.hidden=false;form.classList.remove('is-clarifying','needs-date');result.hidden=true;followForm.hidden=false;get('finish').hidden=true;restart.hidden=false;answer.textContent='';question.textContent='';statusEl.textContent='';situation.value='';other.value='';clarification.value='';btn.textContent='Получить ответ';updateButtonPrices();lock(false);window.scrollTo(0,0);situation.focus();}
 function showSafety(d,payload){pending={...payload};stopped=d.kind==='safety_stop';panel.hidden=false;form.hidden=true;result.hidden=true;get('safety-title').textContent=stopped?'Сейчас важнее всего ты':'Давай уточним';get('safety-copy').textContent=d.answer;get('safety-choices').hidden=stopped;get('safety-home').hidden=!stopped;safetyStatus.textContent='';panel.scrollIntoView({block:'start',behavior:'smooth'});}
 function message(role,value,waiting=false){
  const el=document.createElement('div');el.className='message '+role+(waiting?' pending':'');
@@ -930,7 +934,7 @@ async function request(payload){
     restore();
     const msg=d.error==='INVALID_BIRTH'?'Проверь дату рождения.':d.error==='CONSULTATION_COMPLETE'?'Все 10 шагов завершены.':d.error==='OWNER_LOGIN_REQUIRED'?'Войди в аккаунт владельца.':'Не удалось получить ответ. Попробуй ещё раз.';
     if(saleMode&&d.offer)renderSaleOffer(d.offer);
-    if(saleMode&&d.error==='REAL_INSUFFICIENT_BALANCE'){get('ariel-sale-topup').hidden=false;status.textContent='Недостаточно средств. Пополни баланс и повтори запрос.';return;}
+    if(saleMode&&d.error==='REAL_INSUFFICIENT_BALANCE'){get('ariel-sale-topup').showModal();status.textContent='';return;}
     if(saleMode&&d.error==='REAL_PRICE_CHANGED'){saleRetry=null;status.textContent='Тариф изменился. Проверь стоимость и повтори запрос.';return;}
     if(saleMode&&d.error==='STALE_CONSULTATION'){saleRestoreFailed=true;status.textContent='Консультация обновилась. Обнови страницу, чтобы восстановить ответы.';return;}
     if(saleMode&&d.error==='ARIEL_BUSY'){status.textContent='Предыдущий запрос ещё обрабатывается. Повтори попытку.';return;}
@@ -943,7 +947,7 @@ async function request(payload){
   panel.hidden=true;pending=null;
   if(!pair){showThread();renderDates(basePayload||payload);pair=beginPair(payload,isFollow);}
   if(!isFollow&&['date','clarify'].includes(d.kind)&&typeof d.question==='string'){
-    resolvePair(pair,d.question);settled=true;stage=d.kind;form.hidden=false;form.classList.add('is-clarifying');form.classList.toggle('needs-date',stage==='date');question.textContent=d.question;dialog.hidden=false;get('clarification-wrap').hidden=stage!=='clarify';get('other-wrap').hidden=stage!=='date';btn.textContent='Получить разбор';status.textContent='';return;
+    resolvePair(pair,d.question);settled=true;stage=d.kind;form.hidden=false;form.classList.add('is-clarifying');form.classList.toggle('needs-date',stage==='date');question.textContent=d.question;dialog.hidden=false;get('clarification-wrap').hidden=stage!=='clarify';get('other-wrap').hidden=stage!=='date';btn.textContent='Получить разбор';updateButtonPrices();status.textContent='';return;
   }
   if(d.kind==='intro'&&typeof d.answer==='string'){
     resolvePair(pair,d.answer);settled=true;
@@ -956,7 +960,7 @@ async function request(payload){
   if(saleMode&&d.free_retry===true){
     panel.hidden=true;progress(d.step);
     if(isFollow){followForm.hidden=false;restart.hidden=false;follow.value='';}
-    else{stage=null;initial=null;form.hidden=false;form.classList.remove('is-clarifying','needs-date');dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;followForm.hidden=true;restart.hidden=true;btn.textContent='Получить ответ';}
+    else{stage=null;initial=null;form.hidden=false;form.classList.remove('is-clarifying','needs-date');dialog.hidden=true;get('clarification-wrap').hidden=true;get('other-wrap').hidden=false;followForm.hidden=true;restart.hidden=true;btn.textContent='Получить ответ';updateButtonPrices();}
     status.textContent='Ответ не оплачен. Можно продолжить.';followStatus.textContent='';return;
   }
   if(isFollow){basePayload.other=payload.other;basePayload.birth=payload.birth;history.push({question:payload.followup,answer:d.answer});follow.value='';}
