@@ -1,0 +1,381 @@
+{
+  "status": "DRAFT_NOT_ENABLED",
+  "note": "Editorial mapping only. Validate point meaning, existing formulas and selected date logic before production. No model calls or billing.",
+  "questions": [
+    {
+      "id": "home-001",
+      "focus": "Переезд: готовность к переменам",
+      "points": [
+        "left",
+        "center",
+        "leftNear",
+        "top",
+        "right"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-002",
+      "focus": "Выбор квартиры: личные потребности и устойчивость",
+      "points": [
+        "bottom",
+        "bottomRight",
+        "tailSecond",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-003",
+      "focus": "Подписание договора: внимательность и обязательства",
+      "points": [
+        "topRight",
+        "leftNear",
+        "right",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-004",
+      "focus": "Начало ремонта: ресурсы и последовательность",
+      "points": [
+        "loveHeart",
+        "tailSecond",
+        "topLeft",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-005",
+      "focus": "Покупка автомобиля: мобильность и расходы",
+      "points": [
+        "tailFirst",
+        "right",
+        "bottomLeft",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-006",
+      "focus": "Продажа жилья: завершение этапа",
+      "points": [
+        "top",
+        "topLeft",
+        "rightNear",
+        "left",
+        "right"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-007",
+      "focus": "Поездка: нагрузка и движение",
+      "points": [
+        "center",
+        "bottomLeft",
+        "left",
+        "top",
+        "right"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-008",
+      "focus": "Перенос путешествия: гибкость планов",
+      "points": [
+        "bottomRight",
+        "rightNear",
+        "bottom",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-009",
+      "focus": "Новоселье: обустройство и окружение",
+      "points": [
+        "leftNear",
+        "left",
+        "topRight",
+        "top",
+        "right"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-010",
+      "focus": "Смена района: привычки и адаптация",
+      "points": [
+        "tailSecond",
+        "bottom",
+        "loveHeart",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-011",
+      "focus": "Дата переезда: переход и организация",
+      "points": [
+        "right",
+        "topRight",
+        "tailFirst",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-012",
+      "focus": "Покупка мебели: комфорт и бюджет",
+      "points": [
+        "topLeft",
+        "loveHeart",
+        "top",
+        "left",
+        "right"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-013",
+      "focus": "Строительство: долгосрочность и ответственность",
+      "points": [
+        "bottomLeft",
+        "tailFirst",
+        "center",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-014",
+      "focus": "Смена города: масштаб перемен",
+      "points": [
+        "rightNear",
+        "top",
+        "bottomRight",
+        "left",
+        "right"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-015",
+      "focus": "Просмотр квартиры: оценка условий",
+      "points": [
+        "left",
+        "center",
+        "leftNear",
+        "top",
+        "right"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-016",
+      "focus": "Аренда: обязательства и устойчивость",
+      "points": [
+        "bottom",
+        "bottomRight",
+        "tailSecond",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-017",
+      "focus": "Покупка билетов: сроки и логистика",
+      "points": [
+        "topRight",
+        "leftNear",
+        "right",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-018",
+      "focus": "Ремонт кухни: быт и семейные привычки",
+      "points": [
+        "loveHeart",
+        "tailSecond",
+        "topLeft",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-019",
+      "focus": "Замена автомобиля: практичность и затраты",
+      "points": [
+        "tailFirst",
+        "right",
+        "bottomLeft",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-020",
+      "focus": "Семейная поездка: согласование потребностей",
+      "points": [
+        "top",
+        "topLeft",
+        "rightNear",
+        "left",
+        "right"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-021",
+      "focus": "Дальний путь: выносливость и подготовка",
+      "points": [
+        "center",
+        "bottomLeft",
+        "left",
+        "top",
+        "right"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-022",
+      "focus": "Благоустройство дома: ресурсы и приоритеты",
+      "points": [
+        "bottomRight",
+        "rightNear",
+        "bottom",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    },
+    {
+      "id": "home-023",
+      "focus": "Документы на жильё: формальности и проверка",
+      "points": [
+        "leftNear",
+        "left",
+        "topRight",
+        "top",
+        "right"
+      ],
+      "periods": [
+        "личный_месяц",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-024",
+      "focus": "Покупка техники: необходимость и надёжность",
+      "points": [
+        "tailSecond",
+        "bottom",
+        "loveHeart",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "дата_вопроса"
+      ]
+    },
+    {
+      "id": "home-025",
+      "focus": "Подготовка переезда: первый конкретный шаг",
+      "points": [
+        "right",
+        "topRight",
+        "tailFirst",
+        "left",
+        "top"
+      ],
+      "periods": [
+        "личный_год",
+        "личный_месяц"
+      ]
+    }
+  ]
+}
