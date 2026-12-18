@@ -26,8 +26,8 @@ jobs:
           python3 - <<'PY'
           import ftplib,ssl,io,os,pathlib,subprocess
           public=('index.html','account-browser.js','club-plans.js',
-                  'moment/index.html','moment/moment.js','moment/questions.json','moment/owner-situation.php','moment/owner-ai.php','moment/paid-save.php')
-          internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php','club-plans.php','moment-love-paid-questions.json','moment-choice25.php')
+                  'moment/index.html','moment/moment.js','moment/questions.json','moment/owner-situation.php','moment/owner-ai.php','moment/paid-save.php','moment/choice-answer.php')
+          internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php','club-plans.php','moment-love-paid-questions.json','moment-choice25.php','moment-love-paid.php')
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=90) as ftp:
               ftp.connect('server172.hosting.reg.ru',21)
               ftp.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
@@ -42,12 +42,12 @@ jobs:
               for name in public:
                   target=home+'/www/xn--c1adkkdfjbp1a4l.online/'+name
                   data=fetch(target);path=pathlib.Path(name)
-                  assert path.is_file() and not path.is_symlink(),'SOURCE_MISSING '+name
+                  assert (path.is_file() or name=='moment/choice-answer.php') and not path.is_symlink(),'SOURCE_MISSING '+name
                   path.write_bytes(data);print('SYNCED_PUBLIC',name,len(data))
               for name in internal:
                   target=home+'/private/numi-account-20261031/'+name
                   data=fetch(target);path=pathlib.Path('account-service/private')/name
-                  assert (path.is_file() or name=='moment-choice25.php') and not path.is_symlink(),'SOURCE_MISSING '+name
+                  assert (path.is_file() or name in ('moment-choice25.php','moment-love-paid.php')) and not path.is_symlink(),'SOURCE_MISSING '+name
                   path.write_bytes(data);print('SYNCED_PRIVATE',name,len(data))
           subprocess.run(['node','--check','account-browser.js'],check=True)
           subprocess.run(['node','--input-type=module','--check'],input=pathlib.Path('club-plans.js').read_bytes(),check=True)
@@ -57,7 +57,7 @@ jobs:
           PY
       - name: Commit only matching live source
         run: |
-          git add -- index.html account-browser.js club-plans.js moment/index.html moment/moment.js moment/questions.json moment/owner-situation.php moment/owner-ai.php moment/paid-save.php account-service/private/club-plans.php account-service/private/moment-love-paid-questions.json account-service/private/moment-choice25.php account-service/private/subscriptions.php account-service/private/wallet-real-payment.php account-service/private/wallet-real.php
+          git add -- index.html account-browser.js club-plans.js moment/index.html moment/moment.js moment/questions.json moment/owner-situation.php moment/owner-ai.php moment/paid-save.php moment/choice-answer.php account-service/private/club-plans.php account-service/private/moment-love-paid-questions.json account-service/private/moment-choice25.php account-service/private/moment-love-paid.php account-service/private/subscriptions.php account-service/private/wallet-real-payment.php account-service/private/wallet-real.php
           if ! git diff --cached --quiet; then
             git -c user.name='numi-live-source-sync' -c user.email='actions@users.noreply.github.com' commit -m 'Sync verified live publication sources to main'
             git pull --rebase origin main
