@@ -33,6 +33,9 @@ jobs:
               ftp.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
               ftp.prot_p();ftp.set_pasv(True)
               home=ftp.pwd().rstrip('/')
+              for directory in (home+'/www/xn--c1adkkdfjbp1a4l.online/moment',home+'/private/numi-account-20261031'):
+                  names=[p.rsplit('/',1)[-1] for p in ftp.nlst(directory)]
+                  print('SOURCE_INVENTORY',directory.rsplit('/',1)[-1],','.join(sorted(n for n in names if n.startswith('moment-') or directory.endswith('/moment') and n.endswith(('.php','.json','.js')))),flush=True)
               def fetch(path):
                   b=io.BytesIO();ftp.retrbinary('RETR '+path,b.write)
                   data=b.getvalue()
