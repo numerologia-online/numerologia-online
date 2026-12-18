@@ -126,9 +126,9 @@ function momPaidParse(string $resource): ?array {
         if(!naCatalogDate($money[2])||!naCatalogDate($money[3])||$money[2]>$money[3])return null;
         return ['id'=>$money[1],'self'=>$money[2],'other'=>null,'date'=>$money[3]];
     }
-    if(preg_match('/^moment:(choice-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$money)){
+    if(preg_match('/^moment:(choice-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})(:current)?$/D',$resource,$money)){
         if(!naCatalogDate($money[2])||!naCatalogDate($money[3])||$money[2]>$money[3])return null;
-        return ['id'=>$money[1],'self'=>$money[2],'other'=>null,'date'=>$money[3]];
+        return ['id'=>$money[1],'self'=>$money[2],'other'=>null,'date'=>$money[3],'event_date'=>!isset($money[4])||$money[4]===''];
     }
     if(preg_match('/^moment:(work-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$money)){
         if(!naCatalogDate($money[2])||!naCatalogDate($money[3])||$money[2]>$money[3])return null;
@@ -147,6 +147,11 @@ function momPaidResolve(array $input): string {
         $self=naCatalogDate($input['birth_date']??null);$date=naCatalogDate($input['question_date']??null);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
         if($self===null||$date===null||$self>$today||$self>$date)throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
+        if(momChoiceQuestionId($input['question_id'])){
+            $mode=$input['period_mode']??null;
+            if($mode!==null&&!in_array($mode,['current','date'],true))throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
+            return 'moment:'.$input['question_id'].':'.$self.':'.$date.($mode==='current'?':current':'');
+        }
         return 'moment:'.$input['question_id'].':'.$self.':'.$date;
     }
     $id=$input['question_id']??null;$self=$input['birth_date']??null;
@@ -250,7 +255,7 @@ function momPaidEnsure(string $resource,?callable $generate=null): string {
         }
         elseif(momChoiceQuestionId($p['id'])){
             require_once __DIR__.'/moment-choice25.php';
-            $answer=momChoiceGenerate($p['id'],$p['self'],$p['date']);
+            $answer=momChoiceGenerate($p['id'],$p['self'],$p['date'],$p['event_date']);
         }
         elseif(momWorkQuestionId($p['id'])){
             require_once __DIR__.'/moment-work25.php';
