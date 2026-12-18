@@ -1,9 +1,10 @@
-name: Publish Ariel to REG.RU
+name: Publish Ariel and club interface to REG.RU
 on:
   push:
     branches: [main]
     paths:
       - moment/owner-situation.php
+      - club-plans.js
       - .github/workflows/publish-ariel-approved-prompt-20261216.yml
   workflow_dispatch:
 permissions:
@@ -23,21 +24,20 @@ jobs:
           fetch-depth: 0
       - name: Validate PHP
         run: php -l moment/owner-situation.php
-      - name: Back up and publish Ariel only
+      - name: Validate club JavaScript
+        run: node --check club-plans.js
+      - name: Back up and publish approved files
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
           import ftplib,ssl,io,os,pathlib,subprocess
-          path='moment/owner-situation.php'
-          content=pathlib.Path(path).read_bytes()
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=90) as ftp:
               ftp.connect('server172.hosting.reg.ru',21)
               ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
               ftp.prot_p()
               home=ftp.pwd().rstrip('/')
-              target=home+'/www/xn--c1adkkdfjbp1a4l.online/'+path
               def read(p):
                   buf=io.BytesIO()
                   ftp.retrbinary('RETR '+p,buf.write)
@@ -45,20 +45,22 @@ jobs:
               def put(p,d):
                   ftp.storbinary('STOR '+p,io.BytesIO(d))
                   assert read(p)==d,'FTP_READBACK'
-              live=read(target)
-              if live==content:
-                  print('Already published')
-                  raise SystemExit(0)
-              # Refuse to overwrite unknown server-side changes.
-              commits=subprocess.check_output(['git','log','--format=%H','--',path],text=True).splitlines()
-              assert any(subprocess.run(['git','show',c+':'+path],capture_output=True).stdout==live for c in commits),'LIVE_SOURCE_DRIFT'
-              archive=home+'/private/numi-ariel-backup-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
-              ftp.mkd(archive)
-              put(archive+'/owner-situation.php',live)
-              stage=target+'.stage-'+os.environ['GITHUB_RUN_ID']
-              put(stage,content)
-              assert read(target)==live,'CONCURRENT_LIVE_CHANGE'
-              ftp.rename(stage,target)
-              assert read(target)==content,'LIVE_READBACK'
-              print('Ariel published and verified by FTP readback')
+              for path in ('moment/owner-situation.php','club-plans.js'):
+                  content=pathlib.Path(path).read_bytes()
+                  target=home+'/www/xn--c1adkkdfjbp1a4l.online/'+path
+                  live=read(target)
+                  if live==content:
+                      print('Already published',path)
+                      continue
+                  commits=subprocess.check_output(['git','log','--format=%H','--',path],text=True).splitlines()
+                  assert any(subprocess.run(['git','show',c+':'+path],capture_output=True).stdout==live for c in commits),'LIVE_SOURCE_DRIFT '+path
+                  archive=home+'/private/numi-backup-'+pathlib.Path(path).name+'-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
+                  ftp.mkd(archive)
+                  put(archive+'/'+pathlib.Path(path).name,live)
+                  stage=target+'.stage-'+os.environ['GITHUB_RUN_ID']
+                  put(stage,content)
+                  assert read(target)==live,'CONCURRENT_LIVE_CHANGE'
+                  ftp.rename(stage,target)
+                  assert read(target)==content,'LIVE_READBACK'
+                  print('Published and verified',path)
           PY
