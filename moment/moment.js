@@ -551,6 +551,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     if(!ownerMode||!moneyForm)return;
     const {birth,date,current,event}=moneyForm, period=moneyForm.getPeriod();
     if(!validDate(birth.value)){birth.focus();return;}
+    if(['work-002','work-011','work-020'].includes(q.id)&&period!=='date'){event.click();date.focus();return;}
     if(period==='date'&&!validDate(date.value)){date.focus();return;}
     const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;loveRequestVersion++;
     if(wasOpen)return;
@@ -559,7 +560,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
     submit.addEventListener('click',async()=>{
       if(!ownerMode||submit.disabled||version!==loveRequestVersion)return;
-      if(!validDate(birth.value)||(period==='date'&&!validDate(date.value))){note.textContent='Проверь даты.';return;}
+      if(!validDate(birth.value)||(['work-002','work-011','work-020'].includes(q.id)&&period!=='date')||(period==='date'&&!validDate(date.value))){note.textContent='Проверь даты.';return;}
       submit.disabled=true;birth.disabled=true;date.disabled=true;current.disabled=true;event.disabled=true;
       note.textContent='Идёт расчёт и подготовка ответа…';result.replaceChildren();
       try{
