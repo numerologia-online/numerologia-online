@@ -84,11 +84,11 @@ function momChoiceQuestions(): array {
     "title": "Начинать дело сегодня или завтра?",
     "mode": "self",
     "indicators": [
-      "year",
+      "day",
       "month",
-      "rightNear"
+      "year"
     ],
-    "focus": "Сегодня или завтра: сравнить ровно две переданные даты, выбрать одну для начала или объяснить, чем различается их пригодность.",
+    "focus": "Сравнить рассчитанные личные дни для даты начала и следующего календарного дня, с учётом личного месяца и года; дать ясную рекомендацию, какой из двух дней подходит лучше.",
     "window": "two_days"
   },
   {
@@ -419,7 +419,16 @@ function momChoiceMessages(string $id,string $birth,string $asOf,bool $eventDate
     $period=momChoicePeriods($birth,$asOf);
     $labels=momChoiceLabels();$indicators=[];
     $keys=$q['indicators'];
-    foreach($keys as $i=>$k){
+    if($id==='choice-006'){
+        $nextDate=(new DateTimeImmutable($asOf,new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+        $tomorrow=momChoicePeriods($birth,$nextDate);
+        $indicators=[
+            ['приоритет'=>1,'источник'=>'личный цикл 1–9','показатель'=>'личный день первой даты','дата'=>$asOf,'число'=>$period['day']],
+            ['приоритет'=>2,'источник'=>'личный цикл 1–9','показатель'=>'личный день следующей даты','дата'=>$nextDate,'число'=>$tomorrow['day']],
+            ['приоритет'=>3,'источник'=>'личный цикл 1–9','показатель'=>'личный месяц','число'=>$period['month']],
+            ['приоритет'=>4,'источник'=>'личный цикл 1–9','показатель'=>'личный год','число'=>$period['year']],
+        ];
+    }else foreach($keys as $i=>$k){
         $isPeriod=array_key_exists($k,$period);
         $v=$isPeriod?$period[$k]:($matrix[$k]??null);
         if(!is_int($v)||$v<1||$v>($isPeriod?9:22))throw new RuntimeException('CHOICE_INDICATOR '.$k);
@@ -427,7 +436,12 @@ function momChoiceMessages(string $id,string $birth,string $asOf,bool $eventDate
     }
     $data=['вопрос'=>$q['title'],'фокус'=>$q['focus'],'показатели'=>$indicators];
     if($eventDate)$data['дата_события']=$asOf;
-    if($q['window']!==null){
+    if($id==='choice-006'){
+        $data['периоды_для_сравнения']=[
+            ['дата'=>$asOf,'день'=>$period['day']],
+            ['дата'=>$nextDate,'день'=>$tomorrow['day']],
+        ];
+    }else if($q['window']!==null){
         $start=new DateTimeImmutable($eventDate?$asOf:substr($asOf,0,7).'-01',new DateTimeZone('UTC'));
         $dates=[];
         if($eventDate&&($q['window']==='days'||$q['window']==='two_days')){
