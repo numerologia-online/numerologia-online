@@ -413,22 +413,33 @@ function momChoicePeriods(string $birth,string $asOf): array {
     return ['year'=>$p['личный_год'],'month'=>$p['личный_месяц'],'day'=>momLoveR9($calendarMonth+$d)];
 }
 
-function momChoiceMessages(string $id,string $birth,string $asOf): array {
+function momChoiceMessages(string $id,string $birth,string $asOf,bool $eventDate=false): array {
     $q=momChoiceQuestion($id);
     $matrix=momLoveMatrix($birth);
     $period=momChoicePeriods($birth,$asOf);
     $labels=momChoiceLabels();$indicators=[];
-    foreach($q['indicators'] as $i=>$k){
+    $keys=$q['indicators'];
+    if(!$eventDate){
+        $keys=array_values(array_filter($keys,static fn($k)=>$k!=='day'));
+        if(in_array('day',$q['indicators'],true)&&!in_array('month',$keys,true)){
+            $position=array_search('day',$q['indicators'],true);
+            array_splice($keys,min($position,count($keys)),0,['month']);
+        }
+        if(count($keys)<3&&!in_array('year',$keys,true))$keys[]='year';
+    }
+    foreach($keys as $i=>$k){
         $isPeriod=array_key_exists($k,$period);
         $v=$isPeriod?$period[$k]:($matrix[$k]??null);
         if(!is_int($v)||$v<1||$v>($isPeriod?9:22))throw new RuntimeException('CHOICE_INDICATOR '.$k);
         $indicators[]=['приоритет'=>$i+1,'источник'=>$isPeriod?'личный цикл 1–9':'матрица 22','показатель'=>$labels[$k],'число'=>$v];
     }
-    $data=['вопрос'=>$q['title'],'фокус'=>$q['focus'],'расчетная_дата'=>$asOf,'показатели'=>$indicators];
+    $data=['вопрос'=>$q['title'],'фокус'=>$q['focus'],'показатели'=>$indicators];
+    if($eventDate)$data['дата_события']=$asOf;
+    else $data['текущий_период_с_месяца']=substr($asOf,0,7);
     if($q['window']!==null){
         $start=new DateTimeImmutable($asOf,new DateTimeZone('UTC'));
         $dates=[];
-        if($q['window']==='days'||$q['window']==='two_days'){
+        if($eventDate&&($q['window']==='days'||$q['window']==='two_days')){
             for($i=0;$i<($q['window']==='two_days'?2:14);$i++){
                 $date=$start->modify('+'.$i.' days')->format('Y-m-d');
                 $dates[$date]=momChoicePeriods($birth,$date);
@@ -445,12 +456,15 @@ function momChoiceMessages(string $id,string $birth,string $asOf): array {
         }
         $data['периоды_для_сравнения']=$dates;
     }
+    $periodRule=$eventDate
+        ? 'Человек указал дату события: можно анализировать и сравнивать конкретные дни, используя переданные расчёты.'
+        : 'Человек выбрал текущий период без даты события. Анализ начинай с месяца, затем при необходимости используй год и остальные переданные точки. Не делай вывод о конкретном дне, не пиши «сегодня», «завтра» или «в этот день», даже если эти слова есть в названии вопроса. Если вопрос требует сравнения конкретных дней, объясни, что без даты события можно оценить только период с указанного месяца.';
     $system=<<<'PROMPT'
 Ты опытный нумеролог. Отвечай на конкретный вопрос о выборе или жизненном решении, обращаясь на «ты». Начинай сразу с содержательного ответа. Сервер уже передал рассчитанные значения по 22 арканам (8 Справедливость, 11 Сила, 22 Шут) и личным циклам 1–9. Не пересчитывай и не придумывай отсутствующие показатели. Первый показатель определяет основной вывод, второй раскрывает причину или условия, остальные уточняют и дополняют. Учитывай назначение точки, сочетания и фокус именно данного вопроса. В первом абзаце ответь и объясни причины, во втором дай конкретный следующий шаг и объясни, почему он уместен сейчас. Не превращай ответ в общий портрет человека. Если предоставлены периоды для сравнения, используй только эти рассчитанные даты и обозначь подходящее окно, а не абстрактное «скоро». Если не хватает фактов о предложении, вариантах выбора, отношениях или обстоятельствах, не выдумывай их. Отвечай по существу, не подменяй решение общим психологическим портретом. Если не переданы описания двух вариантов, предложи критерий выбора, а не угадывай сами варианты. Слова «личный год», «личный месяц», «личный день», «энергия» и их формы запрещены в клиентском ответе. Не обещай неизбежных событий, дохода, результата или надёжности сделки. При существенных денежных или юридических рисках не заменяй проверку фактов нумерологией. Два содержательных абзаца, ориентир 1000–1500 знаков, без приветствий, заголовков, списков, длинных тире, двоеточий, упоминаний ИИ, чисел расчёта, названий точек, энергий, арканов и названий личных периодов. Календарные даты разрешены. Верни только готовый клиентский ответ.
 PROMPT;
-    return [['role'=>'system','content'=>$system],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]];
+    return [['role'=>'system','content'=>$system.' '.$periodRule],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]];
 }
 
-function momChoiceGenerate(string $id,string $birth,string $asOf): string {
-    return niCloudCall(momChoiceMessages($id,$birth,$asOf),2800,'google/gemini-3-flash-preview','momLoveValidate');
+function momChoiceGenerate(string $id,string $birth,string $asOf,bool $eventDate=false): string {
+    return niCloudCall(momChoiceMessages($id,$birth,$asOf,$eventDate),2800,'google/gemini-3-flash-preview','momLoveValidate');
 }
