@@ -1,0 +1,128 @@
+name: Publish existing site files from main
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - account-browser.js
+      - club-plans.js
+      - moment/index.html
+      - moment/moment.js
+      - moment/questions.json
+      - moment/owner-situation.php
+      - moment/owner-ai.php
+      - moment/paid-save.php
+      - account-service/private/subscriptions.php
+      - account-service/private/wallet-real-payment.php
+      - account-service/private/wallet-real.php
+      - account-service/private/club-plans.php
+      - account-service/private/moment-love-paid-questions.json
+      - .github/workflows/publish-existing-site-files.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'numerologia-online/numerologia-online'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate, back up and publish changed existing files
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess,json,time,hashlib
+          from urllib.request import Request,urlopen
+          webroot="www/xn--c1adkkdfjbp1a4l.online/"
+          private="private/numi-account-20261031/"
+          public=('index.html','account-browser.js','club-plans.js','moment/index.html',
+                  'moment/moment.js','moment/questions.json','moment/owner-situation.php',
+                  'moment/owner-ai.php','moment/paid-save.php')
+          internal=('subscriptions.php','wallet-real-payment.php','wallet-real.php',
+                    'club-plans.php','moment-love-paid-questions.json')
+          mapping={p:webroot+p for p in public}
+          mapping.update({'account-service/private/'+p:private+p for p in internal})
+          changed=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          chosen=[p for p in mapping if p in changed]
+          if not chosen and (os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' or
+                             '.github/workflows/publish-existing-site-files.yml' in changed):
+              chosen=list(mapping)
+          if not chosen:
+              print('NO_APPROVED_SITE_FILES_CHANGED');raise SystemExit(0)
+          def original_at(commit,path):
+              r=subprocess.run(['git','show',commit+':'+path],capture_output=True)
+              return r.stdout if r.returncode==0 else None
+          prepared={}
+          for path in chosen:
+              local=pathlib.Path(path)
+              assert local.is_file() and not local.is_symlink() and local.stat().st_size<=2000000,'UNSAFE_SOURCE '+path
+              content=local.read_bytes()
+              if path.endswith('.php'):
+                  subprocess.run(['php','-l',path],check=True,stdout=subprocess.DEVNULL)
+              elif path.endswith('.json'):
+                  json.loads(content)
+              elif path.endswith('.js'):
+                  subprocess.run(['node','--input-type=module','--check'],input=content,check=True)
+              prepared[path]=content
+          print('PREFLIGHT_OK',','.join(chosen),flush=True)
+          def http(path):
+              url="https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/"+path+"?publish="+str(time.time_ns())
+              with urlopen(Request(url,headers={'Cache-Control':'no-cache'}),timeout=35) as r:return r.read()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=75) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              def put(p,data):
+                  f.storbinary('STOR '+p,io.BytesIO(data))
+                  assert read(p)==data,'UPLOAD_READBACK'
+              originals={};targets={}
+              for path in chosen:
+                  target=home+mapping[path];targets[path]=target;live=read(target);originals[path]=live
+                  if path in public and not path.endswith('.php'):assert http(path)==live,'PUBLIC_LIVE_MISMATCH '+path
+                  if live!=prepared[path]:
+                      commits=subprocess.check_output(['git','log','--format=%H','--',path],text=True).splitlines()[1:]
+                      assert any(original_at(c,path)==live for c in commits),'LIVE_SOURCE_DRIFT '+path
+              pending=[p for p in chosen if originals[p]!=prepared[p]]
+              if not pending:print('ALREADY_PUBLISHED',flush=True);raise SystemExit(0)
+              stamp=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
+              backup=home+'private/numi-self-publish-backup-'+stamp;f.mkd(backup)
+              staged={};promoted=[]
+              try:
+                  for path in pending:
+                      key=hashlib.sha256(path.encode()).hexdigest()[:12]+'-'+pathlib.PurePosixPath(path).name
+                      put(backup+'/'+key+'.bak',originals[path])
+                      staged[path]=targets[path]+'.stage-'+stamp
+                      put(staged[path],prepared[path])
+                  for path in pending:assert read(targets[path])==originals[path],'CONCURRENT_EDIT '+path
+                  # Private payment code first; public entry points last.
+                  pending.sort(key=lambda p:(p in public,p=='index.html',p))
+                  for path in pending:
+                      f.rename(staged[path],targets[path]);promoted.append(path)
+                      assert read(targets[path])==prepared[path],'READBACK '+path
+                  for path in pending:
+                      if path in public and not path.endswith('.php'):
+                          assert http(path)==prepared[path],'HTTPS_MISMATCH '+path
+                  print('SELF_PUBLISH_VERIFIED',','.join(pending),flush=True)
+              except BaseException:
+                  for path in reversed(promoted):
+                      restore=targets[path]+'.restore-'+stamp
+                      put(restore,originals[path]);f.rename(restore,targets[path])
+                      assert read(targets[path])==originals[path],'ROLLBACK_FAILED '+path
+                  raise
+              finally:
+                  for staged_path in staged.values():
+                      try:f.delete(staged_path)
+                      except ftplib.error_perm:pass
+          PY
