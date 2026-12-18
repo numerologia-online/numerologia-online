@@ -18,7 +18,6 @@ function momChoiceQuestions(): array {
       "rightNear",
       "center"
     ],
-    "focus": "Предложение: оценить, соответствует ли оно собственным ресурсам, потребностям и текущему направлению. Не выдумывать содержание предложения.",
     "window": null
   },
   {
@@ -32,7 +31,6 @@ function momChoiceQuestions(): array {
       "year",
       "topRight"
     ],
-    "focus": "Первый шаг: готовность проявиться, своевременность инициативы, как отличить полезное ожидание от откладывания.",
     "window": null
   },
   {
@@ -47,7 +45,6 @@ function momChoiceQuestions(): array {
       "topNear",
       "moneyPoint"
     ],
-    "focus": "Продолжать или менять направление: оценить перспективу выбранного пути, повторяющиеся трудности, потенциал развития и монетизации, если это уместно.",
     "window": null
   },
   {
@@ -61,7 +58,6 @@ function momChoiceQuestions(): array {
       "tailSecond",
       "center"
     ],
-    "focus": "Сказать правду: подход к открытости, возможная реакция в общении и своевременность. Не приписывать собеседнику чувства.",
     "window": null
   },
   {
@@ -75,7 +71,6 @@ function momChoiceQuestions(): array {
       "month",
       "bottom"
     ],
-    "focus": "Ещё один шанс: повторяющиеся сценарии, потребности и границы, условия, при которых шанс имеет смысл. Не считать, что речь обязательно о романе.",
     "window": null
   },
   {
@@ -88,7 +83,6 @@ function momChoiceQuestions(): array {
       "month",
       "year"
     ],
-    "focus": "Сравнить рассчитанные личные дни для даты начала и следующего календарного дня, с учётом личного месяца и года; дать ясную рекомендацию, какой из двух дней подходит лучше.",
     "window": "two_days"
   },
   {
@@ -102,7 +96,6 @@ function momChoiceQuestions(): array {
       "wellbeing",
       "leftNear"
     ],
-    "focus": "Приглашение: социальная открытость, готовность к контакту, личный комфорт. Не выдумывать мероприятие.",
     "window": null
   },
   {
@@ -116,7 +109,6 @@ function momChoiceQuestions(): array {
       "tailSecond",
       "month"
     ],
-    "focus": "Распорядок: привычки, устойчивость, какие изменения помогут и с чего начать.",
     "window": null
   },
   {
@@ -130,7 +122,6 @@ function momChoiceQuestions(): array {
       "center",
       "leftNear"
     ],
-    "focus": "Важный разговор: своевременность, способ подать мысль, темп и условия разговора. Не предполагать, о чём он.",
     "window": null
   },
   {
@@ -144,7 +135,6 @@ function momChoiceQuestions(): array {
       "year",
       "rightNear"
     ],
-    "focus": "Конкурс: проявление способностей, самопрезентация, актуальный момент; не гарантировать победу.",
     "window": null
   },
   {
@@ -158,7 +148,6 @@ function momChoiceQuestions(): array {
       "topCore",
       "left"
     ],
-    "focus": "Заявка: готовность заявить о себе, подготовка, шанс сделать полезный шаг, не обещать одобрение.",
     "window": null
   },
   {
@@ -172,7 +161,6 @@ function momChoiceQuestions(): array {
       "year",
       "leftNear"
     ],
-    "focus": "Возвращение к решению: отличить изменившиеся обстоятельства от повторения старых ошибок.",
     "window": null
   },
   {
@@ -186,7 +174,6 @@ function momChoiceQuestions(): array {
       "topRight",
       "wellbeing"
     ],
-    "focus": "Помощь: личные границы, сотрудничество, распределение нагрузки, конкретный способ принять или запросить помощь.",
     "window": null
   },
   {
@@ -200,7 +187,6 @@ function momChoiceQuestions(): array {
       "bottom",
       "month"
     ],
-    "focus": "Дополнительная нагрузка: запас сил, обязательства, устойчивость и текущая нагрузка, без утверждений о здоровье.",
     "window": null
   },
   {
@@ -214,7 +200,6 @@ function momChoiceQuestions(): array {
       "rightOuter",
       "left"
     ],
-    "focus": "Идея или проверка: анализ, уязвимости и практическое воплощение; отличить интуицию от проверки предположений.",
     "window": null
   },
   {
@@ -228,7 +213,6 @@ function momChoiceQuestions(): array {
       "wellbeing",
       "right"
     ],
-    "focus": "Покупка: потребность, денежные приоритеты, своевременность и реальные условия бюджета. Не обещать выгоду или будущую цену.",
     "window": null
   },
   {
@@ -242,7 +226,6 @@ function momChoiceQuestions(): array {
       "topNear",
       "tailSecond"
     ],
-    "focus": "Обучение: готовность освоить новое, способности, долгосрочная польза, как выбрать формат.",
     "window": null
   },
   {
@@ -256,7 +239,6 @@ function momChoiceQuestions(): array {
       "month",
       "top"
     ],
-    "focus": "Встреча: комфорт общения, уместность контакта, личные ожидания. Не обещать исход встречи.",
     "window": null
   },
   {
@@ -270,7 +252,6 @@ function momChoiceQuestions(): array {
       "bottom",
       "leftCore"
     ],
-    "focus": "Маршрут: гибкость, привычки и темп. Если речь о дороге, оценивать безопасность только по реальным условиям.",
     "window": null
   },
   {
@@ -284,7 +265,6 @@ function momChoiceQuestions(): array {
       "rightCore",
       "center"
     ],
-    "focus": "Сотрудничество: способ договариваться, взаимная польза, роли, ресурсы, без выдумки о другом человеке.",
     "window": null
   },
   {
@@ -298,7 +278,6 @@ function momChoiceQuestions(): array {
       "tailFirst",
       "topCore"
     ],
-    "focus": "Отказ или проба: оценка перспективы, ограниченный обратимый эксперимент вместо необоснованного риска.",
     "window": null
   },
   {
@@ -312,7 +291,6 @@ function momChoiceQuestions(): array {
       "tailSecond",
       "top"
     ],
-    "focus": "Делиться планами: подход к коммуникации, доверие, выбор объёма информации, не приписывать окружению намерения.",
     "window": null
   },
   {
@@ -326,7 +304,6 @@ function momChoiceQuestions(): array {
       "moneyPoint",
       "rightOuter"
     ],
-    "focus": "Два варианта: критерии выбора, соответствие потребностям, ресурсам и осуществимости; без описания вариантов не выдумывать их.",
     "window": null
   },
   {
@@ -340,7 +317,6 @@ function momChoiceQuestions(): array {
       "year",
       "bottomLeft"
     ],
-    "focus": "Быстро или постепенно: темп решения, устойчивость, долгосрочная цель, различить подготовку и действие.",
     "window": null
   },
   {
@@ -354,7 +330,6 @@ function momChoiceQuestions(): array {
       "topRight",
       "wellbeing"
     ],
-    "focus": "Перед согласием: что проверить в условиях, обязательствах и личных границах; конкретный критерий согласия.",
     "window": null
   }
 ]
@@ -434,7 +409,7 @@ function momChoiceMessages(string $id,string $birth,string $asOf,bool $eventDate
         if(!is_int($v)||$v<1||$v>($isPeriod?9:22))throw new RuntimeException('CHOICE_INDICATOR '.$k);
         $indicators[]=['приоритет'=>$i+1,'источник'=>$isPeriod?'личный цикл 1–9':'матрица 22','показатель'=>$labels[$k],'число'=>$v];
     }
-    $data=['вопрос'=>$q['title'],'фокус'=>$q['focus'],'показатели'=>$indicators];
+    $data=['вопрос'=>$q['title'],'показатели'=>$indicators];
     if($eventDate)$data['дата_события']=$asOf;
     if($id==='choice-006'){
         $data['периоды_для_сравнения']=[
