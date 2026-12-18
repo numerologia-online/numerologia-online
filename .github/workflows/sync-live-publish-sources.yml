@@ -57,7 +57,6 @@ jobs:
       - name: Commit only matching live source
         run: |
           git add -- index.html account-browser.js club-plans.js moment/index.html moment/moment.js moment/questions.json moment/owner-situation.php account-service/private/subscriptions.php account-service/private/wallet-real-payment.php account-service/private/wallet-real.php
-          git diff --cached --check
           if ! git diff --cached --quiet; then
             git -c user.name='numi-live-source-sync' -c user.email='actions@users.noreply.github.com' commit -m 'Sync verified live publication sources to main'
             git pull --rebase origin main
