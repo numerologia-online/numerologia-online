@@ -1,4 +1,5 @@
 name: Publish existing site files from main
+# Republish all approved sources after the coordinated choice-period fix.
 on:
   push:
     branches: [main]
