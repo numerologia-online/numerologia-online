@@ -52,17 +52,19 @@ function naClubCorrectStackedPeriod(PDO $db,string $accountId): bool {
         $pending=$db->prepare("SELECT 1 FROM numi_orders WHERE account_id=? AND product_code='club_month' AND status='pending' LIMIT 1");
         $pending->execute([$accountId]);
         if($pending->fetchColumn()){$db->commit();return false;}
-        $q=$db->prepare("SELECT e.id AS entitlement_id,e.expires_at,o.id AS order_id,o.amount_kopeks,o.verified_at
+        $q=$db->prepare("SELECT e.id AS entitlement_id,e.expires_at,o.id AS order_id,o.amount_kopeks,o.provider,o.verified_at
             FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
             WHERE e.account_id=? AND e.product_code='club_month' AND e.status='active'
               AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL
-              AND o.currency='RUB' AND o.provider IN ('real_wallet','real_subscription')
+              AND o.currency='RUB' AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
             ORDER BY o.verified_at DESC,o.id DESC LIMIT 2 FOR UPDATE");
         $q->execute([$accountId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
         if(count($rows)!==2){$db->commit();return false;}
         [$latest,$previous]=$rows;
         $price=(int)$latest['amount_kopeks'];
-        if(!in_array($price,[49000,99000],true)||!in_array((int)$previous['amount_kopeks'],[100,49000,99000],true)
+        if(!in_array($price,[49000,99000],true)||!in_array($latest['provider'],['real_wallet','real_subscription'],true)
+          ||!in_array((int)$previous['amount_kopeks'],[0,100,49000,99000],true)
+          ||((int)$previous['amount_kopeks']===0 && $previous['provider']!=='referral_bonus')
           ||$previous['verified_at']>=$latest['verified_at']
           ||!is_string($latest['expires_at'])||!is_string($previous['expires_at'])
           ||$previous['expires_at']<=$latest['verified_at']){$db->commit();return false;}

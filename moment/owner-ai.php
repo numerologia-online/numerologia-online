@@ -39,16 +39,31 @@ try{
     $moment=$body['moment']??null;
     if($moment!==null&&$moment!==''&&(!is_string($moment)||!preg_match('/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/D',$moment)))
         omReply(400,['ok'=>false,'error'=>'INVALID_MOMENT']);
-    // Work pilot: authenticated owner only. Never fall through to the legacy model.
-    if(($q['category']??null)==='work'){
-        if(!is_file(dirname(__DIR__,3).'/private/numi-account-20261031/intimacy-live.php'))
-            omReply(503,['ok'=>false,'error'=>'WORK_PROVIDER_NOT_READY']);
-        require_once dirname(__DIR__,3).'/private/numi-account-20261031/intimacy-live.php';
-        if(!function_exists('niCloudCall'))
-            omReply(503,['ok'=>false,'error'=>'WORK_PROVIDER_NOT_READY']);
-        // No model invocation until the work-specific prompt is approved.
-        omReply(409,['ok'=>false,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview',
-          'question_id'=>$id,'error'=>'WORK_PROMPT_NOT_READY']);
+    if(($q['category']??null)==='men'&&($q['mode']??null)==='partner'){
+        // Keep the existing owner and origin checks above. Only the Love category changes provider.
+        if($moment!==null&&$moment!==''&&!omDate(substr($moment,0,10)))
+            omReply(400,['ok'=>false,'error'=>'INVALID_MOMENT']);
+        $asOf=$moment!==null&&$moment!==''?substr($moment,0,10):(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
+        if($birth>$asOf||$other>$asOf)omReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
+        if(function_exists('set_time_limit'))@set_time_limit(125);
+        require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-men25.php';
+        $answer=momMenGenerate($birth,$other,$asOf,$id);
+        header('X-Numi-Moment-AI: gemini');
+        omReply(200,['ok'=>true,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview',
+          'question_id'=>$id,'question'=>$q['title'],'answer'=>$answer]);
+    }
+    if(($q['category']??null)==='family'&&($q['mode']??null)==='partner'){
+        // Keep the existing owner and origin checks above. Only the Love category changes provider.
+        if($moment!==null&&$moment!==''&&!omDate(substr($moment,0,10)))
+            omReply(400,['ok'=>false,'error'=>'INVALID_MOMENT']);
+        $asOf=$moment!==null&&$moment!==''?substr($moment,0,10):(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
+        if($birth>$asOf||$other>$asOf)omReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
+        if(function_exists('set_time_limit'))@set_time_limit(125);
+        require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-family25.php';
+        $answer=momFamilyGenerate($birth,$other,$asOf,$id);
+        header('X-Numi-Moment-AI: gemini');
+        omReply(200,['ok'=>true,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview',
+          'question_id'=>$id,'question'=>$q['title'],'answer'=>$answer]);
     }
     if(($q['category']??null)==='love'&&($q['mode']??null)==='partner'){
         // Keep the existing owner and origin checks above. Only the Love category changes provider.
@@ -101,11 +116,10 @@ try{
     if(($parsed['ok']??false)!==true||!is_string($answer)||mb_strlen(trim($answer))<70||mb_strlen($answer)>5000)
       omReply(503,['ok'=>false,'error'=>'WORKER_MODEL_OUTPUT_NOT_READY']);
     $answer=str_replace('—',':',trim($answer));
-    header('X-Numi-Moment-AI: groq');
-    omReply(200,['ok'=>true,'test'=>true,'provider'=>'groq',
+    header('X-Numi-Moment-AI: cloudflare');
+    omReply(200,['ok'=>true,'test'=>true,'provider'=>'cloudflare',
       'question_id'=>$id,'question'=>$q['title'],'answer'=>$answer]);
 }catch(Throwable $e){
     error_log('MOMENT_OWNER_PREVIEW:'.get_class($e));
     omReply(503,['ok'=>false,'error'=>'TEMPORARILY_UNAVAILABLE']);
 }
-
