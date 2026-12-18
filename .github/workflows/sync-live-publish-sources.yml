@@ -52,7 +52,8 @@ jobs:
           subprocess.run(['node','--check','account-browser.js'],check=True)
           subprocess.run(['node','--input-type=module','--check'],input=pathlib.Path('club-plans.js').read_bytes(),check=True)
           subprocess.run(['php','-l','moment/owner-situation.php'],check=True,stdout=subprocess.DEVNULL)
-          for name in internal:\n              if name.endswith('.php'):subprocess.run(['php','-l',str(pathlib.Path('account-service/private')/name)],check=True,stdout=subprocess.DEVNULL)
+          for name in internal:
+              if name.endswith('.php'):subprocess.run(['php','-l',str(pathlib.Path('account-service/private')/name)],check=True,stdout=subprocess.DEVNULL)
           PY
       - name: Commit only matching live source
         run: |
