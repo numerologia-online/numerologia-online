@@ -1,0 +1,37 @@
+name: Verify current GitHub and REG.RU key files
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/verify-current-live-parity.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare current sources without changing live site
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib
+          public=['index.html','account-browser.js','wallet-client.js','moment/index.html','moment/moment.js','moment/questions.json','moment/moment.css','moment/yes-no/yes-no.js','moment/wedding-date.html']
+          private=['core.php','wallet-real-payment.php','wallet-real.php','subscriptions.php','moment-love-paid.php','moment-home25.php']
+          mismatches=[]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              for name in public+private:
+                  local=pathlib.Path(name if name in public else 'account-service/private/'+name)
+                  remote=home+('www/xn--c1adkkdfjbp1a4l.online/' if name in public else 'private/numi-account-20261031/')+name
+                  b=io.BytesIO();f.retrbinary('RETR '+remote,b.write)
+                  match=local.read_bytes()==b.getvalue()
+                  print('MATCH' if match else 'DIFF',str(local),flush=True)
+                  if not match:mismatches.append(str(local))
+          print('CURRENT_PARITY_DIFF_COUNT',len(mismatches))
+          if mismatches:raise SystemExit(2)
+          PY
