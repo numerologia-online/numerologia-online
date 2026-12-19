@@ -34,7 +34,10 @@ jobs:
               if newline in previous:
                   assert previous.count(newline)==1,'DUPLICATE_WEDDING_GATE'
                   print('WEDDING_GATE_ALREADY_LIVE');raise SystemExit(0)
-              assert previous.count(oldline)==1,'LIVE_CORE_DIFFERS'
+              if previous.count(oldline)!=1:
+                  start=previous.find(b"$code==='moment_question' && isset($input['question_date'])")
+                  print('LIVE_MOMENT_GATE',repr(previous[start:start+480]) if start>=0 else 'BRANCH_NOT_FOUND')
+                  raise AssertionError('LIVE_CORE_DIFFERS')
               updated=previous.replace(oldline,newline,1)
               with tempfile.TemporaryDirectory() as folder:
                   php=pathlib.Path(folder)/'core.php';php.write_bytes(updated)
