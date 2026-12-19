@@ -36,8 +36,11 @@ jobs:
                           print('SALES_ENABLED_VALUE',raw[:250].decode(errors='replace'))
                       elif name=='future25-calculation.php':
                           s=raw.decode()
+                          print('FULL_CALC_BEGIN');print(s);print('FULL_CALC_END')
                           for line in s.splitlines():
                               if any(x in line for x in ["function nf25Window","case 'week_remaining'","case 'next_week'","case 'tomorrow'","case 'weekend'","case 'next_seven_days'","$count=8-$weekday","$count=7"]):print('CALC',line.strip())
+                      elif name=='moment-future25.php':
+                          s=raw.decode();print('LIVE_GENERATOR_BEGIN');print(s);print('LIVE_GENERATOR_END')
                       elif name=='future25-provider.php':
                           s=raw.decode();print('PROVIDER_HAS_PAYLOAD', 'nf25Payload(' in s,'CLOUD', 'niCloudCall(' in s)
                   except ftplib.error_perm as e:print('MISSING',name,str(e))
