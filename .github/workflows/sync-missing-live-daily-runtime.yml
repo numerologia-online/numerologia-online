@@ -1,0 +1,52 @@
+name: Preserve live missing daily runtime files
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/sync-missing-live-daily-runtime.yml]
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Copy only missing live daily data to GitHub
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          prefix='daily-runtime-20261127-independent/data/day/'
+          written=[]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+              todo=[prefix]
+              while todo:
+                  folder=todo.pop()
+                  for name,meta in f.mlsd(home+folder):
+                      if name in ('.','..'):continue
+                      relative=folder+name
+                      if meta.get('type')=='dir':todo.append(relative+'/');continue
+                      if meta.get('type')!='file' or not name.endswith('.json'):continue
+                      local=pathlib.Path(relative)
+                      if local.exists():continue
+                      b=io.BytesIO();f.retrbinary('RETR '+home+relative,b.write)
+                      assert 0<len(b.getvalue())<1000000
+                      import json
+                      json.loads(b.getvalue())
+                      local.parent.mkdir(parents=True,exist_ok=True)
+                      local.write_bytes(b.getvalue());written.append(relative)
+          print('PRESERVED_DAILY_FILES',len(written))
+          if not written:raise SystemExit(0)
+          subprocess.run(['git','config','user.name','numi-live-source-sync'],check=True)
+          subprocess.run(['git','config','user.email','actions@users.noreply.github.com'],check=True)
+          subprocess.run(['git','add','--',*written],check=True)
+          subprocess.run(['git','commit','-m','Preserve missing live daily runtime data'],check=True)
+          subprocess.run(['git','pull','--rebase','origin','main'],check=True)
+          subprocess.run(['git','push','origin','HEAD:main'],check=True)
+          PY
