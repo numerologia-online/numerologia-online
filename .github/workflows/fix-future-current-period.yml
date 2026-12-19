@@ -1,0 +1,45 @@
+name: Fix future current-period indicators only
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/fix-future-current-period.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Patch only future 011 and 022 points, backup and verify
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,json
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              path=home+'private/numi-account-20261031/future25-indicators.json'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              old=read(path);data=json.loads(old)
+              updates={'future-011':(['today','energy_leak','month'],['month','energy_leak','year']),'future-022':(['today','character','expression'],['month','character','expression'])}
+              for q in data['questions']:
+                  if q['id'] not in updates:continue
+                  before,after=updates[q['id']]
+                  actual=[p['point'] for p in q['indicators']]
+                  assert actual in [before,after],q['id']+' unexpected live indicators '+repr(actual)
+                  q['indicators']=[{'priority':i+1,'point':p} for i,p in enumerate(after)]
+              assert len(data['questions'])==25
+              new=json.dumps(data,ensure_ascii=False,indent=2).encode()+b'\n'
+              assert len([q for q in data['questions'] if q['id'] in updates])==2
+              if old==new:print('ALREADY_UPDATED');raise SystemExit(0)
+              backup=home+'private/future25-indicators-backup-'+os.environ['GITHUB_RUN_ID']+'.json'
+              f.storbinary('STOR '+backup,io.BytesIO(old));assert read(backup)==old
+              assert read(path)==old,'CONCURRENT_EDIT'
+              stage=path+'.tmp-'+os.environ['GITHUB_RUN_ID']
+              f.storbinary('STOR '+stage,io.BytesIO(new));assert read(stage)==new
+              f.rename(stage,path);assert read(path)==new
+              print('FUTURE_011_022_LIVE_UPDATED')
+          PY
