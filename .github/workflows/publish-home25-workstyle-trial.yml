@@ -38,6 +38,7 @@ jobs:
               print('LIVE_SHA256='+hashlib.sha256(live).hexdigest())
               import difflib
               delta=list(difflib.unified_diff(live.decode('utf-8').splitlines(),new.decode('utf-8').splitlines(),n=0))
+              print('LIVE_DIFF='+repr(delta[:35]))
               print('LIVE_DIFF_LINES='+str(len(delta)))
               print('LIVE_DIFF_HEADERS='+str([x for x in delta if x.startswith('@@')][:20]))
               if hashlib.sha256(live).hexdigest() not in (expected_live_sha,'0a2d49fe69535f4e582ca4b37635ee1a37897387b3829ddf40d7ca0cbae63faa') and live!=new:
