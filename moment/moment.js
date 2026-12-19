@@ -287,6 +287,11 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     addMomentAnswerActions(container,q,text,self,other,entitlement);
   }
   function closeLovePanels(){
+    // Collapsing a long answer above the tapped question changes document height.
+    // Preserve the tapped question's viewport position rather than jumping to the old answer's end.
+    const focused=document.activeElement;
+    const anchor=focused&&list.contains(focused)&&focused.matches?.('.question-entry')?focused:null;
+    const before=anchor?.getBoundingClientRect().top;
     list.querySelectorAll('.moment-inline-item').forEach(item=>{
       item.classList.remove('is-open');
       const body=item.querySelector('.moment-inline-answer');
@@ -294,6 +299,10 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       if(body)body.hidden=true;
       if(trigger)trigger.setAttribute('aria-expanded','false');
     });
+    if(anchor&&anchor.isConnected&&Number.isFinite(before)){
+      const delta=anchor.getBoundingClientRect().top-before;
+      if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+    }
   }
   async function toggleLoveAnswer(q,item,body,trigger,selectedDate=null){
     if(openLoveId===q.id&&!body.hidden){
