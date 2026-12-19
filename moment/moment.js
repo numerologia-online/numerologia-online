@@ -449,9 +449,17 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
     return parts.year+'-'+parts.month+'-'+parts.day;
   }
+  const homeDateIds=new Set(['home-003','home-007','home-011','home-015','home-024']);
+  const homeGroups=new Map([['home-001','Ближайшие 30 дней'],['home-005','Следующий год'],['home-004','Выбор лучшего месяца'],['home-003','Конкретная дата']]);
+  function requireHomeEventDate(q,period,date,event){
+    if(q.category!=='home'||!homeDateIds.has(q.id))return false;
+    if(period==='date'&&validDate(date.value)&&isoDate(date.value)>=moscowDate())return false;
+    event.click();moneyForm.showDateRequired();date.focus({preventScroll:true});return true;
+  }
   async function toggleMoneySale(q,item,body,trigger){
     if(ownerMode||!moneyForm||!(q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='home'?home25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
     const {birth,date,event}=moneyForm,period=moneyForm.getPeriod(),today=moscowDate();
+    if(requireHomeEventDate(q,period,date,event))return;
     if(q.category==='work'&&['work-002','work-011','work-020'].includes(q.id)&&period!=='date'){
       event.click();moneyForm.showDateRequired();date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;
     }
@@ -512,6 +520,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     if(!ownerMode||!moneyForm)return;
     const {birth,date,current,event}=moneyForm,period=moneyForm.getPeriod();
     if(!validDate(birth.value)){birth.focus();return;}
+    if(requireHomeEventDate(q,period,date,event))return;
     if(period==='date'&&!validDate(date.value)){date.focus();return;}
     const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;const version=++loveRequestVersion;
     if(wasOpen)return;
@@ -701,6 +710,11 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     openLoveId=null;
     list.replaceChildren();
     found.slice(0,visibleCount).forEach((q,i)=>{
+      if(active==='home'&&!search.value&&homeGroups.has(q.id)){
+        const heading=elem('div','moment-home-group-title',homeGroups.get(q.id));
+        heading.style.cssText='font-weight:700;color:#214c3a;padding:20px 10px 8px;font-size:1.05rem';
+        list.append(heading);
+      }
       const b=elem("button","question-entry moment-soon-question");
       b.dataset.questionId=q.id;
       if(q.id===linkedQuestionId){b.setAttribute("aria-current","true");b.style.outline="2px solid currentColor";b.style.outlineOffset="2px";}
