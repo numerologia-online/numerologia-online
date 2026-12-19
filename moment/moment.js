@@ -737,11 +737,11 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         
         b.addEventListener('click',()=>{if(ownerMode)toggleChoiceOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
         item.append(b,body);list.append(item);
-    }else if((ownerMode||home25Sales)&&q.category==='home'){
+    }else if(q.category==='home'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
-        b.addEventListener('click',()=>{if(ownerMode)toggleHomeOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
+        b.addEventListener('click',()=>{if(ownerMode)toggleHomeOwner(q,item,body,b);else if(home25Sales)void toggleMoneySale(q,item,body,b);else showComingSoon(q.title);});
         item.append(b,body);list.append(item);
     }else if((ownerMode||future25Sales)&&q.category==='future'){
         const item=elem('div','moment-inline-item');
