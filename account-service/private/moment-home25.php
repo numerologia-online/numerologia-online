@@ -37,10 +37,16 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
         elseif(isset($period[$name]))$periods[$name]=$period[$name];
         else throw new RuntimeException('HOME_PERIOD_UNAVAILABLE');
     }
+    $eventDay=null;
+    if(in_array($id,['home-003','home-007','home-011','home-015','home-024'],true)){
+        require_once __DIR__.'/future25-calculation.php';
+        $daily=nf25DayNumbers($birth,$asOf);
+        $eventDay=['дата события'=>$asOf,'личный день'=>$daily['day'],'авторские числа дня'=>[$daily['energy'],$daily['position']]];
+    }
     $ordered=[];$i=0;foreach($selected as $name=>$number)$ordered[]=['приоритет'=>++$i,'точка'=>$name,'число'=>$number];
     return [['role'=>'system','content'=>momHome25SystemPrompt()],['role'=>'user','content'=>json_encode([
         'вопрос'=>$title,'рассчитанные_точки_22_по_приоритету'=>$ordered,
-        'рассчитанные_периоды'=>$periods
+        'рассчитанные_периоды'=>$periods,'расчёт_на_выбранный_день'=>$eventDay
     ],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]];
 }
 function momHome25Generate(string $id,string $birth,string $asOf,string $title): string {
