@@ -1,0 +1,49 @@
+name: Publish home25 prompt only
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-home25-prompt-only.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: PHP syntax
+        run: php -l account-service/private/moment-home25.php
+      - name: Safely publish only home25 PHP and verify
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          source='account-service/private/moment-home25.php'
+          target='private/numi-account-20261031/moment-home25.php'
+          expected=pathlib.Path(source).read_bytes()
+          old=subprocess.check_output(['git','show','ea2a246657a1dcc6f0bd5695ea4e255794de85b4^:'+source])
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              base=f.pwd().rstrip('/')+'/'
+              path=base+target
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              live=read(path)
+              assert live in (old,expected),'LIVE_FILE_CONFLICT: deployment aborted without overwriting'
+              if live!=expected:
+                  backup=base+'private/home25-prompt-backup-'+os.environ['GITHUB_RUN_ID']+'.php'
+                  f.storbinary('STOR '+backup,io.BytesIO(live))
+                  assert read(backup)==live
+                  staged=path+'.prompt-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+staged,io.BytesIO(expected))
+                  assert read(staged)==expected
+                  f.rename(staged,path)
+              assert read(path)==expected,'READBACK_MISMATCH'
+              print('VERIFIED home25 prompt only',target)
+          PY
