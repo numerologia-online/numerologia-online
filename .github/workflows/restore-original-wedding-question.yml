@@ -26,13 +26,7 @@ jobs:
           oldtitle='Что поможет нам создать счастливый и крепкий брак?'.encode()
           newtitle='Удачна ли выбранная дата свадьбы?'.encode()
           oldpoints=b'"indicators": [\n      "s:\xd1\x81\xd1\x83\xd1\x82\xd1\x8c_\xd0\xbf\xd0\xb0\xd1\x80\xd1\x8b",\n      "s:\xd0\xbf\xd1\x80\xd0\xb8\xd1\x82\xd1\x8f\xd0\xb6\xd0\xb5\xd0\xbd\xd0\xb8\xd0\xb5",\n      "w:loveHeart",\n      "m:loveHeart",\n      "s:\xd0\xba\xd0\xbe\xd0\xbd\xd1\x84\xd0\xbb\xd0\xb8\xd0\xba\xd1\x82\xd1\x8b"\n    ]'
-          newpoints='''"indicators": [
-      "wd:day",
-      "md:day",
-      "wp:личный_месяц",
-      "mp:личный_месяц",
-      "s:суть_пары"
-    ]'''.encode()
+          newpoints=('"indicators": ['+'\\n      "wd:day",'+'\\n      "md:day",'+'\\n      "wp:личный_месяц",'+'\\n      "mp:личный_месяц",'+'\\n      "s:суть_пары"'+'\\n    ]').encode()
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
               f.connect('server172.hosting.reg.ru',21)
               f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
