@@ -1,0 +1,86 @@
+name: Restore original wedding question in 300 questions only
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/restore-original-wedding-question.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - name: Restore three exact old catalog edits, keep all other code
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,tempfile,pathlib,subprocess
+          web='www/xn--c1adkkdfjbp1a4l.online/'
+          private='private/numi-account-20261031/'
+          oldtitle='Что поможет нам создать счастливый и крепкий брак?'.encode()
+          newtitle='Удачна ли выбранная дата свадьбы?'.encode()
+          oldpoints=b'"indicators": [\n      "s:\xd1\x81\xd1\x83\xd1\x82\xd1\x8c_\xd0\xbf\xd0\xb0\xd1\x80\xd1\x8b",\n      "s:\xd0\xbf\xd1\x80\xd0\xb8\xd1\x82\xd1\x8f\xd0\xb6\xd0\xb5\xd0\xbd\xd0\xb8\xd0\xb5",\n      "w:loveHeart",\n      "m:loveHeart",\n      "s:\xd0\xba\xd0\xbe\xd0\xbd\xd1\x84\xd0\xbb\xd0\xb8\xd0\xba\xd1\x82\xd1\x8b"\n    ]'
+          newpoints='''"indicators": [
+      "wd:day",
+      "md:day",
+      "wp:личный_месяц",
+      "mp:личный_месяц",
+      "s:суть_пары"
+    ]'''.encode()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              files={}
+              path=home+web+'moment/questions.json'
+              old=read(path)
+              assert old.count(oldtitle)==1 or (old.count(newtitle)==1 and oldtitle not in old),'UNEXPECTED_QUESTIONS_CATALOG'
+              new=old.replace(oldtitle,newtitle,1)
+              files[path]=(old,new)
+              path=home+private+'moment-family25.php'
+              old=read(path)
+              oldblock=b'"title": "'+oldtitle+b'",\n    "mode": "partner",\n    '+oldpoints
+              newblock=b'"title": "'+newtitle+b'",\n    "mode": "partner",\n    '+newpoints
+              if oldblock in old:
+                  assert old.count(oldblock)==1,'MULTIPLE_FAMILY_ENTRIES'
+                  new=old.replace(oldblock,newblock,1)
+              else:
+                  assert old.count(newblock)==1,'UNEXPECTED_FAMILY_SOURCE'
+                  new=old
+              files[path]=(old,new)
+              path=home+web+'moment/index.html'
+              old=read(path)
+              lines=old.splitlines(keepends=True)
+              found=[x for x in lines if b'aria-label="'+'Отдельный расчёт свадьбы'.encode()+b'"' in x]
+              assert len(found)<=1,'UNEXPECTED_STANDALONE_LINK'
+              new=old.replace(found[0],b'',1) if found else old
+              files[path]=(old,new)
+              with tempfile.TemporaryDirectory() as tmp:
+                  for path,(old,new) in files.items():
+                      if path.endswith('.php'):
+                          p=pathlib.Path(tmp)/'moment-family25.php';p.write_bytes(new)
+                          subprocess.run(['php','-l',str(p)],check=True)
+                  stamp=os.environ['GITHUB_RUN_ID']
+                  for path,(old,new) in files.items():
+                      if old==new:continue
+                      backup=home+'private/numi-wedding-restore-'+stamp+'-'+path.rsplit('/',1)[-1]
+                      f.storbinary('STOR '+backup,io.BytesIO(old))
+                      assert read(backup)==old,'BACKUP_FAILED'
+                      assert read(path)==old,'CONCURRENT_EDIT'
+                      stage=path+'.restore-'+stamp
+                      f.storbinary('STOR '+stage,io.BytesIO(new))
+                      assert read(stage)==new,'STAGE_MISMATCH'
+                      f.rename(stage,path)
+                      assert read(path)==new,'RESTORE_MISMATCH'
+                      print('RESTORED',path.rsplit('/',2)[-2:])
+              print('ORIGINAL_WEDDING_QUESTION_RESTORED')
+          PY
