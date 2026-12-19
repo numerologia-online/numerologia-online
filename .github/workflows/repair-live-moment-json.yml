@@ -1,0 +1,47 @@
+name: Repair live Moment JSON trailing bytes
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/repair-live-moment-json.yml]
+permissions:
+  contents: read
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore valid 300-question JSON with exact verification
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,json,pathlib
+          src=pathlib.Path('moment/questions.json').read_bytes()
+          expected=json.loads(src)
+          assert len(expected['questions'])==300 and len(expected['categories'])==12
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              root=f.pwd().rstrip('/')+'/'
+              dest=root+'www/xn--c1adkkdfjbp1a4l.online/moment/questions.json'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              live=read(dest)
+              assert live.startswith(src),'UNEXPECTED_LIVE_CONTENT: aborting'
+              if live!=src:
+                  backup=root+'private/moment-json-broken-backup-'+os.environ['GITHUB_RUN_ID']+'.json'
+                  f.storbinary('STOR '+backup,io.BytesIO(live))
+                  assert read(backup)==live
+                  staged=dest+'.repair-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+staged,io.BytesIO(src))
+                  assert read(staged)==src
+                  # Remove malformed target first: FTP rename onto existing file can retain stale trailing bytes.
+                  f.delete(dest)
+                  f.rename(staged,dest)
+              result=read(dest)
+              assert result==src,'BYTE_MISMATCH'
+              parsed=json.loads(result)
+              assert len(parsed['questions'])==300
+              print('SUCCESS: LIVE CATALOG VALID JSON; 300 questions; exact byte equality')
+          PY
