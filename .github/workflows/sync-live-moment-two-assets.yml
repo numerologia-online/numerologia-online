@@ -1,0 +1,40 @@
+name: Sync two verified live Moment assets into GitHub
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/sync-live-moment-two-assets.yml]
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch current live CSS and Yes No JS into GitHub
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          names=['moment/moment.css','moment/yes-no/yes-no.js']
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              for name in names:
+                  b=io.BytesIO();f.retrbinary('RETR '+home+'www/xn--c1adkkdfjbp1a4l.online/'+name,b.write)
+                  assert b.getvalue() and len(b.getvalue())<1000000
+                  pathlib.Path(name).write_bytes(b.getvalue())
+          subprocess.run(['node','--check',names[1]],check=True)
+          subprocess.run(['git','config','user.name','numi-live-source-sync'],check=True)
+          subprocess.run(['git','config','user.email','actions@users.noreply.github.com'],check=True)
+          subprocess.run(['git','add','--',*names],check=True)
+          if subprocess.run(['git','diff','--cached','--quiet']).returncode:
+              print('ALREADY_MATCH');raise SystemExit(0)
+          subprocess.run(['git','commit','-m','Sync live Moment CSS and Yes No client to GitHub'],check=True)
+          subprocess.run(['git','pull','--rebase','origin','main'],check=True)
+          subprocess.run(['git','push','origin','HEAD:main'],check=True)
+          PY
