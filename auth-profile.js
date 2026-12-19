@@ -222,7 +222,7 @@
       join.disabled = true;
       feedback.hidden = true;
       try {
-        const { openClubCheckout } = await import("/club-checkout.js?v=club-balance-20261126");
+        const { openClubCheckout } = await import("/club-checkout.js?v=reports-bonus-20261130");
         await openClubCheckout();
       } catch (_) {
         feedback.textContent = "Не удалось открыть оплату Клуба. Попробуйте ещё раз.";
@@ -235,7 +235,7 @@
 
   document.querySelector("#account-show-offer")?.addEventListener("click", async () => {
     try {
-      const { openSharedOffer } = await import("./shared-offer.js?v=store2");
+      const { openSharedOffer } = await import("./shared-offer.js?v=reports-bonus-20261130");
       await openSharedOffer({
         subject:{product_code:"life_full"},
         product: "полный разбор", title: "Откройте полный разбор",

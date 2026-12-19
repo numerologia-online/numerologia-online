@@ -1,5 +1,5 @@
 /* Legacy links now open ONE selected material directly; no cart is loaded. */
-import {showInlinePurchase,renderInlineMaterial,walletRequest,walletMaterial,walletOwnerMaterial} from "./wallet-client.js?v=owner-material-20261116";
+import {showInlinePurchase,renderInlineMaterial,walletRequest,walletMaterial,walletOwnerMaterial} from "./wallet-client.js?v=reports-bonus-20261130";
 export function storeDate(value){
   if(typeof value!=="string")return undefined;
   if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
@@ -7,10 +7,14 @@ export function storeDate(value){
   return match?match[3]+"-"+match[2]+"-"+match[1]:undefined;
 }
 export async function openStore(item,plan="once",{onReportPaid=null}={}){
-  const target=plan==="club"?{product_code:"club_month"}:item;
+  let target=item;
+  if(plan==="club"&&item?.product_code!=="club_month"){
+    const state=await walletRequest("wallet_status");
+    if(state.club_active!==true)target={product_code:"club_month"};
+  }
   if(!target?.product_code)throw new Error("INVALID_ITEM");
   if(target.product_code==="club_month"){
-    const {openClubCheckout}=await import("/club-checkout.js?v=club-balance-20261126");
+    const {openClubCheckout}=await import("/club-checkout.js?v=reports-bonus-20261130");
     return openClubCheckout();
   }
   let offer=document.querySelector("#shared-paywall-dialog[open],#pro-paywall-dialog[open]");
@@ -123,4 +127,24 @@ export async function recognizePurchasedReport(item,region,{ownerPreview=true}={
     if(region.dataset.numiReportKey===key)region.hidden=true;
     return null;
   }
+}
+
+// Only server quotes determine member pricing; this never grants access or charges.
+export async function refreshReportOffer(dialog,item){
+  if(!dialog||!item?.product_code)return null;
+  dialog._numiOfferSubject=JSON.stringify(item);
+  const key=dialog._numiOfferSubject;
+  const quote=await walletRequest("wallet_quote",{item});
+  if(dialog._numiOfferSubject!==key||quote.club_active!==true)return quote;
+  const price=(Number(quote.price_kopeks)/100).toLocaleString("ru-RU")+" ₽";
+  const once=dialog.querySelector(".pro-paywall-plan-once");
+  if(once){once.hidden=true;once.style.display="none";}
+  const grid=dialog.querySelector(".pro-paywall-compare");if(grid)grid.style.gridTemplateColumns="1fr";
+  const set=(selector,text)=>{const node=dialog.querySelector(selector);if(node)node.textContent=text;};
+  set("#pro-paywall-club-title","Ваша цена по Клубу");
+  set(".pro-paywall-plan-club .pro-paywall-plan-price",price);
+  set("#pro-paywall-club","Купить разбор за "+price);
+  set(".pro-paywall-plan-detail-club","Клуб уже активен. Повторно подключать подписку не нужно.");
+  set(".pro-paywall-billing-summary","Разовая покупка по клубной цене. На следующем шаге можно использовать бонусные баллы.");
+  return quote;
 }

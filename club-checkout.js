@@ -224,4 +224,3 @@ if(new URLSearchParams(location.search).get("club_offer")==="1"){
   history.replaceState(null,"",url.pathname+url.search+url.hash);
   void openClubCheckout();
 }
-

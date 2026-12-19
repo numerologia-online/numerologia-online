@@ -1,6 +1,6 @@
 // Red Flag deliberately needs only day and month, with no birth-year dependence.
 import { buildRelationshipProfile } from "./redflag-engine.js?v=4";
-import { REDFLAG_CATEGORIES } from "./redflag-categories.js?v=redflag-hide-seven-comic-20261125";
+import { REDFLAG_CATEGORIES } from "./redflag-categories.js?v=redflag-approved-eight-20261207";
 
 // Paid content is rendered as text; do not interpret author-controlled paragraphs as HTML.
 const escapeMarkup = value => String(value??"").replace(/[&<>"']/g,char=>({
@@ -112,10 +112,8 @@ const checkManButton = form.querySelector(".redflag-submit");
 const checkManLabel = checkManButton.querySelector(".redflag-submit-label");
 const checkManArrow = checkManButton.querySelector(".redflag-submit-arrow");
 const syncCheckManButton = () => {
-  const date = parseRedFlagDate(birthDateInput.value);
-  const valid = intimacyDateAllowed(date);
-  checkManButton.disabled = Boolean(date && !valid);
-  checkManLabel.textContent = valid ? "Проверить мужчину" : date ? "Только с 18 лет" : "Введите дату";
+  const valid = Boolean(parseRedFlagDate(birthDateInput.value));
+  checkManLabel.textContent = valid ? "Проверить мужчину" : "Введите дату";
   checkManArrow.hidden = !valid;
 };
 syncCheckManButton();
@@ -159,24 +157,24 @@ const openRedFlagTicket = (url) => {
   }
 };
 
-const requestRedFlagSave = async (url, payload) => {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 14000);
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      mode: "cors",
-      cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-    const data = await response.json().catch(() => null);
-    return { response, data };
-  } finally {
-    window.clearTimeout(timer);
-  }
-};
+async function mobileSaveRequest(url,payload,timeoutMs=18000){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  let timer;
+  try{
+    const request=(async()=>{
+      const response=await fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
+        ...(controller?{signal:controller.signal}:{})});
+      const data=await response.json();
+      return {response,data};
+    })();
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
+      reject(Error('SAVE_TIMEOUT'));if(controller)controller.abort();
+    },timeoutMs);});
+    return await Promise.race([request,deadline]);
+  }finally{clearTimeout(timer);}
+}
+const requestRedFlagSave = (url,payload) => mobileSaveRequest(url,payload,14000);
 
 const addRedFlagShare = (answer, report) => {
   const controls = document.createElement("section");
@@ -185,9 +183,9 @@ const addRedFlagShare = (answer, report) => {
   controls.innerHTML = '<p class="personal-day-share-title">Не потеряй свой ответ ❤️</p>'
     + '<p class="personal-day-share-status">Чтобы не потерять разбор, сохрани его в нашем Telegram-боте. Сможешь перечитать в любой момент.</p>'
     + '<button type="button" class="personal-day-share-save">'
-    + '❤️ Сохранить ответ в Telegram'
+    + '❤️ Сохранить в боте Telegram'
     + '</button>'
-    + '<button type="button" class="personal-day-share-send">💌 Поделиться с подругой</button>'
+    + '<button type="button" class="personal-day-share-send">💌 Отправить подружке</button>'
     + '<div class="redflag-save-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></div>';
   answer.append(controls);
 
@@ -278,82 +276,59 @@ const addRedFlagShare = (answer, report) => {
 
   share.addEventListener("click", async () => {
     await (async function shareAnswerWithFallback(button, title, report, siteUrl, env = globalThis) {
-      const { navigator, document, window } = env;
-      const parent = button.parentElement;
-      const previous = parent.querySelector("[data-numi-share-fallback]");
-      if (previous) previous.remove();
-      const data = { title, text: report };
-      const android = /Android/i.test(navigator.userAgent || "");
-      try {
-        if (typeof navigator.share === "function" &&
-            (typeof navigator.canShare !== "function" || navigator.canShare(data))) {
-          await navigator.share(data);
-          return;
-        }
-      } catch (error) {
-        // Android WebViews may return AbortError even when no chooser appeared.
-        // Never open a messenger automatically, including after cancellation.
-        if (error?.name === "AbortError" && !android) return;
+  const { navigator, document, window } = env;
+  const parent = button.parentElement;
+  const feedback = parent.querySelector('[role="status"]');
+  const tell = message => {
+    if (feedback) { feedback.textContent = message; feedback.hidden = false; }
+  };
+  const selectVisibleAnswer = () => {
+    try {
+      const container = parent.parentElement;
+      const target = container.querySelector('.moment-answer-text') || container;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(target); selection.removeAllRanges(); selection.addRange(range);
+      if (typeof document.execCommand === 'function' && document.execCommand('copy')) {
+        tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+        return;
       }
-      const panel = document.createElement("div");
-      panel.setAttribute("data-numi-share-fallback", "");
-      panel.style.cssText = "grid-column:1/-1;width:100%;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:10px";
-      const status = document.createElement("p");
-      status.setAttribute("role", "status");
-      status.textContent = "Выбери, как отправить ответ, или скопируй его для любого приложения.";
-      panel.append(status);
-      function addAction(label, action) {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.textContent = label;
-        item.style.cssText = "cursor:pointer;padding:9px 12px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit";
-        item.addEventListener("click", action);
-        panel.append(item);
-      }
-      function manualCopy() {
-        let area = panel.querySelector("textarea");
-        if (!area) {
-          area = document.createElement("textarea");
-          area.readOnly = true;
-          area.value = report;
-          area.rows = 5;
-          area.setAttribute("aria-label", "Полный текст ответа для копирования");
-          area.style.cssText = "width:100%;box-sizing:border-box;font:inherit";
-          panel.append(area);
-        }
-        status.textContent = "Выдели и скопируй текст, затем вставь в любое приложение.";
-        area.focus();
-        area.select();
-      }
-      addAction("Скопировать ответ", async () => {
-        try {
-          if (typeof navigator.clipboard?.writeText !== "function") throw new Error("Clipboard unavailable");
-          await navigator.clipboard.writeText(report);
-          status.textContent = "Ответ скопирован. Его можно вставить в любое приложение.";
-        } catch (_) { manualCopy(); }
-      });
-      function openSelected(url, telegram) {
-        const app = window.Telegram?.WebApp;
-        const inMiniApp = Boolean(app?.initData || (app?.platform && app.platform !== "unknown"));
-        try {
-          if (inMiniApp && telegram && typeof app.openTelegramLink === "function") {
-            app.openTelegramLink(url);
-          } else if (inMiniApp && typeof app.openLink === "function") {
-            app.openLink(url);
-          } else {
-            window.location.assign(url);
-          }
-        } catch (_) {
-          try { window.location.assign(url); } catch (_) { manualCopy(); }
-        }
-      }
-      addAction("Отправить в Telegram", () => openSelected(
-        "https://t.me/share/url?url=" + encodeURIComponent(siteUrl) + "&text=" + encodeURIComponent(report), true));
-      addAction("Отправить в WhatsApp", () => openSelected(
-        "https://wa.me/?text=" + encodeURIComponent(report), false));
-      addAction("Закрыть", () => panel.remove());
-      parent.append(panel);
-    })(share, "Мужчина или Red Flag", report, REDFLAG_SITE_URL);
+    } catch (_) {}
+    tell('Зажми текст ответа, выбери «Копировать» и вставь его в нужный мессенджер.');
+  };
+  if (button.__numiCopyAnswer === report) {
+    tell('Копирую ответ…');
+    let timer;
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') { selectVisibleAnswer(); return; }
+      const copy = navigator.clipboard.writeText(report);
+      await Promise.race([copy,new Promise((_,reject)=>{timer=window.setTimeout(()=>reject(Error('COPY_TIMEOUT')),2000);})]);
+      tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+    } catch (_) { selectVisibleAnswer(); }
+    finally { window.clearTimeout(timer); }
+    return;
+  }
+  const android = /Android/i.test(navigator.userAgent || '');
+  let timer;
+  try {
+    if (typeof navigator.share === 'function') {
+      // Invoke on the original tap, before any network request or module load.
+      const share = navigator.share({ title, text: report });
+      if (!android) { await share; return; }
+      const complete = await Promise.race([
+        Promise.resolve(share).then(()=>true),
+        new Promise(resolve=>{timer=window.setTimeout(()=>resolve(false),2000);})
+      ]);
+      if (complete) return;
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError' && !android) return;
+  } finally { window.clearTimeout(timer); }
+  // Reuse the same button and existing feedback line: no extra menu or controls.
+  button.__numiCopyAnswer = report;
+  button.textContent = '📋 Скопировать ответ';
+  tell('Меню отправки не открылось. Нажми «Скопировать ответ» и вставь его в любой мессенджер.');
+})(share, "Мужчина или Red Flag", report, REDFLAG_SITE_URL);
   });
 };
 
@@ -361,6 +336,15 @@ const showError = (message) => {
   error.textContent = message;
   error.hidden = false;
   birthDateInput.setAttribute("aria-invalid", "true");
+  if (!parseRedFlagDate(birthDateInput.value)) {
+    // Focus without the browser's abrupt jump, then reveal the field and hint together.
+    birthDateInput.focus({ preventScroll: true });
+    form.style.scrollMarginTop = "24px";
+    form.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center"
+    });
+  }
 };
 
 const clearError = () => {
@@ -415,8 +399,7 @@ const ensureAnswer = (question,state,options={}) => {
       if(confirmed){
         if(!state.answers.get(id)?.isDraft||options.forceNew)state.answers.delete(id);
       }else if(state.answers.get(id)?.isDraft)state.answers.delete(id);
-      // The wallet renders into the current answer element. Repaint BEFORE
-      // handing it that element; a later repaint would detach the purchase UI.
+      // Repaint before resolving access so the wallet retains the live card.
       if(!state.expanded||state.activeQuestionId!==id)return;
       renderCategories({type:"question",id});
       ensureAnswerResolved(question,state,options);
@@ -431,33 +414,13 @@ const ensureAnswer = (question,state,options={}) => {
   })();
 };
 const ensureAnswerResolved = (question, state, {forceNew = false} = {}) => {
-  if(!intimacyDateAllowed(parseRedFlagDate(birthDateInput.value)))return;
+  if(state===categoryStates.get("intimacy")&&!intimacyDateAllowed(parseRedFlagDate(birthDateInput.value)))return;
   if(question.isComingSoon&&!ownerDraftInScope(question,state))return;
   const id=question.id;
   if(state.answers.has(id)||state.answerRequests.has(id))return;
   const profile=activeProfile;
   if(!profile)return;
   state.answerErrors.delete(id);
-  if(question.isFree&&id==="gift"&&state===categoryStates.get("money")){
-    const birth=parseRedFlagDate(birthDateInput.value);
-    if(!birth){state.answerErrors.set(id,"Укажи дату рождения мужчины.");return;}
-    const date=birth.year+"-"+String(birth.month).padStart(2,"0")+"-"+String(birth.day).padStart(2,"0");
-    const task=fetch("/api/numi-money-editor-free.php",{
-      method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"application/json"},
-      body:JSON.stringify({question_id:id,birth_date:date}),signal:AbortSignal.timeout(125000)
-    }).then(async response=>{
-      const data=await response.json();
-      if(!response.ok||data?.ok!==true||data?.free!==true||data?.question_id!==id||data?.birth_date!==date||typeof data?.answer!=="string")throw new Error("MONEY_EDITOR_UNAVAILABLE");
-      const paragraphs=data.answer.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
-      if(paragraphs.length!==2)throw new Error("MONEY_EDITOR_FORMAT");
-      return {answer:data.answer,paragraphs};
-    }).catch(()=>question.answer(profile)).then(result=>{
-      if(profile===activeProfile)state.answers.set(id,result);
-    }).catch(()=>{if(profile===activeProfile)state.answerErrors.set(id,redFlagLoadErrorCopy(true).text);})
-      .finally(()=>{if(state.answerRequests.get(id)===task)state.answerRequests.delete(id);
-        if(profile===activeProfile&&state.expanded&&state.activeQuestionId===id)renderCategories({type:"question",id});});
-    state.answerRequests.set(id,task);return;
-  }
   const freeCategory=state===categoryStates.get("flags")?"flags":state===categoryStates.get("infidelity")?"infidelity":null;
   if(question.isFree&&freeCategory&&!ownerDraftInScope(question,state)){
     const birth=parseRedFlagDate(birthDateInput.value);
@@ -709,10 +672,10 @@ const ensureAnswerResolved = (question, state, {forceNew = false} = {}) => {
       state.answers.set(id,{answer:paragraphs.join("\n"),paragraphs});
       renderCategories({type:"question",id});
     };
-    const task=import("./wallet-client.js?v=redflag-sales-20261125").then(async ({showInlinePurchase,walletOwnerMaterial})=>{
+    const task=import("./wallet-client.js?v=repeat-purchase-20261206").then(async ({showInlinePurchase,walletOwnerMaterial})=>{
       // Family and Love Languages owner errors must NEVER be disguised as a wallet paywall.
       // All authorization still happens in the existing authenticated REG.RU endpoints.
-      if(category==="family"||category==="language"||(category==="money"&&id!=="comic-verdict-money")){
+      if(category==="family"||category==="language"){
         try{
           const ownerDoc=await walletOwnerMaterial(item);
           if(ownerDoc){
@@ -738,6 +701,26 @@ const ensureAnswerResolved = (question, state, {forceNew = false} = {}) => {
       .finally(()=>{if(state.answerRequests.get(id)===task)state.answerRequests.delete(id);});
     return;
   }
+  if(question.isFree&&id==="gift"&&state===categoryStates.get("money")){
+    const birth=parseRedFlagDate(birthDateInput.value);
+    if(!birth){state.answerErrors.set(id,"Укажи дату рождения мужчины.");return;}
+    const date=birth.year+"-"+String(birth.month).padStart(2,"0")+"-"+String(birth.day).padStart(2,"0");
+    const task=fetch("/api/numi-money-editor-free.php",{
+      method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify({question_id:id,birth_date:date}),signal:AbortSignal.timeout(125000)
+    }).then(async response=>{
+      const data=await response.json();
+      if(!response.ok||data?.ok!==true||data?.free!==true||data?.question_id!==id||data?.birth_date!==date||typeof data?.answer!=="string")throw new Error("MONEY_FREE_UNAVAILABLE");
+      const paragraphs=data.answer.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
+      if(paragraphs.length!==2)throw new Error("MONEY_FREE_FORMAT");
+      return {answer:data.answer,paragraphs};
+    }).catch(()=>question.answer(profile)).then(result=>{
+      if(profile===activeProfile)state.answers.set(id,result);
+    }).catch(()=>{if(profile===activeProfile)state.answerErrors.set(id,redFlagLoadErrorCopy(true).text);})
+      .finally(()=>{if(state.answerRequests.get(id)===task)state.answerRequests.delete(id);
+        if(profile===activeProfile&&state.expanded&&state.activeQuestionId===id)renderCategories({type:"question",id});});
+    state.answerRequests.set(id,task);return;
+  }
   // First question in each published category remains genuinely free.
   const task=Promise.resolve().then(()=>question.answer(profile));
   state.answerRequests.set(id,task);
@@ -752,7 +735,7 @@ const ensureAnswerResolved = (question, state, {forceNew = false} = {}) => {
   });
 };
 
-// Prices are explicit pairs: 40/19, 60/29 and 79/39.
+// Prices are explicit pairs: keep the agreed 39/19 and 79/39 rounding.
 // Do not infer club status from a badge, email, or local storage.
 let activeClubMember=null; // null = guest / status not yet verified.
 async function refreshClubPrices(){
@@ -903,7 +886,7 @@ const addOwnerStyleTrial=(target)=>{
       const response=await fetch("/redflag-ai-lab/style-test-api.php",{
         method:"POST",credentials:"same-origin",cache:"no-store",
         headers:{"Content-Type":"application/json","Accept":"application/json"},
-        body:JSON.stringify({category:"flags",question_id:"say-no",day:birth.day,month:birth.month,year:birth.year}),
+        body:JSON.stringify({question_id:"say-no",day:birth.day,month:birth.month}),
         signal:AbortSignal.timeout(110000)
       });
       const data=await response.json();
@@ -942,7 +925,6 @@ const createQuestion = (question, state) => {
         showError("Введите дату рождения мужчины в формате ДД.ММ.ГГГГ.");
         return;
       }
-      if (!intimacyDateAllowed(date)) { showError("Этому человеку нет 18 лет."); return; }
       activeProfile = buildRelationshipProfile(date);
       formattedDate = birthDateInput.value;
       state.activeQuestionId = question.id;
@@ -1134,7 +1116,7 @@ const createQuestion = (question, state) => {
     button.blur();
     // Reopening an owner test must not silently show an old in-memory draft.
     // Explicitly kept drafts remain on the server, available via their button.
-    if(!opened&&ownerDraftInScope(question,state)){
+    if(!opened&&(ownerDraftInScope(question,state)||(!question.isFree&&!ownerDraftAccess))){
       state.answers.delete(question.id);
       state.answerErrors.delete(question.id);
     }
@@ -1188,12 +1170,12 @@ const createCategory = (category, index) => {
   toggle.className = "redflag-category-toggle";
   toggle.type = "button";
   toggle.setAttribute("aria-expanded", String(state.expanded));
-  if(intimacyDateBlocked())toggle.disabled=true;
+  if(category.id==="intimacy"&&intimacyDateBlocked())toggle.disabled=true;
   const questionCount = state.questions?.length ?? category.questionCount;
   toggle.innerHTML = `<span><small class="redflag-category-index">Блок ${index + 1} · ${questionCount} вопросов</small><strong>${category.title}</strong>${category.id === "intimacy" ? '<span class="redflag-age-label" aria-label="Для взрослых, 18 плюс">18+</span>' : ""}<small class="redflag-category-count">${questionCount} вопросов</small><em>${category.description}</em></span><b aria-hidden="true">+</b>`;
   toggle.addEventListener("click", () => {
     const opening = !state.expanded;
-    if (opening&&intimacyDateBlocked())return;
+    if (opening&&category.id==="intimacy"&&intimacyDateBlocked())return;
     if (opening) collapseOtherCategories(category.id);
     state.expanded = opening;
     if (!opening) state.activeQuestionId = null;
@@ -1203,7 +1185,7 @@ const createCategory = (category, index) => {
   });
   section.append(toggle);
 
-  if (!state.expanded||intimacyDateBlocked()) return section;
+  if (!state.expanded||(category.id==="intimacy"&&intimacyDateBlocked())) return section;
 
   const content = document.createElement("div");
   content.className = "redflag-category-content";
@@ -1331,7 +1313,6 @@ categoriesRoot.addEventListener("click",(event)=>{
       showError("Введите дату рождения мужчины в формате ДД.ММ.ГГГГ.");
       return;
     }
-    if (!intimacyDateAllowed(date)) { showError("Этому человеку нет 18 лет."); return; }
     activeProfile=buildRelationshipProfile(date);
     formattedDate=birthDateInput.value;
   }
@@ -1349,8 +1330,8 @@ birthDateInput.addEventListener("input", () => {
   syncCheckManButton();
   clearError();
   if(intimacyDateBlocked()){
-    showError("Этому человеку нет 18 лет.");
-    for (const state of categoryStates.values()) { state.expanded=false;state.activeQuestionId=null; }
+    const state=categoryStates.get("intimacy");
+    state.expanded=false;state.activeQuestionId=null;
   }
   if (activeProfile) {
     activeProfile = undefined;
@@ -1363,7 +1344,8 @@ birthDateInput.addEventListener("input", () => {
     }
     renderCategories();
   } else {
-    renderCategories();
+    const index=REDFLAG_CATEGORIES.findIndex(c=>c.id==="intimacy");
+    if(index>=0&&categoriesRoot.children[index])categoriesRoot.children[index].replaceWith(createCategory(REDFLAG_CATEGORIES[index],index));
   }
 });
 
@@ -1374,11 +1356,9 @@ form.addEventListener("submit", async (event) => {
     showError(birthDateInput.value.trim()
       ? "Введите существующую дату в формате ДД.ММ.ГГГГ."
       : "Введите дату рождения мужчины.");
-    birthDateInput.focus();
     return;
   }
 
-  if (!intimacyDateAllowed(date)) { showError("Этому человеку нет 18 лет."); return; }
   try {
     activeProfile = buildRelationshipProfile(date);
     formattedDate = birthDateInput.value;
@@ -1396,7 +1376,7 @@ form.addEventListener("submit", async (event) => {
     const linkedCategory = requestedQuestion
       ? REDFLAG_CATEGORIES.find((category) => category.id === requestedQuestion[1])
       : null;
-    if (linkedCategory&&intimacyDateAllowed(date)) {
+    if (linkedCategory&&!(linkedCategory.id==="intimacy"&&!intimacyDateAllowed(date))) {
       const linkedState = categoryStates.get(linkedCategory.id);
       linkedState.expanded = true;
       await ensureQuestions(linkedCategory);
@@ -1415,6 +1395,12 @@ form.addEventListener("submit", async (event) => {
 });
 
 backButton.addEventListener("click", () => {
+  if(!ownerDraftAccess)for(const state of categoryStates.values()){
+    for(const question of state.questions||[])if(!question.isFree){
+      state.answers.delete(question.id);state.answerErrors.delete(question.id);
+      if(state.activeQuestionId===question.id)state.activeQuestionId=null;
+    }
+  }
   redFlag.classList.remove("is-active");
   home.classList.add("is-active");
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -1433,7 +1419,6 @@ export const openRedFlag = () => {
   const category = requestedQuestion
     ? REDFLAG_CATEGORIES.find((item) => item.id === requestedQuestion[1])
     : null;
-  if (intimacyDateBlocked()) { showError("Этому человеку нет 18 лет."); return; }
   if (category) {
     const state = categoryStates.get(category.id);
     collapseOtherCategories(category.id);

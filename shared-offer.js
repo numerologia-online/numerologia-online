@@ -1,4 +1,4 @@
-import { openStore } from "./store-entry.js?v=native-report-20261215";
+import { openStore, refreshReportOffer } from "./store-entry.js?v=native-report-20261215";
 /* Один общий шаблон предложения из полного разбора.
    HTML берём из pro/index.html только по запросу; стили тоже загружаются только
    при открытии. Никакой платёж или предоставление доступа этим кодом не выполняется. */
@@ -28,7 +28,7 @@ function findNode(dialog, selector) {
 }
 
 async function prepareDialog() {
-  const response = await fetch(new URL("./pro/", import.meta.url), { cache: "no-cache" });
+  const response = await fetch(new URL("./pro/index.html?v=club-price-display-20261215", import.meta.url), { cache: "no-store" });
   if (!response.ok) throw new Error("Шаблон покупки недоступен");
   const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
   const original = parsed.querySelector("#pro-paywall-dialog");
@@ -102,6 +102,7 @@ export async function openSharedOffer({
   const note = findNode(dialog, "#pro-paywall-checkout-note");
   note.hidden = true;
   note.textContent = "";
+  try{if(subject&&!subscriptionOnly)await refreshReportOffer(dialog,subject);}catch(_){}
   dialog.showModal();
   dialog.scrollTop = 0;
 }

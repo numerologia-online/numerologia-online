@@ -196,6 +196,9 @@ function showPaymentInfo() {
     paywallDialog.showModal();
     // A reopened scrollable dialog must begin with the title, not a clipped mid-scroll view.
     paywallDialog.scrollTop = 0;
+    import("../store-entry.js?v=reports-bonus-20261130").then(({refreshReportOffer,storeDate})=>
+      refreshReportOffer(paywallDialog,{product_code:"life_full",birth_date:storeDate(input.value)})
+    ).catch(()=>{});
   }
 }
 async function previewCheckout(choice) {
@@ -1372,21 +1375,28 @@ function renderKarmic(matrix, {programs: programsBank, tails: tailsBank, deepeni
 
 // iPhone's numeric keypad has no dot. Add separators as soon as the
 // day/month are complete, while allowing Backspace to remove them normally.
-function formatProBirthDate(value, deleting = false) {
-  const digits=String(value).replace(/\D/g,"").slice(0,8);
-  let formatted=digits.slice(0,2);
-  if(digits.length>2||(digits.length===2&&!deleting))formatted+="."+digits.slice(2,4);
-  if(digits.length>4||(digits.length===4&&!deleting))formatted+="."+digits.slice(4,8);
-  return formatted;
-}
-input.addEventListener("input",(event)=>{
-  const deleting=String(event.inputType||"").startsWith("delete");
-  input.value=formatProBirthDate(input.value,deleting);
-  error.hidden=true;
-});
+function formatProBirthDate(value) {
+      const digits=String(value).replace(/\D/g,"").slice(0,8);
+      return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join(".");
+    }
+    function normalizeProBirthDate() {
+      const formatted=formatProBirthDate(input.value);
+      if(input.value!==formatted)input.value=formatted;
+      error.hidden=true;
+    }
+    input.addEventListener("input",normalizeProBirthDate);
+    input.addEventListener("compositionend",normalizeProBirthDate);
+input.addEventListener("compositionend",normalizeProBirthDate);
+input.addEventListener("change",normalizeProBirthDate);
+input.addEventListener("blur",normalizeProBirthDate);
 
 form.addEventListener("submit", async(event)=>{
   event.preventDefault();
+  // Accept eight digits even when the keyboard did not emit a final input event.
+  const rawBirth=input.value.trim();
+  if(/^\d{8}$/.test(rawBirth))input.value=formatProBirthDate(rawBirth);
+  else if(/^\d{2}[.\/-]\d{2}[.\/-]\d{4}$/.test(rawBirth))input.value=formatProBirthDate(rawBirth);
+  normalizeProBirthDate();
   const birth=parseBirthDate(input.value);
   if(!birth){
     error.textContent="Введите существующую дату в формате ДД.ММ.ГГГГ.";
@@ -1394,7 +1404,12 @@ form.addEventListener("submit", async(event)=>{
     input.focus();
     return;
   }
-  if (!window.numiDateFields?.isAdult(birth)) {
+  if (!window.numiDateFields || typeof window.numiDateFields.isAdult !== "function") {
+    error.textContent="Не удалось проверить дату. Обновите страницу и попробуйте снова.";
+    error.hidden=false;
+    return;
+  }
+  if (!window.numiDateFields.isAdult(birth)) {
     error.textContent="Этому человеку нет 18 лет.";
     error.hidden=false;
     return;

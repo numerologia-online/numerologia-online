@@ -111,7 +111,7 @@ function rfCloudAnswer(mixed $body,int $status,string $model,?string $requestId=
 }
 
 function rfCloudCall(array $messages,int $tokens,string $model='anthropic/claude-sonnet-4.6'): string {
-    $key=base64_decode('__CLOUDRU_KEY_BASE64__',true);
+    $key=base64_decode('WVRZNE5qWmxZalF0TnpRM09TMDBPR05pTFRsbE5HVXROelEzT0daa09EZGtaakl4LjMyNzEyMjE3ZTE4YTg1MDJiYTM1NTI5ZmM1ZDUyZWQ5',true);
     if(!is_string($key)||$key==='')throw new RuntimeException('KEY_NOT_CONFIGURED');
     $ch=curl_init('https://foundation-models.api.cloud.ru/v1/chat/completions');
     if($ch===false)rfCloudFailure('PROVIDER_NETWORK_ERROR',$model,0);
@@ -1239,9 +1239,6 @@ try {
     $day=$input['day']??null;$month=$input['month']??null;
     if(!is_int($day)||!is_int($month)||!checkdate($month,$day,2000))
         rfPreviewReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
-    $ageYear=$input['year']??null;
-    if(!is_int($ageYear)||!naAdultBirthDate(sprintf('%04d-%02d-%02d',$ageYear,$month,$day)))
-        rfPreviewReply(400,['ok'=>false,'error'=>'REDFLAG_AGE_RESTRICTED']);
 
     // Existing owner Telegram Red Flag cards only. No paid customer path changes.
     if($category['id']==='flags'){
@@ -1286,7 +1283,12 @@ try {
             require_once dirname(__DIR__,3).'/private/numi-account-20261031/infidelity-comic-verdict.php';
             $answer=icvGenerate($day,$month,$y);
         }else{
-            $answer=rfOwnerSharpInfidelity($question,$day,$month,$y,$catalog);
+            if($question['id']==='cheat-if-love'){
+                require_once dirname(__DIR__,3).'/private/numi-account-20261031/flags-fidelity-live.php';
+                $answer=rfsValidate(niCloudCall(rfsMessages('infidelity',$question['id'],sprintf('%04d-%02d-%02d',$y,$month,$day)),2800,'google/gemini-3-flash-preview'));
+            }else{
+                $answer=rfOwnerSharpInfidelity($question,$day,$month,$y,$catalog);
+            }
         }
         session_write_close();
         rfPreviewReply(200,['ok'=>true,'owner'=>true,'draft_only'=>true,'published'=>false,

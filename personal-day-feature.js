@@ -100,101 +100,85 @@ const addDayShareButtons = (result, report) => {
     + '" target="_blank" rel="noopener noreferrer" aria-label="Подписаться на ежедневный бесплатный прогноз в Telegram-боте">'
     + '<span class="personal-day-subscribe-icon" aria-hidden="true">✈</span>'
     + '<span>Подпишись на ежедневный бесплатный прогноз в телеграм-боте</span></a>'
-    + '<button type="button" class="personal-day-share-save">❤️ Сохранить в Telegram</button>'
+    + '<button type="button" class="personal-day-share-save">❤️ Сохранить в боте Telegram</button>'
     + '<p class="numi-telegram-save-status" role="status" aria-live="polite" hidden></p>'
-    + '<button type="button" class="personal-day-share-send">💌 Поделиться с подругой</button>';
+    + '<button type="button" class="personal-day-share-send">💌 Отправить подружке</button>';
   result.append(controls);
   const save = controls.querySelector(".personal-day-share-save");
   const status = controls.querySelector(".numi-telegram-save-status");
   save.addEventListener("click", async () => {
     save.disabled = true;
+    status.textContent = "Готовим сохранение в Telegram…";
+    status.hidden = false;
+    let loadTimer;
     try {
-      const { saveAnswerToTelegram } = await import("./telegram-answer-save.js?v=20261104");
+      const { saveAnswerToTelegram } = await Promise.race([
+        import("./telegram-answer-save.js?v=mobile-compat-20261210"),
+        new Promise((_,reject)=>{loadTimer=setTimeout(()=>reject(Error('SAVE_LOAD_TIMEOUT')),15000);})
+      ]);
+      clearTimeout(loadTimer);
       await saveAnswerToTelegram(report, save, status);
     } catch {
       status.textContent = "Не удалось открыть сохранение. Попробуйте ещё раз.";
       status.hidden = false;
-    } finally { save.disabled = false; }
+    } finally { clearTimeout(loadTimer);save.disabled = false; }
   });
   const share = controls.querySelector(".personal-day-share-send");
   share.addEventListener("click", async () => {
     await (async function shareAnswerWithFallback(button, title, report, siteUrl, env = globalThis) {
-      const { navigator, document, window } = env;
-      const parent = button.parentElement;
-      const previous = parent.querySelector("[data-numi-share-fallback]");
-      if (previous) previous.remove();
-      const data = { title, text: report };
-      const android = /Android/i.test(navigator.userAgent || "");
-      try {
-        if (typeof navigator.share === "function" &&
-            (typeof navigator.canShare !== "function" || navigator.canShare(data))) {
-          await navigator.share(data);
-          return;
-        }
-      } catch (error) {
-        // Android WebViews may return AbortError even when no chooser appeared.
-        // Never open a messenger automatically, including after cancellation.
-        if (error?.name === "AbortError" && !android) return;
+  const { navigator, document, window } = env;
+  const parent = button.parentElement;
+  const feedback = parent.querySelector('[role="status"]');
+  const tell = message => {
+    if (feedback) { feedback.textContent = message; feedback.hidden = false; }
+  };
+  const selectVisibleAnswer = () => {
+    try {
+      const container = parent.parentElement;
+      const target = container.querySelector('.moment-answer-text') || container;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(target); selection.removeAllRanges(); selection.addRange(range);
+      if (typeof document.execCommand === 'function' && document.execCommand('copy')) {
+        tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+        return;
       }
-      const panel = document.createElement("div");
-      panel.setAttribute("data-numi-share-fallback", "");
-      panel.style.cssText = "grid-column:1/-1;width:100%;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:10px";
-      const status = document.createElement("p");
-      status.setAttribute("role", "status");
-      status.textContent = "Выбери, как отправить ответ, или скопируй его для любого приложения.";
-      panel.append(status);
-      function addAction(label, action) {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.textContent = label;
-        item.style.cssText = "cursor:pointer;padding:9px 12px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit";
-        item.addEventListener("click", action);
-        panel.append(item);
-      }
-      function manualCopy() {
-        let area = panel.querySelector("textarea");
-        if (!area) {
-          area = document.createElement("textarea");
-          area.readOnly = true;
-          area.value = report;
-          area.rows = 5;
-          area.setAttribute("aria-label", "Полный текст ответа для копирования");
-          area.style.cssText = "width:100%;box-sizing:border-box;font:inherit";
-          panel.append(area);
-        }
-        status.textContent = "Выдели и скопируй текст, затем вставь в любое приложение.";
-        area.focus();
-        area.select();
-      }
-      addAction("Скопировать ответ", async () => {
-        try {
-          if (typeof navigator.clipboard?.writeText !== "function") throw new Error("Clipboard unavailable");
-          await navigator.clipboard.writeText(report);
-          status.textContent = "Ответ скопирован. Его можно вставить в любое приложение.";
-        } catch (_) { manualCopy(); }
-      });
-      function openSelected(url, telegram) {
-        const app = window.Telegram?.WebApp;
-        const inMiniApp = Boolean(app?.initData || (app?.platform && app.platform !== "unknown"));
-        try {
-          if (inMiniApp && telegram && typeof app.openTelegramLink === "function") {
-            app.openTelegramLink(url);
-          } else if (inMiniApp && typeof app.openLink === "function") {
-            app.openLink(url);
-          } else {
-            window.location.assign(url);
-          }
-        } catch (_) {
-          try { window.location.assign(url); } catch (_) { manualCopy(); }
-        }
-      }
-      addAction("Отправить в Telegram", () => openSelected(
-        "https://t.me/share/url?url=" + encodeURIComponent(siteUrl) + "&text=" + encodeURIComponent(report), true));
-      addAction("Отправить в WhatsApp", () => openSelected(
-        "https://wa.me/?text=" + encodeURIComponent(report), false));
-      addAction("Закрыть", () => panel.remove());
-      parent.append(panel);
-    })(share, "Мой личный расчёт дня", report, DAY_SITE_URL);
+    } catch (_) {}
+    tell('Зажми текст ответа, выбери «Копировать» и вставь его в нужный мессенджер.');
+  };
+  if (button.__numiCopyAnswer === report) {
+    tell('Копирую ответ…');
+    let timer;
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') { selectVisibleAnswer(); return; }
+      const copy = navigator.clipboard.writeText(report);
+      await Promise.race([copy,new Promise((_,reject)=>{timer=window.setTimeout(()=>reject(Error('COPY_TIMEOUT')),2000);})]);
+      tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+    } catch (_) { selectVisibleAnswer(); }
+    finally { window.clearTimeout(timer); }
+    return;
+  }
+  const android = /Android/i.test(navigator.userAgent || '');
+  let timer;
+  try {
+    if (typeof navigator.share === 'function') {
+      // Invoke on the original tap, before any network request or module load.
+      const share = navigator.share({ title, text: report });
+      if (!android) { await share; return; }
+      const complete = await Promise.race([
+        Promise.resolve(share).then(()=>true),
+        new Promise(resolve=>{timer=window.setTimeout(()=>resolve(false),2000);})
+      ]);
+      if (complete) return;
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError' && !android) return;
+  } finally { window.clearTimeout(timer); }
+  // Reuse the same button and existing feedback line: no extra menu or controls.
+  button.__numiCopyAnswer = report;
+  button.textContent = '📋 Скопировать ответ';
+  tell('Меню отправки не открылось. Нажми «Скопировать ответ» и вставь его в любой мессенджер.');
+})(share, "Мой личный расчёт дня", report, DAY_SITE_URL);
   });
 };
 

@@ -27,7 +27,7 @@ try {
     $input=json_decode((string)file_get_contents('php://input'),true,10,JSON_THROW_ON_ERROR);
     $id=$input['question_id']??null;
     $day=$input['day']??null;$month=$input['month']??null;$year=$input['year']??null;
-    if(($input['category']??null)!=='intimacy'||!is_string($id)||!in_array($id,array_merge(ipQuestionIds(),['comic-verdict-intimacy']),true)||
+    if(($input['category']??null)!=='intimacy'||!is_string($id)||!in_array($id,array_merge(ipQuestionIds(),['without-feelings','other-if-love','comic-verdict-intimacy']),true)||
        !is_int($day)||!is_int($month)||!is_int($year)||$year<1900||
        $year>(int)gmdate('Y')||!checkdate($month,$day,$year))
         ioReply(400,['ok'=>false,'error'=>'INVALID_INTIMACY_REQUEST']);

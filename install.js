@@ -17,6 +17,36 @@
   const installed = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   let promptEvent = null;
   let previousFocus = null;
+  let enteredProduct = false;
+  const home = document.getElementById("home");
+  function busy() {
+    return enteredProduct || !home || !home.classList.contains("is-active") ||
+      !!document.querySelector("dialog[open]") ||
+      !!document.activeElement?.closest("input,textarea,select,[contenteditable=true]");
+  }
+  function suppressForProduct() {
+    enteredProduct = true;
+    if (!modal.hidden) modal.hidden = true;
+  }
+  // An invitation must never interrupt an already-started calculation.
+  document.addEventListener("pointerdown", event => {
+    const target = event.target;
+    if (target instanceof Element && !modal.contains(target) &&
+        target.closest(".product-card,[data-account-open],form,input,textarea,select,dialog")) suppressForProduct();
+  }, true);
+  document.addEventListener("click", event => {
+    const target = event.target;
+    if (target instanceof Element && !modal.contains(target) &&
+        target.closest(".product-card,[data-account-open],form,input,textarea,select,dialog")) suppressForProduct();
+  }, true);
+  document.addEventListener("focusin", event => {
+    const target = event.target;
+    if (target instanceof Element && !modal.contains(target) &&
+        target.closest("input,textarea,select,[contenteditable=true]")) suppressForProduct();
+  }, true);
+  if (home) new MutationObserver(() => {
+    if (!home.classList.contains("is-active")) suppressForProduct();
+  }).observe(home, {attributes:true,attributeFilter:["class","hidden"]});
   const expires = () => {
     try {
       const value = localStorage.getItem(key);
@@ -55,7 +85,7 @@
   });
   function show() {
     const mobile = navigator.maxTouchPoints > 0 || /Android|iPhone|iPad/i.test(ua);
-    if (installed() || Date.now() < expires() || !mobile || innerWidth > 1100 || (location.hash && location.hash !== "#home")) return;
+    if (busy() || installed() || Date.now() < expires() || !mobile || innerWidth > 1100 || (location.hash && location.hash !== "#home")) return;
     previousFocus = document.activeElement;
     refreshAction();
     modal.hidden = false;

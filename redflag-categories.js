@@ -1,4 +1,4 @@
-import { loadCategoryCatalog, loadQuestionBank } from "./redflag-text-bank.js?v=redflag-hide-seven-comic-20261125";
+import { loadCategoryCatalog, loadQuestionBank } from "./redflag-text-bank.js?v=redflag-approved-eight-20261207";
 
 const catalog = await loadCategoryCatalog();
 

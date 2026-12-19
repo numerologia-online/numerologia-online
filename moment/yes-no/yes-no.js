@@ -157,11 +157,11 @@
     const save = document.createElement('button');
     save.type = 'button';
     save.className = 'yn-telegram-save';
-    save.textContent = '❤️ Сохранить в Telegram';
+    save.textContent = '❤️ Сохранить в боте Telegram';
     const share = document.createElement('button');
     share.type = 'button';
     share.className = 'yn-telegram-share';
-    share.textContent = '💌 Поделиться';
+    share.textContent = '💌 Отправить подружке';
     const status = document.createElement('p');
     status.className = 'yn-telegram-status';
     status.setAttribute('role', 'status');
@@ -170,23 +170,74 @@
     actions.append(save, share, status);
     save.addEventListener('click', async () => {
       save.disabled = true;
+      status.textContent = 'Готовим сохранение в Telegram…';status.hidden = false;
+      let loadTimer;
       try {
-        const { saveAnswerToTelegram } = await import('../../telegram-answer-save.js?v=20261104');
+        const { saveAnswerToTelegram } = await Promise.race([
+          import('../../telegram-answer-save.js?v=mobile-compat-20261210'),
+          new Promise((_,reject)=>{loadTimer=setTimeout(()=>reject(Error('SAVE_LOAD_TIMEOUT')),15000);})
+        ]);
+        clearTimeout(loadTimer);
         await saveAnswerToTelegram(report, save, status);
       } catch {
         status.textContent = 'Не удалось открыть сохранение. Попробуйте ещё раз.';
         status.hidden = false;
-      } finally { save.disabled = false; }
+      } finally { clearTimeout(loadTimer);save.disabled = false; }
     });
-    share.addEventListener('click', async () => {
-      try {
-        const { shareAnswerInTelegram } = await import('../../telegram-answer-save.js?v=20261104');
-        await shareAnswerInTelegram(report, 'Ответ «Да или нет»');
-      } catch {
-        status.textContent = 'Не удалось открыть отправку. Попробуйте ещё раз.';
-        status.hidden = false;
+    share.addEventListener('click', () => (async function shareAnswerWithFallback(button, title, report, siteUrl, env = globalThis) {
+  const { navigator, document, window } = env;
+  const parent = button.parentElement;
+  const feedback = parent.querySelector('[role="status"]');
+  const tell = message => {
+    if (feedback) { feedback.textContent = message; feedback.hidden = false; }
+  };
+  const selectVisibleAnswer = () => {
+    try {
+      const container = parent.parentElement;
+      const target = container.querySelector('.moment-answer-text') || container;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(target); selection.removeAllRanges(); selection.addRange(range);
+      if (typeof document.execCommand === 'function' && document.execCommand('copy')) {
+        tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+        return;
       }
-    });
+    } catch (_) {}
+    tell('Зажми текст ответа, выбери «Копировать» и вставь его в нужный мессенджер.');
+  };
+  if (button.__numiCopyAnswer === report) {
+    tell('Копирую ответ…');
+    let timer;
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') { selectVisibleAnswer(); return; }
+      const copy = navigator.clipboard.writeText(report);
+      await Promise.race([copy,new Promise((_,reject)=>{timer=window.setTimeout(()=>reject(Error('COPY_TIMEOUT')),2000);})]);
+      tell('Ответ скопирован. Открой нужный мессенджер и вставь его в сообщение.');
+    } catch (_) { selectVisibleAnswer(); }
+    finally { window.clearTimeout(timer); }
+    return;
+  }
+  const android = /Android/i.test(navigator.userAgent || '');
+  let timer;
+  try {
+    if (typeof navigator.share === 'function') {
+      // Invoke on the original tap, before any network request or module load.
+      const share = navigator.share({ title, text: report });
+      if (!android) { await share; return; }
+      const complete = await Promise.race([
+        Promise.resolve(share).then(()=>true),
+        new Promise(resolve=>{timer=window.setTimeout(()=>resolve(false),2000);})
+      ]);
+      if (complete) return;
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError' && !android) return;
+  } finally { window.clearTimeout(timer); }
+  // Reuse the same button and existing feedback line: no extra menu or controls.
+  button.__numiCopyAnswer = report;
+  button.textContent = '📋 Скопировать ответ';
+  tell('Меню отправки не открылось. Нажми «Скопировать ответ» и вставь его в любой мессенджер.');
+})(share, 'Ответ «Да или нет»', report, 'https://нумерология-онлайн.рф/'));
     timeResult.append(actions);
   }
   const node = (tag, cls, text) => {

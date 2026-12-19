@@ -76,7 +76,7 @@ const openCompatibilityFeature = async () => {
 };
 
 const getPersonalDayFeature = () => {
-  if (!personalDayFeatureLoading) personalDayFeatureLoading = import("./personal-day-feature.js?v=share-compat-20261208");
+  if (!personalDayFeatureLoading) personalDayFeatureLoading = import("./personal-day-feature.js?v=mobile-actions-20261210");
   return personalDayFeatureLoading;
 };
 
@@ -131,7 +131,10 @@ const syncPersonalDayLink = () => {
   if (window.location.hash === "#lichnyj-den") {
     if (home) home.hidden = true;
     openPersonalDayFeature()
-      .catch(() => alert("Не удалось открыть расчёт дня. Обновите страницу и попробуйте ещё раз."));
+      .catch(() => {
+        if (home) home.hidden = false;
+        alert("Не удалось открыть расчёт дня. Обновите страницу и попробуйте ещё раз.");
+      });
   }
 };
 syncPersonalDayLink();

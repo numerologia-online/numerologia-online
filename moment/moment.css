@@ -490,3 +490,32 @@ body.moment-book-page{background:#edf2e9;color:#173e31}
 .moment-book-page .moment-save-hint{font:400 12px/1.3 system-ui,sans-serif;color:#e3efe3}
 .moment-book-page .moment-answer-share{background:linear-gradient(145deg,#fffdf5,#f7edda);box-shadow:inset 0 1px 0 #fff;min-height:50px}
 .moment-book-page .moment-share-envelope{font-size:19px;line-height:1}
+
+/* money001 owner date form */
+.moment-book-page .moment-money-form:not([hidden]){display:flex;flex-direction:column;gap:12px;padding:13px;min-width:0}
+.moment-money-form .moment-money-caption{color:#315445;font:650 13px/1.35 system-ui,sans-serif}
+.moment-money-form .moment-money-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.moment-money-form .moment-money-mode{min-width:0;min-height:46px;padding:9px 5px;border:1px solid #b5c8b7;border-radius:10px;background:#edf3e9;color:#214b39;font:650 14px/1.25 system-ui,sans-serif;white-space:normal}
+.moment-money-form .moment-money-mode[aria-pressed="true"]{background:#214b39;color:#fff;border-color:#214b39}
+.moment-money-form .moment-money-mode:disabled{opacity:.65}
+.moment-money-form .moment-money-field{display:flex;flex-direction:column;gap:5px;color:#315445;font:650 13px/1.4 system-ui,sans-serif;min-width:0}
+.moment-money-form .moment-money-field[hidden]{display:none!important}
+.moment-money-form .moment-money-date{display:block;width:100%;min-width:0;height:48px;min-height:48px;border:1px solid #b5c8b7;border-radius:10px;background:#fff;padding:10px 12px;color:#173e31;font:400 18px/1.4 system-ui,sans-serif;letter-spacing:.035em;outline:none;scroll-margin-block:24px;appearance:none;-webkit-appearance:none}
+.moment-money-form .moment-money-date:focus{border-color:#b7904e;outline:none;box-shadow:0 0 0 2px #c6a36335}
+.moment-money-form .moment-money-date::placeholder{color:#8e9b90;letter-spacing:.02em;font-size:16px}
+.moment-money-form .moment-answer-retry{margin:0;min-height:48px;width:100%}
+.moment-money-form .moment-answer-retry:disabled{opacity:.55}
+.moment-money-form .moment-answer-loading{font-size:12px}
+.moment-money-form>div:empty{display:none}
+
+/* money001 sales, enabled only by server status */
+.moment-book-page .explore .moment-money-sale-question{background:#164a34!important;border-color:#164a34!important;border-radius:9px;color:white!important}
+.moment-book-page .explore .moment-money-sale-question .question-name{color:white!important}
+.moment-book-page .explore .moment-money-sale-question .question-index,.moment-book-page .explore .moment-money-sale-question .moment-question-chevron{color:#f1ce7f!important}
+
+/* Mobile form controls: prevent iOS focus zoom without disabling user zoom. */
+@media (max-width:650px){
+ .moment-book-page .moment-pair-grid input{font-size:16px;min-height:44px;height:44px;}
+ .moment-book-page #moment-pair-change{min-height:44px;padding:8px 10px;margin-left:-10px;}
+ .moment-book-page .moment-pair-grid label{grid-template-rows:16px minmax(44px,auto);}
+}

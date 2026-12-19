@@ -55,7 +55,6 @@ try {
  ||!is_int($day)||!is_int($month)||!is_int($year)
  ||$year<1900||$year>(int)date('Y')||!checkdate($month,$day,$year))
    ipReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
- if(!naAdultBirthDate(sprintf('%04d-%02d-%02d',$year,$month,$day)))ipReply(400,['ok'=>false,'error'=>'REDFLAG_AGE_RESTRICTED']);
  $kb=json_decode((string)file_get_contents(__DIR__.'/intimacy-knowledge-v1.json'),true,24,JSON_THROW_ON_ERROR);
  if(($kb['schema']??'')!=='numi-owner-intimacy-matrix-knowledge-v1'
  ||count($kb['arcana']??[])!==22||count($kb['questions']??[])!==9)
@@ -94,7 +93,7 @@ PROMPT;
   'our_knowledge_base_22_arcana'=>$reference,
   'available_exact_followup_questions'=>$follow
  ],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
- $key=base64_decode('__INTIMACY_KEY_PLACEHOLDER__',true);
+ $key=base64_decode('WVRZNE5qWmxZalF0TnpRM09TMDBPR05pTFRsbE5HVXROelEzT0daa09EZGtaakl4LjMyNzEyMjE3ZTE4YTg1MDJiYTM1NTI5ZmM1ZDUyZWQ5',true);
  if(!is_string($key)||$key==='')throw new RuntimeException('KEY_MISSING');
  $curl=curl_init('https://foundation-models.api.cloud.ru/v1/chat/completions');
  curl_setopt_array($curl,[
