@@ -104,14 +104,14 @@ function momFamilyQuestions(): array {
   {
     "id": "family-009",
     "category": "family",
-    "title": "Что поможет нам создать счастливый и крепкий брак?",
+    "title": "Удачна ли выбранная дата свадьбы?",
     "mode": "partner",
     "indicators": [
-      "s:суть_пары",
-      "s:притяжение",
-      "w:loveHeart",
-      "m:loveHeart",
-      "s:конфликты"
+      "wd:day",
+      "md:day",
+      "wp:личный_месяц",
+      "mp:личный_месяц",
+      "s:суть_пары"
     ],
   },
   {
