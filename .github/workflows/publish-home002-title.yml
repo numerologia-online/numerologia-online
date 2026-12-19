@@ -1,0 +1,50 @@
+name: Publish home-002 title only
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-home002-title.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update only home-002 title in public and private catalogues
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,json,pathlib
+          old='Стоит ли рассматривать эту квартиру?'
+          new='Лучше выбрать жильё сейчас или продолжить поиски?'
+          files=[
+           ('moment/questions.json','www/xn--c1adkkdfjbp1a4l.online/moment/questions.json'),
+           ('account-service/private/moment-home25-questions.json','private/numi-account-20261031/moment-home25-questions.json')
+          ]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(path):
+                  b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+              for source,dest in files:
+                  path=home+dest;current=read(path);expected=pathlib.Path(source).read_bytes()
+                  if current!=expected:
+                      currentText=current.decode('utf-8')
+                      assert currentText.count(old)==1,'LIVE_CATALOG_CONFLICT '+dest
+                      assert currentText.replace(old,new,1).encode('utf-8')==expected,'OTHER_LIVE_CHANGES '+dest
+                      backup=home+'private/home002-backup-'+os.environ['GITHUB_RUN_ID']+'-'+pathlib.Path(dest).name
+                      f.storbinary('STOR '+backup,io.BytesIO(current));assert read(backup)==current
+                      stage=path+'.home002-'+os.environ['GITHUB_RUN_ID']
+                      f.storbinary('STOR '+stage,io.BytesIO(expected));assert read(stage)==expected
+                      f.rename(stage,path)
+                  verified=read(path)
+                  assert verified==expected,'READBACK_MISMATCH '+dest
+                  data=json.loads(verified)
+                  questions=data['questions'] if isinstance(data,dict) else data
+                  item=next(q for q in questions if q['id']=='home-002')
+                  assert item['title']==new
+                  print('VERIFIED_HOME002',dest)
+          PY
