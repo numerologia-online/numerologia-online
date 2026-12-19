@@ -1,0 +1,57 @@
+name: Publish home25 period groups only
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-home25-period-groups.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Syntax and catalog checks
+        run: |
+          php -l account-service/private/moment-home25.php
+          node --check moment/moment.js
+          python3 - <<'PY'
+          import json
+          p=json.load(open('moment/questions.json'))['questions']
+          q=json.load(open('account-service/private/moment-home25-questions.json'))
+          home=[x for x in p if x['category']=='home']
+          assert len(home)==len(q)==25
+          assert [(x['id'],x['title']) for x in home]==[(x['id'],x['title']) for x in q]
+          PY
+      - name: Publish only five home catalog files and verify
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          files=[['moment/questions.json','www/xn--c1adkkdfjbp1a4l.online/moment/questions.json','fee7725ae365ed112a3760ddbb734140c73a4e56^'],['account-service/private/moment-home25-questions.json','private/numi-account-20261031/moment-home25-questions.json','21b45205ca8f5e438ae004532b638c77d23d8d96^'],['account-service/private/moment-home25.php','private/numi-account-20261031/moment-home25.php','b377f5bea08b95c8ea93f526d1726ab5de513edc^'],['moment/moment.js','www/xn--c1adkkdfjbp1a4l.online/moment/moment.js','987b801393f9d9a0212c72f7e5dffca63a7d4014^'],['moment/index.html','www/xn--c1adkkdfjbp1a4l.online/moment/index.html','e974858372f9db747da914709f7ce35c8da5dd5b^']]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              root=f.pwd().rstrip('/')+'/'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              planned=[]
+              for src,dest,previous in files:
+                  live=read(root+dest);new=pathlib.Path(src).read_bytes()
+                  old=subprocess.check_output(['git','show',previous+':'+src])
+                  assert live in (old,new),'LIVE_CONFLICT: '+dest
+                  planned.append((src,dest,live,new))
+              for src,dest,live,new in planned:
+                  path=root+dest
+                  if live!=new:
+                      backup=root+'private/home25-period-backup-'+os.environ['GITHUB_RUN_ID']+'-'+pathlib.Path(dest).name
+                      f.storbinary('STOR '+backup,io.BytesIO(live));assert read(backup)==live
+                      stage=path+'.period-'+os.environ['GITHUB_RUN_ID']
+                      f.storbinary('STOR '+stage,io.BytesIO(new));assert read(stage)==new
+                      f.rename(stage,path)
+                  assert read(path)==new,'READBACK_MISMATCH '+dest
+                  print('VERIFIED',dest)
+          PY
