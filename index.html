@@ -1199,6 +1199,35 @@ document.addEventListener("DOMContentLoaded",()=>{
 <script id="numi-home-card-order-20261215">
 (()=>{const host=document.querySelector('.products[aria-label="Направления расчётов"]');if(!host)return;const assistant=document.getElementById('owner-situation-entry'),questions=document.getElementById('horary-section');if(!assistant||!questions||assistant.parentElement!==host||questions.parentElement!==host)return;const order=()=>{const vision=[...host.children].find(el=>el!==assistant&&el!==questions&&(el.matches('a,button')||el.classList.contains('product-card'))&&(el.dataset.approvedVisionArt==='1'||/vision-board/i.test(el.getAttribute('href')||'')||/^Карта желаний(?:\s|$)/u.test((el.querySelector('.product-title')?.textContent||el.textContent||'').trim())));if(host.firstElementChild!==assistant)host.prepend(assistant);const previous=vision||assistant;if(previous.nextElementSibling!==questions)previous.after(questions);if(vision&&assistant.nextElementSibling!==vision)assistant.after(vision);};new MutationObserver(order).observe(host,{childList:true,subtree:true});window.addEventListener('numi:account-session-changed',order);window.addEventListener('pageshow',order);order();})();
 </script>
+<style id="numi-ariel-independent-visibility-20261219">
+/* The assistant is a public navigation card, never an account-dependent widget. */
+#owner-situation-entry {
+  display:flex!important;
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+  content-visibility:visible!important;
+}
+#owner-situation-entry[hidden] {display:flex!important}
+#owner-situation-entry > img {visibility:visible!important;opacity:1!important}
+</style>
+<script id="numi-ariel-independent-visibility-20261219">
+(()=>{
+  const card=document.getElementById('owner-situation-entry');
+  const host=document.querySelector('.products[aria-label="Направления расчётов"]');
+  if(!card||!host)return;
+  const restore=()=>{
+    if(card.parentElement!==host||host.firstElementChild!==card)host.prepend(card);
+    if(card.hasAttribute('hidden'))card.removeAttribute('hidden');
+    if(card.getAttribute('aria-hidden')==='true')card.removeAttribute('aria-hidden');
+    if(card.style.display==='none')card.style.display='flex';
+    if(card.style.visibility==='hidden')card.style.visibility='visible';
+  };
+  restore();
+  new MutationObserver(restore).observe(host,{childList:true});
+  new MutationObserver(restore).observe(card,{attributes:true,attributeFilter:['hidden','aria-hidden','style']});
+})();
+</script>
 <style id="numi-uniform-home-card-size-20261215">
 .products[aria-label="Направления расчётов"] > .product-card {
   box-sizing:border-box; width:100%; min-width:0; max-width:100%;
