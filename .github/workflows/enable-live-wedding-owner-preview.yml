@@ -26,7 +26,7 @@ jobs:
               f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
               f.prot_p();f.set_pasv(True)
               home=f.pwd().rstrip('/')+'/'
-              path=home+'public_html/api/numi-owner-material.php'
+              path=home+'www/xn--c1adkkdfjbp1a4l.online/api/numi-owner-material.php'
               def read(p):
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               old=read(path)
