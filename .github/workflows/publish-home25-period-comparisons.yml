@@ -1,0 +1,70 @@
+name: Publish home25 period comparisons
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-home25-period-comparisons.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PHP and JSON
+        run: |
+          php -l account-service/private/moment-home25.php
+          python3 -m json.tool moment/questions.json >/dev/null
+          python3 -m json.tool account-service/private/moment-home25-questions.json >/dev/null
+      - name: Publish only three home25 files with backups and readback
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,json,pathlib,subprocess
+          changes=[
+           ('moment/questions.json','www/xn--c1adkkdfjbp1a4l.online/moment/questions.json'),
+           ('account-service/private/moment-home25-questions.json','private/numi-account-20261031/moment-home25-questions.json'),
+           ('account-service/private/moment-home25.php','private/numi-account-20261031/moment-home25.php')]
+          oldTitles={'home-012':'Когда лучше покупать мебель?','home-015':'Какой день выбрать для просмотра квартиры?'}
+          newTitles={'home-012':'Стоит ли обновлять мебель при переезде?','home-015':'Подходит ли выбранный день для просмотра квартиры?'}
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(path):
+                  b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+              for source,dest in changes:
+                  path=home+dest;current=read(path);expected=pathlib.Path(source).read_bytes()
+                  if current!=expected:
+                      if source.endswith('.json'):
+                          live=json.loads(current)
+                          rows=live if isinstance(live,list) else live['questions']
+                          for row in rows:
+                              if row['id'] in newTitles:
+                                  assert row['title'] in (oldTitles[row['id']],newTitles[row['id']]),'LIVE_TITLE_CONFLICT'
+                                  row['title']=newTitles[row['id']]
+                          assert json.loads(expected)==live,'OTHER_CATALOG_CHANGES'
+                          # Preserve original layout and any harmless whitespace
+                          updated=current.decode()
+                          for old,new in zip(oldTitles.values(),newTitles.values()):
+                              updated=updated.replace(old,new)
+                          payload=updated.encode()
+                      else:
+                          prior=subprocess.check_output(['git','show','15be073a2e90b236cff6f3ea0eead8b00fcf685e^:'+source])
+                          assert current==prior,'LIVE_PHP_CONFLICT'
+                          payload=expected
+                      backup=home+'private/home25-period-backup-'+os.environ['GITHUB_RUN_ID']+'-'+pathlib.Path(dest).name
+                      f.storbinary('STOR '+backup,io.BytesIO(current));assert read(backup)==current
+                      stage=path+'.period-'+os.environ['GITHUB_RUN_ID']
+                      f.storbinary('STOR '+stage,io.BytesIO(payload));assert read(stage)==payload
+                      f.rename(stage,path)
+                  verified=read(path)
+                  if source.endswith('.json'):
+                      data=json.loads(verified);rows=data if isinstance(data,list) else data['questions']
+                      for row in rows:
+                          if row['id'] in newTitles:assert row['title']==newTitles[row['id']]
+                  else:
+                      assert verified==expected
+                  print('VERIFIED',dest)
+          PY
