@@ -30,8 +30,8 @@ jobs:
               def read(p):
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               old=read(path)
-              original=b"if($code==='moment_question'&&str_starts_with($resource,'moment:love-')){"
-              patched=b"if($code==='moment_question'&&(str_starts_with($resource,'moment:love-')||str_starts_with($resource,'moment:wedding-'))){"
+              original=b"str_starts_with($resource,'moment:love-')"
+              patched=b"(str_starts_with($resource,'moment:wedding-')||str_starts_with($resource,'moment:love-'))"
               if patched in old:
                   print('WEDDING_ANSWER_ROUTE_ALREADY_LIVE');raise SystemExit(0)
               assert old.count(original)==1,'UNEXPECTED_LIVE_FULFILLMENT_GATE'
