@@ -1,0 +1,46 @@
+name: Publish question accordion scroll fix
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-question-scroll-fix.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate JS syntax
+        run: node --check moment/moment.js
+      - name: Upload only question JS and page with live checks
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          files=[
+           ('moment/moment.js','www/xn--c1adkkdfjbp1a4l.online/moment/moment.js','bb73e81b523d7a94d8257af6521df1144d61bdca^'),
+           ('moment/index.html','www/xn--c1adkkdfjbp1a4l.online/moment/index.html','2d089cd05b063607b6df1abea66c365e2364f943^')]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              root=f.pwd().rstrip('/')+'/'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              for source,dest,previous in files:
+                  path=root+dest
+                  live=read(path);new=pathlib.Path(source).read_bytes()
+                  old=subprocess.check_output(['git','show',previous+':'+source])
+                  assert live in (old,new),'LIVE_CONFLICT '+dest
+                  if live!=new:
+                      backup=root+'private/scroll-fix-backup-'+os.environ['GITHUB_RUN_ID']+'-'+pathlib.Path(dest).name
+                      f.storbinary('STOR '+backup,io.BytesIO(live));assert read(backup)==live
+                      stage=path+'.scroll-'+os.environ['GITHUB_RUN_ID']
+                      f.storbinary('STOR '+stage,io.BytesIO(new));assert read(stage)==new
+                      f.rename(stage,path)
+                  assert read(path)==new
+                  print('VERIFIED',dest)
+          PY
