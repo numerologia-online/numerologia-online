@@ -59,7 +59,7 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
             'период_начала'=>momLovePeriod($birth,$nextYear.'-01-01'),
             'период_конца'=>momLovePeriod($birth,$nextYear.'-12-01')];
     } elseif(in_array($id,$dateIds,true)){
-        if($asOf<=$today)throw new InvalidArgumentException('HOME_EVENT_DATE_REQUIRED');
+        if($asOf<$today)throw new InvalidArgumentException('HOME_EVENT_DATE_PAST');
         $horizon=['тип'=>'конкретная дата события','дата'=>$asOf];
     }
     $eventDay=null;
