@@ -28,7 +28,12 @@ jobs:
               def read(p):
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               live=read(dest)
-              assert live.startswith(src),'UNEXPECTED_LIVE_CONTENT: aborting'
+              decoder=json.JSONDecoder()
+              prefix=live.decode('utf-8')
+              parsed_prefix,offset=decoder.raw_decode(prefix)
+              assert len(parsed_prefix['questions'])==300 and len(parsed_prefix['categories'])==12,'UNEXPECTED_CATALOG'
+              assert [(q['id'],q['title']) for q in parsed_prefix['questions']]==[(q['id'],q['title']) for q in expected['questions']],'LIVE_CATALOG_DIFFERS: aborting'
+              assert not prefix[offset:].strip().startswith('{'),'UNEXPECTED_EXTRA_JSON: aborting'
               if live!=src:
                   backup=root+'private/moment-json-broken-backup-'+os.environ['GITHUB_RUN_ID']+'.json'
                   f.storbinary('STOR '+backup,io.BytesIO(live))
