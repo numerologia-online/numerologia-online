@@ -1,0 +1,51 @@
+name: Preserve verified live source snapshot in GitHub
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/preserve-live-source-snapshot.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: live-source-audit
+          run-id: 50481154564
+          github-token: ${{ github.token }}
+      - name: Fetch changed live source to isolated branch
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json,os,ftplib,ssl,io,pathlib,hashlib,subprocess
+          rows=json.loads(pathlib.Path('live-source-audit.json').read_text())
+          subprocess.run(['git','switch','-c','live-reg-ru-source-20261219'],check=True)
+          allowed=('.php','.js','.mjs','.css','.html','.json','.txt','.xml','.webmanifest','.svg')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              for row in rows:
+                  if row['state']=='MATCH':continue
+                  path=pathlib.Path(row['repo'])
+                  if path.is_absolute() or '..' in path.parts or path.suffix.lower() not in allowed:raise RuntimeError('INVALID_SOURCE_PATH')
+                  b=io.BytesIO();f.retrbinary('RETR '+home+row['live'],b.write);data=b.getvalue()
+                  if hashlib.sha256(data).hexdigest()!=row['sha256']:raise RuntimeError('LIVE_CHANGED_SINCE_AUDIT '+row['live'])
+                  path.parent.mkdir(parents=True,exist_ok=True)
+                  path.write_bytes(data)
+          subprocess.run(['git','add','--','account-service','api','moment','day','child','data','assets','index.html','account-browser.js','club-plans.js','app.js'],check=True)
+          # Include other audited public paths, while never staging credentials or unrelated workspace files.
+          paths=[x['repo'] for x in rows if x['state']!='MATCH']
+          subprocess.run(['git','add','--',*paths],check=True)
+          subprocess.run(['git','config','user.name','numi-live-snapshot'],check=True)
+          subprocess.run(['git','config','user.email','actions@users.noreply.github.com'],check=True)
+          subprocess.run(['git','commit','-m','Preserve verified REG.RU live source snapshot'],check=True)
+          subprocess.run(['git','push','origin','HEAD:refs/heads/live-reg-ru-source-20261219'],check=True)
+          PY
