@@ -1,0 +1,44 @@
+name: Read only audit future25 live point contract
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/audit-future25-live-readonly.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Read live point definitions without changes
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,json,re,hashlib
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              base=home+'private/numi-account-20261031/'
+              for name in ['future25-indicators.json','future25-provider.php','future25-calculation.php','moment-future25.php','moment-future25-questions.json','moment-future25-sales-enabled']:
+                  try:
+                      b=io.BytesIO();f.retrbinary('RETR '+base+name,b.write)
+                      raw=b.getvalue()
+                      print('FILE',name,'bytes',len(raw),'sha256',hashlib.sha256(raw).hexdigest())
+                      if name.endswith('.json') and name=='future25-indicators.json':
+                          d=json.loads(raw);print('STATUS',d.get('status'))
+                          for q in d.get('questions',[]):print('QUESTION',q['id'],q['title'],'POINTS',','.join(x['point'] for x in q['indicators']))
+                          print('WINDOW_POINTS',','.join(k for k,v in d.get('pointDefinitions',{}).items() if v.get('kind') in ['day','window']))
+                      elif name=='moment-future25-sales-enabled':
+                          print('SALES_ENABLED_VALUE',raw[:250].decode(errors='replace'))
+                      elif name=='future25-calculation.php':
+                          s=raw.decode()
+                          for line in s.splitlines():
+                              if any(x in line for x in ["function nf25Window","case 'week_remaining'","case 'next_week'","case 'tomorrow'","case 'weekend'","case 'next_seven_days'","$count=8-$weekday","$count=7"]):print('CALC',line.strip())
+                      elif name=='future25-provider.php':
+                          s=raw.decode();print('PROVIDER_HAS_PAYLOAD', 'nf25Payload(' in s,'CLOUD', 'niCloudCall(' in s)
+                  except ftplib.error_perm as e:print('MISSING',name,str(e))
+          PY
