@@ -24,7 +24,7 @@ jobs:
           import os,ftplib,ssl,io,pathlib,hashlib,time
           from urllib.request import Request,urlopen
           source=pathlib.Path('index.html').read_bytes()
-          assert b'id="owner-situation-entry"' in source
+          assert b'id="numi-ariel-independent-visibility-20261219"' in source\n          assert b'id="owner-situation-entry"' in source
           assert b'<a id="owner-situation-entry"' in source
           target='www/xn--c1adkkdfjbp1a4l.online/index.html'
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
