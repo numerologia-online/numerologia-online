@@ -35,6 +35,7 @@ jobs:
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               live=read(path)
               import hashlib
+              print('LIVE_SHA256='+hashlib.sha256(live).hexdigest())
               if hashlib.sha256(live).hexdigest() not in (expected_live_sha,'0a2d49fe69535f4e582ca4b37635ee1a37897387b3829ddf40d7ca0cbae63faa') and live!=new:
                   raise RuntimeError('LIVE_CHANGED_SINCE_INSPECTION')
               if live!=new:
