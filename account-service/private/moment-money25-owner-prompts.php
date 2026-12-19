@@ -74,6 +74,6 @@ function momMoneyDraftMessages(string $id,string $birth,?string $eventDate,strin
 PROMPT;
     return [
         ['role'=>'system','content'=>$system],
-        ['role'=>'user','content'=>json_encode(['вопрос'=>$title,'задача'=>$focus,'режим'=>$eventDate===null?'текущий период':'выбранная дата','показатели'=>$data],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]
+        ['role'=>'user','content'=>json_encode(['вопрос'=>$title,'режим'=>$eventDate===null?'текущий период':'выбранная дата','показатели'=>$data],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]
     ];
 }
