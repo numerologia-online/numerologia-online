@@ -24,76 +24,16 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
         $selected[$labels[$point]??$point]=$matrix[$point];
     }
     if(count($selected)!==5)throw new RuntimeException('HOME_POINTS_INVALID');
-    $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
-    $period=momLovePeriod($birth,$asOf);
-    $periods=[];
-    foreach($match['periods'] as $name){
-        if($name==='дата_вопроса')$periods[$name]=$asOf;
-        elseif(isset($period[$name]))$periods[$name]=$period[$name];
-        else throw new RuntimeException('HOME_PERIOD_UNAVAILABLE');
-    }
-    // Question-specific time horizon: rolling 30 days, next calendar year, or a required event date.
-    $monthIds=['home-001','home-002','home-008','home-016','home-017','home-019','home-021'];
-    $yearIds=['home-005','home-006','home-010','home-012','home-013','home-014','home-018','home-022','home-025'];
-    $dateIds=['home-003','home-007','home-011','home-015','home-024'];
-    $horizon=null;
-    $now=new DateTimeImmutable($today,new DateTimeZone('Europe/Moscow'));
-    if(in_array($id,$monthIds,true)){
-        $end=$now->modify('+29 days');
-        $horizon=['тип'=>'ближайшие 30 дней','начало'=>$today,'конец'=>$end->format('Y-m-d'),
-            'период_начала'=>momLovePeriod($birth,$today),
-            'период_конца'=>momLovePeriod($birth,$end->format('Y-m-d'))];
-    } elseif(in_array($id,$yearIds,true)){
-        $nextYear=(int)$now->format('Y')+1;
-        $horizon=['тип'=>'следующий календарный год','год'=>$nextYear,
-            'период_начала'=>momLovePeriod($birth,$nextYear.'-01-01'),
-            'период_конца'=>momLovePeriod($birth,$nextYear.'-12-01')];
-    } elseif(in_array($id,$dateIds,true)){
-        if($asOf<$today)throw new InvalidArgumentException('HOME_EVENT_DATE_PAST');
-        $horizon=['тип'=>'конкретная дата события','дата'=>$asOf];
-    }
-    $eventDay=null;
-    if(in_array($id,['home-003','home-007','home-011','home-015','home-024'],true)){
-        require_once __DIR__.'/future25-calculation.php';
-        $daily=nf25DayNumbers($birth,$asOf);
-        $eventDay=['дата события'=>$asOf,'личный день'=>$daily['day'],'авторские числа дня'=>[$daily['energy'],$daily['position']]];
-    }
-    $comparisonMonths=null;
-    $comparisonWindows=['home-004'=>12,'home-009'=>3,'home-020'=>12,'home-023'=>12];
-    if(isset($comparisonWindows[$id])){
-        $anchor=new DateTimeImmutable($asOf,new DateTimeZone('Europe/Moscow'));
-        $start=$anchor->modify('first day of this month');
-        $comparisonMonths=[];
-        for($offset=0;$offset<$comparisonWindows[$id];$offset++){
-            $month=$start->modify('+'.$offset.' months');
-            $monthDate=$month->format('Y-m-d');
-            $monthNumbers=momLovePeriod($birth,$monthDate);
-            $comparisonMonths[]=['месяц'=>$month->format('Y-m'),'личный_год'=>$monthNumbers['личный_год'],'личный_месяц'=>$monthNumbers['личный_месяц']];
-        }
-    }
-    // Give the model real cycle values for each month of the next calendar year,
-    // rather than allowing it to invent favourable spring or autumn dates.
-    if(in_array($id,$yearIds,true) && $horizon!==null){
-        $comparisonMonths=[];
-        for($m=1;$m<=12;$m++){
-            $monthDate=sprintf('%04d-%02d-01',$horizon['год'],$m);
-            $monthNumbers=momLovePeriod($birth,$monthDate);
-            $comparisonMonths[]=['месяц'=>substr($monthDate,0,7),
-                'личный_год'=>$monthNumbers['личный_год'],
-                'личный_месяц'=>$monthNumbers['личный_месяц']];
-        }
-    }
-    // Work25-style single priority list: question-specific cycle indicators first,
-    // then five ordered matrix points. Keep all existing horizon/date calculations.
+    // Exactly five question-specific matrix indicators. No implicit periods,
+    // comparison calendars, horizon data, or additional day numbers.
     $ordered=[];$i=0;
-    if($eventDay!==null)$ordered[]=['приоритет'=>++$i,'источник'=>'личный цикл 1–9','показатель'=>'личный день выбранной даты','число'=>$eventDay['личный день']];
-    if(isset($periods['личный_год']))$ordered[]=['приоритет'=>++$i,'источник'=>'личный цикл 1–9','показатель'=>'личный год','число'=>$periods['личный_год']];
-    if(isset($periods['личный_месяц']))$ordered[]=['приоритет'=>++$i,'источник'=>'личный цикл 1–9','показатель'=>'личный месяц','число'=>$periods['личный_месяц']];
-    foreach($selected as $name=>$number)$ordered[]=['приоритет'=>++$i,'источник'=>'матрица 22','показатель'=>$name,'число'=>$number];
+    foreach($selected as $name=>$number){
+        $ordered[]=['приоритет'=>++$i,'источник'=>'матрица 22','показатель'=>$name,'число'=>$number];
+    }
     return [['role'=>'system','content'=>momHome25SystemPrompt()],['role'=>'user','content'=>json_encode([
-        'вопрос'=>$title,'показатели'=>$ordered,
-        'рассчитанные_периоды'=>$periods,'горизонт_вопроса'=>$horizon,'сравнение_месяцев'=>$comparisonMonths,'расчёт_на_выбранный_день'=>$eventDay
+        'вопрос'=>$title,'показатели'=>$ordered
     ],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]];
+
 }
 function momHome25Generate(string $id,string $birth,string $asOf,string $title): string {
     return niCloudCall(momHome25Messages($id,$birth,$asOf,$title),2800,'google/gemini-3-flash-preview','momLoveValidate');
