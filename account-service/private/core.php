@@ -743,7 +743,7 @@ function naCatalogResolve(array $input,bool $club): array {
     } elseif ($code==='moment_question' && isset($input['question_date'])) {
         require_once __DIR__.'/moment-love-paid.php';
         $resource=momPaidResolve($input);$price=$club?4900:10000;$kind='question';
-        $availability=(($input['question_id']??null)==='wedding-001' ? momPaidResourceEnabled($resource) : momPaidEnabled())?'FULFILLMENT_NOT_CONNECTED':'NOT_LAUNCHED';
+        $availability=momPaidResourceEnabled($resource)?'FULFILLMENT_NOT_CONNECTED':'NOT_LAUNCHED';
     } elseif ($code==='moment_question') {
         $question=$input['question_id']??null;
         $clock=$input['question_time']??null;
