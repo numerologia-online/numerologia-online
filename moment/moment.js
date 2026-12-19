@@ -7,7 +7,7 @@
   const resultsTitle=$("results-title"), resultsMsg=$("results-message");
   const showMore=$("show-more"), showAll=$("show-all");
   const catalogStatus=$("moment-catalog-status"), catalogRetry=$("moment-catalog-retry");
-  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false, moneySales=false, money25Sales=false, self25Sales=false, future25Sales=false, salesChecked=false;
+  let catalog=null, active=null, visibleCount=25, ownerMode=false, loveSales=false, moneySales=false, money25Sales=false, self25Sales=false, future25Sales=false, home25Sales=false, salesChecked=false;
   const panel=$("questions-panel"), explore=grid.parentElement;
   // The 25 "Любовь и чувства" answers expand inside the catalogue for the verified owner.
   // The public purchase gate and all other questions remain unchanged.
@@ -82,8 +82,8 @@
   let work25Sales=false;
   function updateTopicLabels(){
     for(const group of grid.querySelectorAll('.moment-topic-group')){
-      const available=((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
-      const pending=['love','money','self','future','men','family','work','choice'].includes(group.dataset.category)&&!salesChecked;
+      const available=((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='home'&&home25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
+      const pending=['love','money','self','future','home','men','family','work','choice'].includes(group.dataset.category)&&!salesChecked;
       const moneyTest=ownerMode&&group.dataset.category==='money';
       group.classList.toggle('is-available',available);
       group.classList.toggle('is-unavailable',!available&&!pending);
@@ -92,7 +92,7 @@
       if(!state||!button)continue;
       const count=group.querySelector('.category-count');
     const openCount=moneyTest?25:group.dataset.category==='money'?(money25Sales?25:moneySales?1:0):group.dataset.category==='men'?menSaleIds.size:group.dataset.category==='family'?familySaleIds.size:available?25:0;
-    state.textContent=openCount?'Доступно '+openCount+(openCount===1?' вопрос':' вопросов'):pending?'Проверяем':salesCheckFailed&&['love','money','self','future'].includes(group.dataset.category)?'Повторить проверку':'В разработке';
+    state.textContent=openCount?'Доступно '+openCount+(openCount===1?' вопрос':' вопросов'):pending?'Проверяем':salesCheckFailed&&['love','money','self','future','home'].includes(group.dataset.category)?'Повторить проверку':'В разработке';
     if(count)count.style.display=openCount?'none':'';
     
       const cat=catalog.categories.find(c=>c.id===group.dataset.category);
@@ -368,7 +368,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
   }
   let moneyForm=null;
   function showMoneyEntry(){
-    if(!((active==='money'&&(ownerMode||moneySales))||(active==='self'&&(ownerMode||self25Sales))||(active==='future'&&(ownerMode||future25Sales))||(active==='choice'&&(ownerMode||choice25Sales))||(active==='work'&&(ownerMode||work25Sales)))){
+    if(!((active==='money'&&(ownerMode||moneySales))||(active==='self'&&(ownerMode||self25Sales))||(active==='future'&&(ownerMode||future25Sales))||(active==='home'&&(ownerMode||home25Sales))||(active==='choice'&&(ownerMode||choice25Sales))||(active==='work'&&(ownerMode||work25Sales)))){
       if(moneyForm)moneyForm.wrap.hidden=true;
       return;
     }
@@ -452,7 +452,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     return parts.year+'-'+parts.month+'-'+parts.day;
   }
   async function toggleMoneySale(q,item,body,trigger){
-    if(ownerMode||!moneyForm||!(q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
+    if(ownerMode||!moneyForm||!(q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='home'?home25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
     const {birth,date,event}=moneyForm,period=moneyForm.getPeriod(),today=moscowDate();
     if(q.category==='work'&&['work-002','work-011','work-020'].includes(q.id)&&period!=='date'){
       event.click();moneyForm.showDateRequired();date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;
@@ -510,6 +510,32 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
   }
 
+  function toggleHomeOwner(q,item,body,trigger){
+    if(!ownerMode||!moneyForm)return;
+    const {birth,date,current,event}=moneyForm,period=moneyForm.getPeriod();
+    if(!validDate(birth.value)){birth.focus();return;}
+    if(period==='date'&&!validDate(date.value)){date.focus();return;}
+    const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;const version=++loveRequestVersion;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
+    const result=elem('div',''),note=elem('p','moment-answer-loading','Тест владельца');
+    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
+    submit.addEventListener('click',async()=>{
+      if(version!==loveRequestVersion||submit.disabled)return;
+      const today=moscowDate(),day=period==='date'?isoDate(date.value):today;
+      if(!validDate(birth.value)||day<today){note.textContent='Проверь даты.';return;}
+      submit.disabled=true;note.textContent='Готовлю ответ…';result.replaceChildren();
+      try{
+        const response=await fetch('./home-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:period==='date'?day:null})});
+        const data=await response.json();
+        if(version!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||typeof data.answer!=='string')throw Error('ANSWER');
+        note.textContent='Тест владельца';renderMomentAnswer(result,q,data.answer.trim(),birth.value,period==='date'?date.value:'Текущий период');
+      }catch(_){note.textContent='Не удалось получить ответ. Проверь даты и повтори.';}
+      finally{submit.disabled=false;}
+    });
+    body.append(submit,note,result);
+  }
   function toggleFutureOwner(q,item,body,trigger){
     if(!ownerMode||!moneyForm)return;
     const {birth,date,current,event}=moneyForm, period=moneyForm.getPeriod();
@@ -711,6 +737,12 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         
         b.addEventListener('click',()=>{if(ownerMode)toggleChoiceOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
         item.append(b,body);list.append(item);
+    }else if((ownerMode||home25Sales)&&q.category==='home'){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        b.addEventListener('click',()=>{if(ownerMode)toggleHomeOwner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
+        item.append(b,body);list.append(item);
     }else if((ownerMode||future25Sales)&&q.category==='future'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
@@ -818,6 +850,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       money25Sales=status?.ok===true&&status?.money25===true;
       self25Sales=status?.ok===true&&status?.self25===true;
       future25Sales=status?.ok===true&&status?.future25===true;
+      home25Sales=status?.ok===true&&status?.home25===true;
       if(status?.ok!==true)throw Error('CATALOG_STATUS');
       salesCheckFailed=false;
       if(catalogStatus)catalogStatus.hidden=true;
@@ -826,7 +859,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       menSaleIds=new Set();
       familySaleIds=new Set();
       choice25Sales=false;
-      work25Sales=false;
+      work25Sales=false;home25Sales=false;
       catalogNotice('Не удалось проверить доступ к ответам. Нажми «Повторить загрузку».');
     }
     finally{
@@ -834,7 +867,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       const note=document.querySelector('.moment-preview-status');
       if(catalog){
         updateTopicLabels();
-        if(['love','money','self','future'].includes(active)&&!panel.hidden)renderQuestions();
+        if(['love','money','self','future','home'].includes(active)&&!panel.hidden)renderQuestions();
       }
     }
   }
