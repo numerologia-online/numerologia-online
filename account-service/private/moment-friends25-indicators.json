@@ -1,0 +1,289 @@
+{
+  "status": "PREPARED_NOT_PUBLISHED",
+  "method": "matrix_22_and_pair_compatibility",
+  "priority": "strict_first_to_last",
+  "subjects": {
+    "a": "матрица спрашивающего",
+    "b": "матрица второго человека",
+    "s": "совместимость двух людей",
+    "ap": "личный цикл спрашивающего",
+    "bp": "личный цикл второго человека"
+  },
+  "questions": [
+    {
+      "id": "friends-001",
+      "title": "Стоит ли восстанавливать дружбу с этим человеком?",
+      "mode": "partner",
+      "indicators": [
+        "s:суть_пары",
+        "s:конфликты",
+        "a:tailFirst",
+        "b:center"
+      ]
+    },
+    {
+      "id": "friends-002",
+      "title": "Почему наша дружба стала холоднее?",
+      "mode": "partner",
+      "indicators": [
+        "s:эмоциональное_взаимодействие",
+        "b:top",
+        "a:loveHeart",
+        "s:эмоциональные_качели"
+      ]
+    },
+    {
+      "id": "friends-003",
+      "title": "Благоприятен ли сейчас момент для примирения?",
+      "mode": "partner",
+      "indicators": [
+        "ap:личный_месяц",
+        "bp:личный_месяц",
+        "s:конфликты",
+        "s:эмоциональное_взаимодействие"
+      ]
+    },
+    {
+      "id": "friends-004",
+      "title": "Сможем ли мы наладить отношения после ссоры?",
+      "mode": "partner",
+      "indicators": [
+        "s:конфликты",
+        "a:leftNear",
+        "b:rightNear",
+        "s:суть_пары"
+      ]
+    },
+    {
+      "id": "friends-005",
+      "title": "Можно ли доверять этому человеку?",
+      "mode": "partner",
+      "indicators": [
+        "b:right",
+        "s:суть_пары",
+        "b:tailFirst",
+        "a:wellbeing"
+      ]
+    },
+    {
+      "id": "friends-006",
+      "title": "Есть ли в нашей дружбе зависть или соперничество?",
+      "mode": "partner",
+      "indicators": [
+        "s:эмоциональные_качели",
+        "a:rightNear",
+        "b:topLeft",
+        "s:притяжение"
+      ]
+    },
+    {
+      "id": "friends-007",
+      "title": "Почему человек перестал со мной общаться?",
+      "mode": "partner",
+      "indicators": [
+        "b:tailSecond",
+        "s:эмоциональное_взаимодействие",
+        "a:left",
+        "b:center"
+      ]
+    },
+    {
+      "id": "friends-008",
+      "title": "Стоит ли мне первой выйти на связь?",
+      "mode": "partner",
+      "indicators": [
+        "a:leftNear",
+        "s:конфликты",
+        "b:left",
+        "a:topCore"
+      ]
+    },
+    {
+      "id": "friends-009",
+      "title": "Есть ли будущее у нашего нового знакомства?",
+      "mode": "partner",
+      "indicators": [
+        "s:притяжение",
+        "s:суть_пары",
+        "a:topNear",
+        "b:bottomLeft"
+      ]
+    },
+    {
+      "id": "friends-010",
+      "title": "Искренне ли этот человек ко мне относится?",
+      "mode": "partner",
+      "indicators": [
+        "b:center",
+        "s:эмоциональное_взаимодействие",
+        "b:loveHeart",
+        "a:right"
+      ]
+    },
+    {
+      "id": "friends-011",
+      "title": "Стоит ли продолжать общение, если оно причиняет боль?",
+      "mode": "partner",
+      "indicators": [
+        "a:wellbeing",
+        "s:эмоциональные_качели",
+        "b:bottom",
+        "a:tailSecond"
+      ]
+    },
+    {
+      "id": "friends-012",
+      "title": "Почему мы постоянно ссоримся?",
+      "mode": "partner",
+      "indicators": [
+        "s:конфликты",
+        "b:tailFirst",
+        "a:topRight",
+        "b:leftNear"
+      ]
+    },
+    {
+      "id": "friends-013",
+      "title": "Сможем ли мы снова стать близкими?",
+      "mode": "partner",
+      "indicators": [
+        "s:суть_пары",
+        "a:loveHeart",
+        "b:loveHeart",
+        "s:эмоциональное_взаимодействие"
+      ]
+    },
+    {
+      "id": "friends-014",
+      "title": "Как изменятся наши отношения в ближайшем будущем?",
+      "mode": "partner",
+      "indicators": [
+        "s:эмоциональное_взаимодействие",
+        "s:суть_пары",
+        "a:top",
+        "b:topCore"
+      ]
+    },
+    {
+      "id": "friends-015",
+      "title": "Стоит ли открывать этому человеку свои секреты?",
+      "mode": "partner",
+      "indicators": [
+        "b:tailFirst",
+        "a:tailSecond",
+        "s:конфликты",
+        "b:rightCore"
+      ]
+    },
+    {
+      "id": "friends-016",
+      "title": "Почему я чувствую себя чужой рядом с этим человеком?",
+      "mode": "partner",
+      "indicators": [
+        "a:center",
+        "s:эмоциональные_качели",
+        "b:topNear",
+        "a:bottomLeft"
+      ]
+    },
+    {
+      "id": "friends-017",
+      "title": "Что на самом деле мешает нам понять друг друга?",
+      "mode": "partner",
+      "indicators": [
+        "s:конфликты",
+        "a:topLeft",
+        "b:topRight",
+        "a:rightCore"
+      ]
+    },
+    {
+      "id": "friends-018",
+      "title": "Стоит ли прекратить общение с этим человеком?",
+      "mode": "partner",
+      "indicators": [
+        "a:tailFirst",
+        "s:суть_пары",
+        "b:bottom",
+        "a:wellbeing"
+      ]
+    },
+    {
+      "id": "friends-019",
+      "title": "Может ли наше знакомство перерасти в настоящую дружбу?",
+      "mode": "partner",
+      "indicators": [
+        "s:притяжение",
+        "b:leftNear",
+        "a:topCore",
+        "s:эмоциональное_взаимодействие"
+      ]
+    },
+    {
+      "id": "friends-020",
+      "title": "Почему человек обращается ко мне только за помощью?",
+      "mode": "partner",
+      "indicators": [
+        "b:moneyPoint",
+        "s:суть_пары",
+        "a:bottom",
+        "b:rightNear"
+      ]
+    },
+    {
+      "id": "friends-021",
+      "title": "Сможем ли мы договориться по важному вопросу?",
+      "mode": "partner",
+      "indicators": [
+        "s:эмоциональное_взаимодействие",
+        "a:right",
+        "b:right",
+        "s:конфликты"
+      ]
+    },
+    {
+      "id": "friends-022",
+      "title": "Стоит ли давать этому человеку второй шанс?",
+      "mode": "partner",
+      "indicators": [
+        "s:конфликты",
+        "b:tailSecond",
+        "a:loveHeart",
+        "s:притяжение"
+      ]
+    },
+    {
+      "id": "friends-023",
+      "title": "Есть ли смысл обсуждать с ним старую обиду?",
+      "mode": "partner",
+      "indicators": [
+        "a:tailSecond",
+        "s:эмоциональные_качели",
+        "b:center",
+        "a:leftCore"
+      ]
+    },
+    {
+      "id": "friends-024",
+      "title": "Подходит ли сейчас момент для откровенного разговора?",
+      "mode": "partner",
+      "indicators": [
+        "ap:личный_месяц",
+        "s:эмоциональное_взаимодействие",
+        "bp:личный_месяц",
+        "b:left"
+      ]
+    },
+    {
+      "id": "friends-025",
+      "title": "Как мне выстроить отношения с этим человеком, не теряя себя?",
+      "mode": "partner",
+      "indicators": [
+        "a:center",
+        "s:суть_пары",
+        "b:top",
+        "a:rightNear"
+      ]
+    }
+  ]
+}
