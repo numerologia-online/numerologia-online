@@ -1,0 +1,51 @@
+name: Refresh home25 category cache and audit live status
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/refresh-home25-ui.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish only cache-busted index and verify home25 server files
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,json
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              target=home+'www/xn--c1adkkdfjbp1a4l.online/moment/index.html'
+              old=read(target);new=pathlib.Path('moment/index.html').read_bytes()
+              before=b'moment.js?v=choice25-20261216'
+              after=b'moment.js?v=home25-live-20261219'
+              if old!=new:
+                  assert old.count(before)==1 and old.replace(before,after,1)==new,'LIVE_INDEX_CONFLICT'
+                  backup=home+'private/home25-index-backup-'+os.environ['GITHUB_RUN_ID']+'.html'
+                  f.storbinary('STOR '+backup,io.BytesIO(old));assert read(backup)==old
+                  stage=target+'.home25-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+stage,io.BytesIO(new));assert read(stage)==new
+                  f.rename(stage,target)
+              assert read(target)==new,'INDEX_VERIFY_FAILED'
+              print('HOME25_INDEX_CACHE_BUST_LIVE')
+              base=home+'private/numi-account-20261031/'
+              for name in ['moment-love-paid.php','moment-home25.php','moment-home25-point-selection.json','moment-home25-questions.json','moment-home25-sales-enabled']:
+                  b=read(base+name);print('PRESENT',name,len(b))
+                  if name=='moment-home25-sales-enabled':assert b.strip()==b'home25-v1'
+              js=read(home+'www/xn--c1adkkdfjbp1a4l.online/moment/moment.js')
+              assert b"status?.home25===true" in js and b"q.category==='home'" in js
+              status=read(home+'www/xn--c1adkkdfjbp1a4l.online/moment/sales-status.php')
+              assert b"'home25'=>$home25" in status
+              print('HOME25_UI_AND_SERVER_FILES_VERIFIED')
+          PY
