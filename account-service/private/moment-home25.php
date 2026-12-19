@@ -30,7 +30,8 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
         $selected[$labels[$point]??$point]=$matrix[$point];
     }
     if(count($selected)!==5)throw new RuntimeException('HOME_POINTS_INVALID');
-    $period=momLovePeriod($birth,$asOf);
+    $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
+    $period=momLovePeriod($birth,$today);
     $periods=[];
     foreach($match['periods'] as $name){
         if($name==='дата_вопроса')$periods[$name]=$asOf;
