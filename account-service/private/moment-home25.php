@@ -24,8 +24,8 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
     $matrix=momLoveMatrix($birth);
     $selected=[];
     $labels=['left'=>'день рождения','top'=>'месяц рождения','right'=>'год рождения','bottom'=>'нижняя точка','center'=>'центр личности','leftNear'=>'внутренняя точка слева','rightNear'=>'внутренняя точка справа','topLeft'=>'верхняя точка слева','topRight'=>'верхняя точка справа','bottomLeft'=>'нижняя точка слева','bottomRight'=>'нижняя точка справа','tailFirst'=>'первая точка кармического хвоста','tailSecond'=>'вторая точка кармического хвоста','loveHeart'=>'точка любви'];
-    // Explicit calendar-year questions must use that year's birthday, not today's cycles.
-    // The birthday anchors the personal year that governs most of the named year.
+    // Annual questions start with the personal year active on January 1.
+    // The post-birthday personal year is passed separately in annualSegments.
     $cycleDate=$asOf;
     $annualSegments=null;
     if(preg_match('/(?:^|\\D)(20[0-9]{2})(?:\\D|$)/u',$title,$yearMatch)){
@@ -33,8 +33,8 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
         $birthMonthDay=substr($birth,4);
         $candidate=sprintf('%04d%s',$targetYear,$birthMonthDay);
         if($targetYear>=(int)substr($asOf,0,4) && checkdate((int)substr($birth,5,2),(int)substr($birth,8,2),$targetYear)){
-            $cycleDate=$candidate;
             $yearStart=sprintf('%04d-01-01',$targetYear);
+            $cycleDate=$yearStart;
             $yearEnd=sprintf('%04d-12-31',$targetYear);
             $beforeEnd=(new DateTimeImmutable($candidate))->modify('-1 day')->format('Y-m-d');
             $annualSegments=[];
