@@ -1,255 +1,255 @@
 {
   "status": "READY_FOR_INTEGRATION_NOT_ENABLED",
-  "note": "25 distinct question-specific ordered five-point selections. Period/date input must be validated before sales.",
+  "note": "Exactly five ordered question-specific indicators per question, including personal year/month/day only when selected. No separate periods, horizons or month lists.",
   "questions": [
     {
       "id": "home-001",
       "points": [
-        "leftNear",
-        "center",
+        "month",
+        "year",
+        "bottom",
         "rightNear",
-        "top",
-        "bottom"
+        "leftNear"
       ]
     },
     {
       "id": "home-002",
       "points": [
+        "month",
+        "year",
         "bottom",
-        "rightNear",
-        "center",
-        "tailSecond",
-        "left"
+        "leftNear",
+        "tailSecond"
       ]
     },
     {
       "id": "home-003",
       "points": [
+        "day",
+        "month",
         "right",
-        "topRight",
-        "leftNear",
-        "center",
-        "tailFirst"
+        "bottom",
+        "tailSecond"
       ]
     },
     {
       "id": "home-004",
       "points": [
+        "year",
+        "month",
+        "bottom",
         "topLeft",
-        "rightNear",
-        "center",
-        "tailSecond",
-        "top"
+        "rightNear"
       ]
     },
     {
       "id": "home-005",
       "points": [
+        "year",
         "right",
-        "bottomLeft",
-        "tailFirst",
-        "center",
-        "left"
+        "bottomRight",
+        "tailSecond",
+        "bottom"
       ]
     },
     {
       "id": "home-006",
       "points": [
-        "rightNear",
-        "top",
+        "year",
         "bottom",
-        "center",
-        "tailSecond"
+        "right",
+        "tailFirst",
+        "rightNear"
       ]
     },
     {
       "id": "home-007",
       "points": [
-        "left",
+        "day",
+        "month",
         "topRight",
-        "center",
-        "bottomLeft",
-        "right"
+        "right",
+        "leftNear"
       ]
     },
     {
       "id": "home-008",
       "points": [
-        "bottomRight",
-        "tailSecond",
-        "rightNear",
-        "top",
-        "center"
+        "month",
+        "year",
+        "topRight",
+        "right",
+        "leftNear"
       ]
     },
     {
       "id": "home-009",
       "points": [
-        "center",
-        "topLeft",
+        "year",
+        "month",
+        "bottom",
         "leftNear",
-        "right",
-        "bottom"
+        "topRight"
       ]
     },
     {
       "id": "home-010",
       "points": [
+        "year",
         "leftNear",
         "bottom",
-        "tailSecond",
-        "center",
-        "right"
+        "topRight",
+        "rightNear"
       ]
     },
     {
       "id": "home-011",
       "points": [
-        "topRight",
-        "right",
-        "center",
-        "bottomLeft",
+        "day",
+        "month",
+        "bottom",
+        "rightNear",
         "leftNear"
       ]
     },
     {
       "id": "home-012",
       "points": [
+        "year",
         "bottom",
-        "topLeft",
+        "right",
         "rightNear",
-        "center",
-        "tailFirst"
+        "tailSecond"
       ]
     },
     {
       "id": "home-013",
       "points": [
-        "top",
+        "year",
+        "bottom",
         "rightNear",
-        "bottomLeft",
-        "center",
-        "tailSecond"
+        "topLeft",
+        "bottomLeft"
       ]
     },
     {
       "id": "home-014",
       "points": [
-        "rightNear",
-        "leftNear",
-        "center",
+        "year",
+        "right",
         "topRight",
-        "bottom"
+        "leftNear",
+        "tailFirst"
       ]
     },
     {
       "id": "home-015",
       "points": [
-        "left",
-        "center",
-        "topLeft",
-        "rightNear",
-        "tailFirst"
+        "day",
+        "month",
+        "leftNear",
+        "bottom",
+        "rightNear"
       ]
     },
     {
       "id": "home-016",
       "points": [
+        "month",
+        "year",
         "bottom",
         "rightNear",
-        "tailSecond",
-        "center",
-        "topLeft"
+        "tailSecond"
       ]
     },
     {
       "id": "home-017",
       "points": [
-        "right",
+        "month",
+        "year",
         "topRight",
-        "center",
-        "leftNear",
-        "bottomLeft"
+        "right",
+        "leftNear"
       ]
     },
     {
       "id": "home-018",
       "points": [
-        "topLeft",
+        "year",
         "bottom",
-        "tailSecond",
-        "center",
-        "rightNear"
+        "topLeft",
+        "rightNear",
+        "tailSecond"
       ]
     },
     {
       "id": "home-019",
       "points": [
+        "month",
+        "year",
         "right",
-        "tailFirst",
-        "bottomLeft",
-        "center",
-        "top"
+        "bottomRight",
+        "tailFirst"
       ]
     },
     {
       "id": "home-020",
       "points": [
-        "top",
-        "center",
-        "bottomLeft",
-        "rightNear",
-        "tailSecond"
+        "year",
+        "month",
+        "loveHeart",
+        "topRight",
+        "leftNear"
       ]
     },
     {
       "id": "home-021",
       "points": [
-        "left",
-        "right",
-        "center",
+        "month",
+        "year",
         "topRight",
-        "bottomLeft"
+        "left",
+        "leftNear"
       ]
     },
     {
       "id": "home-022",
       "points": [
+        "year",
         "bottom",
         "rightNear",
-        "topLeft",
-        "center",
-        "tailFirst"
+        "bottomLeft",
+        "topLeft"
       ]
     },
     {
       "id": "home-023",
       "points": [
+        "year",
+        "month",
         "right",
-        "topRight",
-        "leftNear",
-        "tailSecond",
-        "center"
+        "bottom",
+        "tailSecond"
       ]
     },
     {
       "id": "home-024",
       "points": [
-        "bottomLeft",
+        "day",
+        "month",
         "right",
-        "center",
-        "topLeft",
-        "leftNear"
+        "bottomRight",
+        "tailSecond"
       ]
     },
     {
       "id": "home-025",
       "points": [
+        "year",
         "leftNear",
-        "topLeft",
-        "center",
-        "rightNear",
-        "tailSecond"
+        "bottom",
+        "tailSecond",
+        "rightNear"
       ]
     }
   ]
