@@ -462,7 +462,10 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
   }
   async function toggleMoneySale(q,item,body,trigger){
     if(ownerMode||!moneyForm||!(q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
-    const {birth,date}=moneyForm,period=moneyForm.getPeriod(),today=moscowDate();
+    const {birth,date,event}=moneyForm,period=moneyForm.getPeriod(),today=moscowDate();
+    if(q.category==='work'&&['work-002','work-011','work-020'].includes(q.id)&&period!=='date'){
+      event.click();date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;
+    }
     if(!validDate(birth.value)||isoDate(birth.value)>today){birth.scrollIntoView({block:'center',behavior:'smooth'});birth.focus();return;}
     if(period==='date'&&(!validDate(date.value)||isoDate(date.value)<today)){date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;}
     const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;
