@@ -348,11 +348,11 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     feedback.setAttribute('role','status');
     body.append(feedback);
     try{
-      const response=await fetch('./owner-ai.php',{
+      const response=await fetch(q.category==='friends'?'./friends-answer.php':'./owner-ai.php',{
         method:'POST',credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         body:JSON.stringify({
-          question_id:q.id,birth_date:isoDate(self),other_date:isoDate(other),
+          question_id:q.id,birth_date:isoDate(self),other_birth_date:isoDate(other),other_date:isoDate(other),
           moment:moment
         })
       });
@@ -808,7 +808,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       }else if((q.category==='men'&&!ownerMode&&!menSaleIds.has(q.id))||(q.category==='family'&&!ownerMode&&!familySaleIds.has(q.id))){
         b.addEventListener('click',()=>showComingSoon(q.title));
         list.append(b);
-      }else if(((q.category==='love'&&(ownerMode||loveSales))||(q.category==='men'&&(ownerMode||menSaleIds.has(q.id)))||(q.category==='family'&&(ownerMode||familySaleIds.has(q.id)))) && q.mode==='partner'){
+      }else if(((q.category==='friends'&&ownerMode)||(q.category==='love'&&(ownerMode||loveSales))||(q.category==='men'&&(ownerMode||menSaleIds.has(q.id)))||(q.category==='family'&&(ownerMode||familySaleIds.has(q.id)))) && q.mode==='partner'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');
         body.hidden=true;
