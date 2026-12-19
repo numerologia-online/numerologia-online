@@ -935,7 +935,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       }
     }catch(error){
       // The static 300-question catalog stays accessible even if JS/JSON fails.
-      catalogNotice('Не удалось обновить каталог. Темы и названия всех 300 вопросов доступны ниже.');
+      catalogNotice('Не удалось загрузить вопросы. Проверьте соединение и нажмите «Повторить загрузку».');
       console.error("NUMI_MOMENT_CATALOG",error);
     }
   }
