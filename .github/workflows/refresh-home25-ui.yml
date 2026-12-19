@@ -1,4 +1,4 @@
-name: Refresh home25 category cache and audit live status
+name: Refresh home25 inline accordion and cache
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,io,os,pathlib,json
+          import ftplib,ssl,io,os,pathlib,json,subprocess
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
               f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
               home=f.pwd().rstrip('/')+'/'
@@ -28,7 +28,7 @@ jobs:
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               target=home+'www/xn--c1adkkdfjbp1a4l.online/moment/index.html'
               old=read(target);new=pathlib.Path('moment/index.html').read_bytes()
-              before=b'moment.js?v=choice25-20261216'
+              before=b'moment.js?v=home25-inline-20261219'
               after=b'moment.js?v=home25-live-20261219'
               if old!=new:
                   assert old.count(before)==1 and old.replace(before,after,1)==new,'LIVE_INDEX_CONFLICT'
@@ -44,6 +44,17 @@ jobs:
                   b=read(base+name);print('PRESENT',name,len(b))
                   if name=='moment-home25-sales-enabled':assert b.strip()==b'home25-v1'
               js=read(home+'www/xn--c1adkkdfjbp1a4l.online/moment/moment.js')
+              expectedjs=pathlib.Path('moment/moment.js').read_bytes()
+              if js!=expectedjs:
+                  beforejs=subprocess.check_output(['git','show','a12867eec0fcf4fa5620fc0a6eb0f538ad158fb1^:moment/moment.js'])
+                  assert js==beforejs,'LIVE_JS_CONFLICT'
+                  targetjs=home+'www/xn--c1adkkdfjbp1a4l.online/moment/moment.js'
+                  backupjs=home+'private/home25-js-backup-'+os.environ['GITHUB_RUN_ID']+'.js'
+                  f.storbinary('STOR '+backupjs,io.BytesIO(js));assert read(backupjs)==js
+                  stagejs=targetjs+'.inline-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+stagejs,io.BytesIO(expectedjs));assert read(stagejs)==expectedjs
+                  f.rename(stagejs,targetjs);assert read(targetjs)==expectedjs
+                  js=expectedjs
               assert b"status?.home25===true" in js and b"q.category==='home'" in js
               status=read(home+'www/xn--c1adkkdfjbp1a4l.online/moment/sales-status.php')
               assert b"'home25'=>$home25" in status
