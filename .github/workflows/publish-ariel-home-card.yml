@@ -1,0 +1,52 @@
+name: Publish Ariel independent homepage card
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-ariel-home-card.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish only homepage and verify public HTTPS
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os,ftplib,ssl,io,pathlib,hashlib,time
+          from urllib.request import Request,urlopen
+          source=pathlib.Path('index.html').read_bytes()
+          assert b'id="owner-situation-entry"' in source
+          assert b'<a id="owner-situation-entry"' in source
+          target='www/xn--c1adkkdfjbp1a4l.online/index.html'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              path=home+target
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              old=read(path)
+              backup=home+'private/numi-ariel-home-backup-'+os.environ['GITHUB_RUN_ID']+'.html'
+              f.storbinary('STOR '+backup,io.BytesIO(old))
+              assert read(backup)==old
+              stage=path+'.ariel-'+os.environ['GITHUB_RUN_ID']
+              f.storbinary('STOR '+stage,io.BytesIO(source))
+              assert read(stage)==source
+              assert read(path)==old,'CONCURRENT_HOME_EDIT'
+              f.rename(stage,path)
+              assert read(path)==source,'FTP_HOME_READBACK_MISMATCH'
+          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/?verify='+str(time.time_ns())
+          with urlopen(Request(url,headers={'Cache-Control':'no-cache'}),timeout=30) as resp:
+              assert resp.status==200 and resp.read()==source,'HTTPS_HOME_MISMATCH'
+          print('ARIEL_HOME_CARD_PUBLISHED_VERIFIED',hashlib.sha256(source).hexdigest())
+          PY
