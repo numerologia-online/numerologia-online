@@ -547,13 +547,14 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         if(version!==loveRequestVersion||!body.isConnected)return;
         if(!response.ok||data?.ok!==true||typeof data.answer!=='string')throw Error('ANSWER');
         note.textContent='Тест владельца';
-        // Keep the question in the same viewport position when a long answer expands.
-        const anchorTop=trigger.getBoundingClientRect().top;
+        // The user may be viewing the answer button, not the question heading.
+        // Preserve the actual scroll position while the answer is inserted;
+        // anchoring to the offscreen heading previously caused downward jumps on iOS.
+        const scrollTop=window.scrollY;
         renderMomentAnswer(result,q,data.answer.trim(),birth.value,period==='date'?date.value:'Текущий период');
         const restore=()=>{
           if(version!==loveRequestVersion||!trigger.isConnected)return;
-          const delta=trigger.getBoundingClientRect().top-anchorTop;
-          if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+          if(Math.abs(window.scrollY-scrollTop)>1)window.scrollTo({top:scrollTop,behavior:'instant'});
         };
         restore();requestAnimationFrame(restore);
       }catch(_){note.textContent='Не удалось получить ответ. Проверь даты и повтори.';}
