@@ -1,0 +1,48 @@
+name: Publish question scroll anchor fix
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-question-anchor-fix.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: node --check moment/moment.js
+      - name: Deploy only JS and HTML
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          files=[
+          ('moment/moment.js','www/xn--c1adkkdfjbp1a4l.online/moment/moment.js','f8d4804ae3c06ce587ba893754cba40a889bb3a7^'),
+          ('moment/index.html','www/xn--c1adkkdfjbp1a4l.online/moment/index.html','ea6ad8a62b6817e459d96c3f4e04d1fac8bb7b4c^')]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              root=f.pwd().rstrip('/')+'/'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              planned=[]
+              for src,dest,previous in files:
+                  live=read(root+dest);new=pathlib.Path(src).read_bytes()
+                  old=subprocess.check_output(['git','show',previous+':'+src])
+                  assert live in (old,new),'LIVE_CONFLICT '+dest
+                  planned.append((src,dest,live,new))
+              for src,dest,live,new in planned:
+                  path=root+dest
+                  if live!=new:
+                      backup=root+'private/question-anchor-backup-'+os.environ['GITHUB_RUN_ID']+'-'+pathlib.Path(dest).name
+                      f.storbinary('STOR '+backup,io.BytesIO(live));assert read(backup)==live
+                      stage=path+'.anchor-'+os.environ['GITHUB_RUN_ID']
+                      f.storbinary('STOR '+stage,io.BytesIO(new));assert read(stage)==new
+                      f.delete(path);f.rename(stage,path)
+                  assert read(path)==new
+                  print('VERIFIED',dest)
+          PY
