@@ -1,0 +1,23 @@
+name: Remove accidental daily runtime duplicate from main
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/remove-accidental-daily-runtime.yml]
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Remove only accidental duplicate directory
+        run: |
+          git config user.name numi-live-source-cleanup
+          git config user.email actions@users.noreply.github.com
+          git rm -r -- daily-runtime-20261127-independent/data/day
+          git commit -m 'Remove accidental duplicate daily runtime snapshot'
+          git pull --rebase origin main
+          git push origin HEAD:main
