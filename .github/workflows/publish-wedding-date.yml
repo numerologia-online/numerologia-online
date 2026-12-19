@@ -1,0 +1,44 @@
+name: Publish wedding date page to REG.RU
+on:
+  push:
+    branches: [main]
+    paths:
+      - moment/wedding-date.html
+      - .github/workflows/publish-wedding-date.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload new wedding page and verify
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,pathlib,hashlib,time
+          from urllib.request import Request,urlopen
+          source=pathlib.Path('moment/wedding-date.html').read_bytes()
+          assert len(source)<100000 and b'wedding-form' in source
+          target='www/xn--c1adkkdfjbp1a4l.online/moment/wedding-date.html'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as ftp:
+              ftp.connect('server172.hosting.reg.ru',21)
+              ftp.login(__import__('os').environ['FTP_USER'],__import__('os').environ['FTP_PASSWORD'])
+              ftp.prot_p();ftp.set_pasv(True)
+              home=ftp.pwd().rstrip('/')+'/'
+              ftp.storbinary('STOR '+home+target,io.BytesIO(source))
+              check=io.BytesIO();ftp.retrbinary('RETR '+home+target,check.write)
+              assert check.getvalue()==source,'FTP_READBACK_MISMATCH'
+          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/moment/wedding-date.html?verify='+str(time.time_ns())
+          with urlopen(Request(url,headers={'Cache-Control':'no-cache'}),timeout=30) as resp:
+              actual=resp.read()
+              assert resp.status==200 and actual==source,'HTTPS_MISMATCH'
+          print('WEDDING_PAGE_PUBLISHED_VERIFIED',hashlib.sha256(source).hexdigest())
+          PY
