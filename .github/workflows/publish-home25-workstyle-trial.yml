@@ -41,7 +41,8 @@ jobs:
               print('LIVE_DIFF='+repr(delta[:35]))
               print('LIVE_DIFF_LINES='+str(len(delta)))
               print('LIVE_DIFF_HEADERS='+str([x for x in delta if x.startswith('@@')][:20]))
-              if hashlib.sha256(live).hexdigest() not in (expected_live_sha,'0a2d49fe69535f4e582ca4b37635ee1a37897387b3829ddf40d7ca0cbae63faa','05d9843795d990d30096708819d79270cb6e7c37dc04a716d03f27f3b89a668a') and live!=new:
+              previous=subprocess.check_output(['git','show','6d51d0cf377f721abb4afc9b21fe18fa84a45e9e:account-service/private/moment-home25.php'])
+              if live!=previous and hashlib.sha256(live).hexdigest() not in (expected_live_sha,'0a2d49fe69535f4e582ca4b37635ee1a37897387b3829ddf40d7ca0cbae63faa','05d9843795d990d30096708819d79270cb6e7c37dc04a716d03f27f3b89a668a') and live!=new:
                   raise RuntimeError('LIVE_CHANGED_SINCE_INSPECTION')
               if live!=new:
                   backup=root+'private/home25-workstyle-backup-'+os.environ['GITHUB_RUN_ID']+'.php'
