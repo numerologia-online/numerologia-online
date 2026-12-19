@@ -106,7 +106,7 @@ function momFamilyQuestions(): array {
     "category": "family",
     "title": "Что сделать, чтобы наш союз был счастливым?",
     "mode": "partner",
-    "indicators": [\n      "wd:day",\n      "md:day",\n      "wp:личный_месяц",\n      "mp:личный_месяц",\n      "s:суть_пары"\n    ],
+    "indicators": [\n      "s:суть_пары",\n      "s:притяжение",\n      "w:loveHeart",\n      "m:loveHeart",\n      "s:конфликты"\n    ],
   },
   {
     "id": "family-010",
