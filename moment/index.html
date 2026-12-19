@@ -102,6 +102,11 @@
         <button id="clear-search" type="button" hidden>×</button>
       </div>
     </section>
+    <section class="shell" aria-label="Выбор даты свадьбы" style="margin:12px auto 18px;max-width:800px">
+      <button id="moment-wedding-original-entry" type="button" style="display:block;width:100%;padding:18px 20px;border:1px solid #d6c6a5;border-radius:14px;background:#fffdf8;color:#194536;text-align:left;font:700 17px/1.35 system-ui,-apple-system,sans-serif;cursor:pointer">
+        💍 Удачна ли выбранная дата свадьбы?
+      </button>
+    </section>
     <section class="explore shell" aria-label="Каталог вопросов">
       <div id="moment-catalog-status" class="moment-catalog-status" role="status" aria-live="polite" hidden><p>Не удалось обновить каталог. Темы и названия всех 300 вопросов доступны ниже.</p><button type="button" id="moment-catalog-retry">Повторить загрузку</button></div>
       <div id="category-grid" class="category-grid" aria-label="Темы">
@@ -170,5 +175,26 @@ button.men-question-closed>.question-name{grid-column:2!important;grid-row:1!imp
 button.men-question-closed>:first-child{grid-column:1!important;grid-row:1 / 3!important;align-self:center!important}
 button>.moment-question-chevron.men-question-development{grid-column:2!important;grid-row:2!important;position:static!important;inset:auto!important;transform:none!important;display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;font:600 12px/1.35 system-ui,-apple-system,sans-serif!important;color:#696f62!important;text-align:left!important;white-space:nowrap!important;letter-spacing:0!important;align-self:start!important;justify-self:start!important}
 </style>
+<script id="moment-original-wedding-shortcut-20261219">
+(()=>{
+  const shortcut=document.getElementById('moment-wedding-original-entry');
+  if(!shortcut)return;
+  shortcut.addEventListener('click',()=>{
+    const topic=document.querySelector('#category-grid [data-category="family"] > button');
+    if(!topic){window.location.assign('./?question=family-009');return;}
+    const question=()=>document.querySelector('#question-list [data-question-id="family-009"]');
+    if(!question()){
+      topic.click();
+    }
+    const original=question();
+    if(original){
+      original.click();
+      original.scrollIntoView({block:'center',behavior:'smooth'});
+    }else{
+      window.location.assign('./?question=family-009');
+    }
+  });
+})();
+</script>
 </body>
 </html>
