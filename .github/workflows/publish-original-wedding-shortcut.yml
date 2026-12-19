@@ -26,7 +26,7 @@ jobs:
           source=pathlib.Path('moment/index.html').read_bytes()
           assert b'moment-original-wedding-shortcut-20261219' not in source
           assert b'moment-wedding-original-entry' not in source
-          assert b'aria-label="Каталог вопросов"' in source
+          assert 'aria-label="Каталог вопросов"'.encode() in source
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
               f.connect('server172.hosting.reg.ru',21)
               f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
