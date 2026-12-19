@@ -41,7 +41,7 @@ jobs:
               print('LIVE_DIFF='+repr(delta[:35]))
               print('LIVE_DIFF_LINES='+str(len(delta)))
               print('LIVE_DIFF_HEADERS='+str([x for x in delta if x.startswith('@@')][:20]))
-              previous=subprocess.check_output(['git','show','818005d8f583dd071be9b34f149f775eb76f8523:account-service/private/moment-home25.php'])
+              previous=subprocess.check_output(['git','show','65082511df6f1b2ecac14953f846d601b61a8d07:account-service/private/moment-home25.php'])
               if live!=previous and hashlib.sha256(live).hexdigest() not in (expected_live_sha,'0a2d49fe69535f4e582ca4b37635ee1a37897387b3829ddf40d7ca0cbae63faa','05d9843795d990d30096708819d79270cb6e7c37dc04a716d03f27f3b89a668a','d5b8b9b89f9709449f675d3f02decdfbc1a7d093c63902063dc4482315ba0c86') and live!=new:
                   raise RuntimeError('LIVE_CHANGED_SINCE_INSPECTION')
               if live!=new:
