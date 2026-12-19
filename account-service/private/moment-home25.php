@@ -35,7 +35,7 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
     }
     if(count($selected)!==5)throw new RuntimeException('HOME_POINTS_INVALID');
     $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
-    $period=momLovePeriod($birth,$today);
+    $period=momLovePeriod($birth,$asOf);
     $periods=[];
     foreach($match['periods'] as $name){
         if($name==='дата_вопроса')$periods[$name]=$asOf;
@@ -79,6 +79,18 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
             $monthDate=$month->format('Y-m-d');
             $monthNumbers=momLovePeriod($birth,$monthDate);
             $comparisonMonths[]=['месяц'=>$month->format('Y-m'),'личный_год'=>$monthNumbers['личный_год'],'личный_месяц'=>$monthNumbers['личный_месяц']];
+        }
+    }
+    // Give the model real cycle values for each month of the next calendar year,
+    // rather than allowing it to invent favourable spring or autumn dates.
+    if(in_array($id,$yearIds,true) && $horizon!==null){
+        $comparisonMonths=[];
+        for($m=1;$m<=12;$m++){
+            $monthDate=sprintf('%04d-%02d-01',$horizon['год'],$m);
+            $monthNumbers=momLovePeriod($birth,$monthDate);
+            $comparisonMonths[]=['месяц'=>substr($monthDate,0,7),
+                'личный_год'=>$monthNumbers['личный_год'],
+                'личный_месяц'=>$monthNumbers['личный_месяц']];
         }
     }
     $ordered=[];$i=0;foreach($selected as $name=>$number)$ordered[]=['приоритет'=>++$i,'точка'=>$name,'число'=>$number];
