@@ -386,7 +386,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       const error=elem('p','moment-answer-error','Не удалось получить ответ. Повтори попытку.');
       const retry=elem('button','moment-answer-retry','Попробовать ещё раз');
       retry.type='button';
-      retry.addEventListener('click',()=>{openLoveId=null;void toggleLoveAnswer(q,item,body,trigger);});
+      retry.addEventListener('click',()=>{openLoveId=null;void toggleLoveAnswer(q,item,body,trigger,selectedDate);});
       body.append(error,retry);
     }
   }
