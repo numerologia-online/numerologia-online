@@ -28,8 +28,8 @@ jobs:
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               target=home+'www/xn--c1adkkdfjbp1a4l.online/moment/index.html'
               old=read(target);new=pathlib.Path('moment/index.html').read_bytes()
-              before=b'moment.js?v=home25-inline-20261219'
-              after=b'moment.js?v=home25-live-20261219'
+              before=b'moment.js?v=home25-live-20261219'
+              after=b'moment.js?v=home25-inline-20261219'
               if old!=new:
                   assert old.count(before)==1 and old.replace(before,after,1)==new,'LIVE_INDEX_CONFLICT'
                   backup=home+'private/home25-index-backup-'+os.environ['GITHUB_RUN_ID']+'.html'
