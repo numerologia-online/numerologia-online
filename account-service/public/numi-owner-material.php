@@ -16,7 +16,7 @@ try {
     $item=$body['item']??null;
     if(!is_array($item)||array_is_list($item))naReply(400,['ok'=>false,'error'=>'INVALID_ITEM']);
     $code=$item['product_code']??null;
-    $allowed=['life_full','year_full','compatibility_full','child_full_v1','redflag_question','yesno_question'];
+    $allowed=['life_full','year_full','compatibility_full','child_full_v1','redflag_question','yesno_question','moment_question'];
     if(!is_string($code)||!in_array($code,$allowed,true))
         naReply(400,['ok'=>false,'error'=>'OWNER_PREVIEW_NOT_SUPPORTED']);
     $quote=naCatalogResolve($item,false);
@@ -49,6 +49,11 @@ try {
         if($p===null)naReply(400,['ok'=>false,'error'=>'INVALID_MONEY_QUESTION']);
         if(function_exists('set_time_limit'))@set_time_limit(125);
         meEnsure(...$p);
+    }
+    if($code==='moment_question' && str_starts_with((string)$quote['resource_id'],'moment:wedding-')){
+        require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-love-paid.php';
+        if(function_exists('set_time_limit'))@set_time_limit(125);
+        momPaidEnsure((string)$quote['resource_id']);
     }
     $document=naMaterialBuild($code,(string)$quote['resource_id']);
     // Do not use genuine entitlement UUIDs or fabricated paid receipts.
