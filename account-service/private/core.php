@@ -6,6 +6,8 @@ declare(strict_types=1);
  * No password secrets, session bearer values or personal records in source control.
  * Payments are never accepted or marked paid from this endpoint.
  */
+require_once __DIR__.'/referral-redemptions.php';
+
 require_once __DIR__.'/club-plans.php';
 
 const NUMI_ACCOUNT_COOKIE = '__Host-numi_session';
@@ -262,6 +264,7 @@ function naTelegram(PDO $db,array $body,bool $link=false): never {
                 ->execute([$accountId,substr((string)$telegram['name'],0,80)]);
             $db->prepare('INSERT INTO numi_identities(provider,provider_user_id,account_id) VALUES(?,?,?)')
                 ->execute(['telegram',$id,$accountId]);
+            if(nrEnabled())nrBindNew($db,$accountId,$body['referral_code']??null);
             $db->commit();
         } catch (Throwable $e) {
             if ($db->inTransaction()) $db->rollBack();
@@ -283,11 +286,15 @@ function naRegister(PDO $db,array $body): never {
     $stmt->execute([$email]);
     if ($stmt->fetch()) naReply(409,['ok'=>false,'error'=>'EMAIL_ALREADY_REGISTERED']);
     $id=naUuid();
+    $db->beginTransaction();
     try {
         $stmt=$db->prepare('INSERT INTO numi_accounts(id,email,password_hash,display_name) VALUES(?,?,?,?)');
         $stmt->execute([$id,$email,password_hash($password,PASSWORD_DEFAULT),'Пользователь']);
-    } catch (PDOException $e) {
-        if ((string)$e->getCode()==='23000') naReply(409,['ok'=>false,'error'=>'EMAIL_ALREADY_REGISTERED']);
+        if(nrEnabled())nrBindNew($db,$id,$body['referral_code']??null);
+        $db->commit();
+    } catch (Throwable $e) {
+        if($db->inTransaction())$db->rollBack();
+        if ($e instanceof PDOException && (string)$e->getCode()==='23000') naReply(409,['ok'=>false,'error'=>'EMAIL_ALREADY_REGISTERED']);
         throw $e;
     }
     if (!naSendVerify($db,$id,$email)) naReply(503,['ok'=>false,'error'=>'EMAIL_DELIVERY_UNAVAILABLE']);
@@ -446,6 +453,7 @@ function naMergeTelegramEmail(PDO $db,array $body): never {
             naSubscriptionMergeAccounts($db,$fromId,$targetId);
             if(naLiveWalletModeSelected())naRealWalletMergeAccounts($db,$fromId,$targetId);
             naWalletMergeAccounts($db,$fromId,$targetId);
+            if(nrEnabled())nrMerge($db,$fromId,$targetId);
             $db->prepare('UPDATE numi_identities SET account_id=? WHERE provider=? AND provider_user_id=? AND account_id=?')
                 ->execute([$targetId,'telegram',$tgId,$fromId]);
             $db->prepare('UPDATE numi_accounts SET birth_date=COALESCE(birth_date,?) WHERE id=?')
@@ -580,7 +588,7 @@ function naHideSaved(PDO $db,array $body): never {
     naEnsureSavedHidden($db);
     $db->beginTransaction();
     try {
-        $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
+        $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
         $stmt=$db->prepare("SELECT e.id FROM numi_entitlements e
             JOIN numi_orders o ON o.id=e.order_id
             WHERE e.id=? AND e.account_id=? AND e.status='active'
@@ -606,17 +614,6 @@ function naHideSaved(PDO $db,array $body): never {
  * Does not create orders, charge cards, grant rights or reveal paid content.
  * Canonical quote is server-derived; browser prices are ignored.
  */
-function naAdultBirthDate(mixed $input, ?DateTimeImmutable $today=null): bool {
-    $date=naCatalogDate($input);
-    if($date===null)return false;
-    $today=$today??new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow'));
-    return $date<=sprintf('%04d-%s',(int)$today->format('Y')-18,$today->format('m-d'));
-}
-function naChildBirthDate(mixed $input, ?DateTimeImmutable $today=null): bool {
-    $date=naCatalogDate($input);
-    $today=$today??new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow'));
-    return $date!==null&&$date<=$today->format('Y-m-d')&&!naAdultBirthDate($date,$today);
-}
 function naCatalogDate(mixed $input): ?string {
     if (!is_string($input) || !preg_match('/^(19|20)\d\d-\d\d-\d\d$/D',$input)) return null;
     [$year,$month,$day]=array_map('intval',explode('-',$input));
@@ -643,11 +640,12 @@ function naGiftClubExpiry(PDO $db,string $accountId): ?string {
 function naCatalogHasAccess(PDO $db, ?array $account, string $code, string $resource): bool {
     if ($account===null) return false;
     if($code==='club_month'&&$resource==='club'&&naGiftClubExpiry($db,(string)$account['id'])!==null)return true;
-    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
+    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
     $stmt=$db->prepare("SELECT 1 FROM numi_entitlements e
         INNER JOIN numi_orders o ON o.id=e.order_id
         WHERE e.account_id=? AND e.product_code=? AND e.resource_id=?
           AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
+          AND (e.product_code NOT IN ('moment_question','redflag_question','yesno_question','ariel_question') OR COALESCE(e.expires_at,DATE_ADD(o.verified_at,INTERVAL 1 YEAR))>UTC_TIMESTAMP())
           AND o.status='paid' AND o.verified_at IS NOT NULL
           $providerOnly LIMIT 1");
     $stmt->execute([$account['id'],$code,$resource]);
@@ -676,6 +674,7 @@ function naRedFlagCatalog(): array {
     return $catalog=$data['questions'];
 }
 
+require_once __DIR__.'/question-repeat.php';
 function naCatalogResolve(array $input,bool $club): array {
     $code=$input['product_code']??null;
     if (!is_string($code) || strlen($code)>64) throw new InvalidArgumentException('INVALID_PRODUCT');
@@ -694,7 +693,6 @@ function naCatalogResolve(array $input,bool $club): array {
         $kind='report';
     } elseif ($code==='life_full') {
         if ($date===null) throw new InvalidArgumentException('INVALID_BIRTH_DATE');
-        if (!naAdultBirthDate($date)) throw new InvalidArgumentException('ADULT_AGE_REQUIRED');
         $resource='life:'.$date; $price=$club?49000:99000; $kind='report';
     } elseif ($code==='compatibility_full') {
         $second=naCatalogDate($input['partner_birth_date']??null);
@@ -703,14 +701,12 @@ function naCatalogResolve(array $input,bool $club): array {
         $price=$club?49000:99000; $kind='report';
     } elseif ($code==='child_full_v1') {
         if ($date===null) throw new InvalidArgumentException('INVALID_CHILD_DATE');
-        if (!naChildBirthDate($date)) throw new InvalidArgumentException('CHILD_AGE_REQUIRED');
         // Ownership of the specific child must be established before sale.
         $resource='child:'.$date; $price=$club?49000:99000; $kind='report';
     } elseif ($code==='redflag_question') {
         $category=$input['category']??null; $question=$input['question_id']??null;
         if (!is_string($category) || !is_string($question) || $date===null)
             throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
-        if (!naAdultBirthDate($date)) throw new InvalidArgumentException('REDFLAG_AGE_RESTRICTED');
         $catalog=naRedFlagCatalog();
         $meta=$catalog[$category][$question]??null;
         if (!is_array($meta)
@@ -753,6 +749,21 @@ function naCatalogResolve(array $input,bool $club): array {
         $resource='moment:'.$question.':'.$clock;
         $price=$club?4900:10000;
         $kind='question';$availability='NOT_LAUNCHED';
+    } elseif ($code==='ariel_question') {
+        $internal=$GLOBALS['numi_ariel_internal']??null;
+        $cid=$input['consultation_id']??null;$step=$input['ariel_step']??null;
+        if(!is_array($internal)||!(($internal['db']??null) instanceof PDO)
+          || !is_string($internal['account']??null)
+          || !is_string($cid)||preg_match('/\A[a-f0-9]{32}\z/D',$cid)!==1
+          || !is_int($step)||$step<1||$step>10)
+            throw new InvalidArgumentException('UNKNOWN_PRODUCT');
+        require_once __DIR__.'/ariel-sales.php';
+        $resource=arielResource($cid,$step);
+        $price=arielPrice(arielPlan($internal['db'],$internal['account']));
+        if($price!==($internal['expected']??null)&&!naRealWalletHasAccess($internal['db'],['id'=>$internal['account']],'ariel_question',$resource))
+            throw new RuntimeException('REAL_PRICE_CHANGED');
+        $kind='question';
+        $availability=arielReady($internal['db'],$internal['account'],$resource)?'FULFILLMENT_NOT_CONNECTED':'NOT_LAUNCHED';
     } elseif ($code==='club_month') {
         $resource='club';$price=naClubPlan($input['club_plan']??'month')['price_kopeks'];$kind='subscription';
     } elseif ($code==='school_week') {
@@ -766,6 +777,7 @@ function naCatalogResolve(array $input,bool $club): array {
     } else {
         throw new InvalidArgumentException('UNKNOWN_PRODUCT');
     }
+    $resource=naRepeatResource($input,$code,$resource,(int)$price,$availability);
     return [
         'product_code'=>$code,'resource_id'=>$resource,'kind'=>$kind,
         'price_kopeks'=>$price,'currency'=>'RUB','club_active'=>$club,
@@ -801,17 +813,36 @@ function naPurchases(PDO $db): never {
             ];
         }
     }
-    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
+    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
     $stmt=$db->prepare("SELECT e.id AS entitlement_id,e.product_code,e.resource_id,e.expires_at,e.created_at
         FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id
         LEFT JOIN numi_saved_hidden h ON h.entitlement_id=e.id
         WHERE e.account_id=? AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL
             AND h.entitlement_id IS NULL
             AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
+            AND (e.product_code NOT IN ('moment_question','redflag_question','yesno_question','ariel_question') OR COALESCE(e.expires_at,DATE_ADD(o.verified_at,INTERVAL 1 YEAR))>UTC_TIMESTAMP())
             $providerOnly
         ORDER BY e.created_at DESC LIMIT 100");
     $stmt->execute([$account['id']]);
-    naReply(200,['ok'=>true,'purchases'=>array_merge($testPurchases,$stmt->fetchAll()),'test_enabled'=>$testOwner,'account'=>naPublicAccount($account)]);
+    $purchases=$stmt->fetchAll();
+    $arielBackfilled=false;
+    foreach($purchases as &$purchase){
+        if($purchase['product_code']==='ariel_question'&&!$arielBackfilled){
+            $arielBackfilled=true;require_once __DIR__.'/ariel-sales.php';
+            try{nsSaleBackfillCurrent($db,$account);}catch(Throwable $e){}
+        }
+        if(!naRepeatProduct($purchase['product_code'])&&$purchase['product_code']!=='ariel_question')continue;
+        $resource=(string)$purchase['resource_id'];
+        $snapshot=naRepeatRead($purchase['product_code'],$resource);
+        if($snapshot!==null){$purchase['title']=$snapshot['title'];continue;}
+        if($purchase['product_code']==='moment_question'){
+            require_once __DIR__.'/moment-love-paid.php';
+            $parsed=momPaidParse($resource);
+            if($parsed&&is_string($title=momPaidTitle($parsed['id'])))$purchase['title']=$title;
+        }
+    }
+    unset($purchase);
+    naReply(200,['ok'=>true,'purchases'=>array_merge($testPurchases,$purchases),'test_enabled'=>$testOwner,'account'=>naPublicAccount($account)]);
 }
 function naServe(): never {
     naHeaders();
@@ -841,6 +872,12 @@ function naServe(): never {
         if ($action==='session') {
             $current=naCurrent($db);
             naReply(200,['ok'=>true,'authenticated'=>(bool)$current,'account'=>$current?array_merge(naPublicAccount($current),['telegram_linked'=>naHasLinkedTelegram($db,(string)$current['id'])]):null]);
+        }
+        if ($action==='referral_status') {
+            $account=naCurrent($db);
+            if(!$account)naReply(401,['ok'=>false,'error'=>'LOGIN_REQUIRED']);
+            if(!nrEnabled())naReply(200,['ok'=>true,'enabled'=>false]);
+            naReply(200,array_merge(['ok'=>true],nrMine($db,(string)$account['id'])));
         }
         if ($action==='register') naRegister($db,$body);
         if ($action==='login') naLogin($db,$body);

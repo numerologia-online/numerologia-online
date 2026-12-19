@@ -43,13 +43,6 @@ try {
         if(function_exists('set_time_limit'))@set_time_limit(125);
         niEnsurePaidResource((string)$quote['resource_id']);
     }
-    if($code==='redflag_question'&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',(string)$quote['resource_id'])){
-        require_once dirname(__DIR__,3).'/private/numi-account-20261031/money-editor-live.php';
-        $p=meParse($code,(string)$quote['resource_id']);
-        if($p===null)naReply(400,['ok'=>false,'error'=>'INVALID_MONEY_QUESTION']);
-        if(function_exists('set_time_limit'))@set_time_limit(125);
-        meEnsure(...$p);
-    }
     if($code==='moment_question' && str_starts_with((string)$quote['resource_id'],'moment:wedding-')){
         require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-love-paid.php';
         if(function_exists('set_time_limit'))@set_time_limit(125);
