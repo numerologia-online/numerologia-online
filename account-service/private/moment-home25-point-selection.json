@@ -10,10 +10,6 @@
         "rightNear",
         "top",
         "bottom"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -24,10 +20,6 @@
         "center",
         "tailSecond",
         "left"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -38,10 +30,6 @@
         "leftNear",
         "center",
         "tailFirst"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -52,10 +40,6 @@
         "center",
         "tailSecond",
         "top"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -66,10 +50,6 @@
         "tailFirst",
         "center",
         "left"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -80,10 +60,6 @@
         "bottom",
         "center",
         "tailSecond"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -94,10 +70,6 @@
         "center",
         "bottomLeft",
         "right"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -108,10 +80,6 @@
         "rightNear",
         "top",
         "center"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -122,10 +90,6 @@
         "leftNear",
         "right",
         "bottom"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -136,10 +100,6 @@
         "tailSecond",
         "center",
         "right"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -150,10 +110,6 @@
         "center",
         "bottomLeft",
         "leftNear"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -164,10 +120,6 @@
         "rightNear",
         "center",
         "tailFirst"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -178,10 +130,6 @@
         "bottomLeft",
         "center",
         "tailSecond"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -192,10 +140,6 @@
         "center",
         "topRight",
         "bottom"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -206,10 +150,6 @@
         "topLeft",
         "rightNear",
         "tailFirst"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -220,10 +160,6 @@
         "tailSecond",
         "center",
         "topLeft"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -234,10 +170,6 @@
         "center",
         "leftNear",
         "bottomLeft"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -248,10 +180,6 @@
         "tailSecond",
         "center",
         "rightNear"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -262,10 +190,6 @@
         "bottomLeft",
         "center",
         "top"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -276,10 +200,6 @@
         "bottomLeft",
         "rightNear",
         "tailSecond"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -290,10 +210,6 @@
         "center",
         "topRight",
         "bottomLeft"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -304,10 +220,6 @@
         "topLeft",
         "center",
         "tailFirst"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     },
     {
@@ -318,10 +230,6 @@
         "leftNear",
         "tailSecond",
         "center"
-      ],
-      "periods": [
-        "личный_месяц",
-        "дата_вопроса"
       ]
     },
     {
@@ -332,10 +240,6 @@
         "center",
         "topLeft",
         "leftNear"
-      ],
-      "periods": [
-        "личный_год",
-        "дата_вопроса"
       ]
     },
     {
@@ -346,10 +250,6 @@
         "center",
         "rightNear",
         "tailSecond"
-      ],
-      "periods": [
-        "личный_год",
-        "личный_месяц"
       ]
     }
   ]
