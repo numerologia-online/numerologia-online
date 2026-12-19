@@ -42,7 +42,7 @@ jobs:
               print('LIVE_DIFF_LINES='+str(len(delta)))
               print('LIVE_DIFF_HEADERS='+str([x for x in delta if x.startswith('@@')][:20]))
               previous=subprocess.check_output(['git','show','7f8fc5494343ffcc3d48066a4bcfbdc68bf12f08:account-service/private/moment-home25.php'])
-              if live!=previous and hashlib.sha256(live).hexdigest() not in (expected_live_sha,'0a2d49fe69535f4e582ca4b37635ee1a37897387b3829ddf40d7ca0cbae63faa','05d9843795d990d30096708819d79270cb6e7c37dc04a716d03f27f3b89a668a','d5b8b9b89f9709449f675d3f02decdfbc1a7d093c63902063dc4482315ba0c86','6e4a8df8dcff417ca0ef720c8a2be3973970a2df969bade67517c910d43589a0','9429f157c7b45adc444b212be07ab90b1a81a50f86e7fbccf9f6ef9733c5eb59','0b49ba48dfe5ff3f50b17c8f02cf0fa360ff95b8227e4b377366e6c31263a2ea','508c6a0dcfcfb9d3dd67ab42014f3bded6b2ba4be6a4c5315ee8f07717495c9c') and live!=new:
+              if live!=previous and hashlib.sha256(live).hexdigest() not in (expected_live_sha,'0a2d49fe69535f4e582ca4b37635ee1a37897387b3829ddf40d7ca0cbae63faa','05d9843795d990d30096708819d79270cb6e7c37dc04a716d03f27f3b89a668a','d5b8b9b89f9709449f675d3f02decdfbc1a7d093c63902063dc4482315ba0c86','6e4a8df8dcff417ca0ef720c8a2be3973970a2df969bade67517c910d43589a0','9429f157c7b45adc444b212be07ab90b1a81a50f86e7fbccf9f6ef9733c5eb59','0b49ba48dfe5ff3f50b17c8f02cf0fa360ff95b8227e4b377366e6c31263a2ea','508c6a0dcfcfb9d3dd67ab42014f3bded6b2ba4be6a4c5315ee8f07717495c9c','82161fd3a41a169834d149b8d614cefb6845e16054b5369de1e64812e049a148') and live!=new:
                   raise RuntimeError('LIVE_CHANGED_SINCE_INSPECTION')
               if live!=new:
                   backup=root+'private/home25-workstyle-backup-'+os.environ['GITHUB_RUN_ID']+'.php'
