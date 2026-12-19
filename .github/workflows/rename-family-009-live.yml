@@ -1,0 +1,55 @@
+name: Rename family question on live site only
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/rename-family-009-live.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  rename:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Change only question title in live catalog and private family definition
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,json
+          before='Удачна ли выбранная дата свадьбы?'.encode()
+          after='Что сделать, чтобы наш союз был счастливым?'.encode()
+          files=['www/xn--c1adkkdfjbp1a4l.online/moment/questions.json','private/numi-account-20261031/moment-family25.php']
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(path):
+                  b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+              for file in files:
+                  path=home+file
+                  old=read(path)
+                  if old.count(after)==1 and old.count(before)==0:
+                      print('ALREADY_RENAMED',file);continue
+                  assert old.count(before)==1 and old.count(after)==0,'UNEXPECTED_TITLE '+file
+                  new=old.replace(before,after,1)
+                  if file.endswith('.json'):
+                      j=json.loads(new)
+                      q=[x for x in j['questions'] if x['id']=='family-009']
+                      assert len(q)==1 and q[0]['title']==after.decode()
+                  backup=home+'private/numi-family-009-title-backup-'+os.environ['GITHUB_RUN_ID']+'-'+file.rsplit('/',1)[-1]
+                  f.storbinary('STOR '+backup,io.BytesIO(old))
+                  assert read(backup)==old,'BACKUP_FAILED'
+                  assert read(path)==old,'CONCURRENT_EDIT'
+                  stage=path+'.title-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+stage,io.BytesIO(new))
+                  assert read(stage)==new,'STAGE_FAILED'
+                  f.rename(stage,path)
+                  assert read(path)==new,'LIVE_READBACK_FAILED'
+                  print('RENAMED',file)
+              print('FAMILY_009_TITLE_RENAMED_SUCCESS')
+          PY
