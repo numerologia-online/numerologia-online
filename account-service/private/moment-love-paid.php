@@ -78,6 +78,7 @@ require_once __DIR__.'/moment-work25.php';
 require_once __DIR__.'/moment-choice25.php';
 
 function momPaidResourceEnabled(string $resource): bool {
+    if(str_starts_with($resource,'moment:wedding-')){ $p=momPaidParse($resource); return $p!==null&&$p['id']==='wedding-001'&&is_file(__DIR__.'/intimacy-live-config.php'); }
     if(str_starts_with($resource,'moment:men-')){ $p=momPaidParse($resource); return $p!==null&&momMenQuestionEnabled($p['id']); }
     if(str_starts_with($resource,'moment:family-')){ $p=momPaidParse($resource); return $p!==null&&momFamilyQuestionEnabled($p['id']); }
     if(str_starts_with($resource,'moment:self-'))return momSelfEnabled()&&momPaidParse($resource)!==null;
@@ -91,6 +92,7 @@ function momPaidResourceEnabled(string $resource): bool {
     return momPaidEnabled();
 }
 function momPaidTitle(string $id): ?string {
+    if($id==='wedding-001')return 'Подходит ли выбранная дата свадьбы нашей паре?';
     if(momMenQuestionId($id))return momMenQuestion($id)['title'];
     if(momFamilyQuestionId($id))return momFamilyQuestion($id)['title'];
     if(momSelfQuestionId($id))return momSelfQuestions()[$id]??null;
@@ -138,7 +140,7 @@ function momPaidParse(string $resource): ?array {
         if(!naCatalogDate($money[2])||!naCatalogDate($money[3])||$money[2]>$money[3])return null;
         return ['id'=>$money[1],'self'=>$money[2],'other'=>null,'date'=>$money[3]];
     }
-    if(!preg_match('/^moment:((?:love|men|family)-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$m))return null;
+    if(!preg_match('/^moment:((?:love|men|family|wedding)-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$m))return null;
     if(!naCatalogDate($m[2])||!naCatalogDate($m[3])||!naCatalogDate($m[4])||$m[2]>$m[4]||$m[3]>$m[4])return null;
     return ['id'=>$m[1],'self'=>$m[2],'other'=>$m[3],'date'=>$m[4]];
 }
@@ -160,11 +162,15 @@ function momPaidResolve(array $input): string {
     $resource='moment:'.$id.':'.$self.':'.$other.':'.$date;
     if(!momPaidParse($resource))throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
     $now=new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow'));
-    if($date<$now->modify('-1 day')->format('Y-m-d')||$date>$now->modify('+1 day')->format('Y-m-d'))
+    if($id!=='wedding-001'&&($date<$now->modify('-1 day')->format('Y-m-d')||$date>$now->modify('+1 day')->format('Y-m-d')))
         throw new InvalidArgumentException('INVALID_QUESTION_DATE');
     return $resource;
 }
 function momPaidReady(array $item): bool {
+    if(str_starts_with((string)($item['resource_id']??''),'moment:wedding-')){
+        $p=momPaidParse((string)$item['resource_id']);
+        return ($item['product_code']??null)==='moment_question'&&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'&&$p!==null&&$p['id']==='wedding-001'&&is_file(__DIR__.'/intimacy-live-config.php');
+    }
     $resource=(string)($item['resource_id']??'');
     if(str_starts_with($resource,'moment:men-')){
         $p=momPaidParse($resource);
@@ -245,6 +251,10 @@ function momPaidEnsure(string $resource,?callable $generate=null): string {
         if(!flock($lock,LOCK_EX|LOCK_NB))throw new RuntimeException('MOMENT_CACHE_BUSY');
         $existing=momPaidRead($resource);if($existing!==null)return $existing;
         if($generate!==null){$answer=$generate($p,$title);}
+        elseif($p['id']==='wedding-001'){
+            require_once __DIR__.'/moment-family25.php';
+            $answer=momWeddingGenerate($p['self'],$p['other'],$p['date']);
+        }
         elseif(momSelfQuestionId($p['id'])){
             require_once __DIR__.'/moment-self25.php';
             $answer=momSelfGenerate($p['id'],$p['self'],$p['date'],$title);
