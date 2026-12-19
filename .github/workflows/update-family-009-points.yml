@@ -1,0 +1,54 @@
+name: Update only family 009 numerology points live
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/update-family-009-points.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Patch only five indicators of family 009 and verify PHP
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,tempfile,pathlib,subprocess
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              path=home+'private/numi-account-20261031/moment-family25.php'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              old=read(path)
+              start=old.index(b'"id": "family-009"')
+              end=old.index(b'"id": "family-010"',start)
+              section=old[start:end]
+              oldpoints='''"indicators": [\\n      "wd:day",\\n      "md:day",\\n      "wp:личный_месяц",\\n      "mp:личный_месяц",\\n      "s:суть_пары"\\n    ]'''.encode()
+              newpoints='''"indicators": [\\n      "s:суть_пары",\\n      "s:притяжение",\\n      "w:loveHeart",\\n      "m:loveHeart",\\n      "s:конфликты"\\n    ]'''.encode()
+              if section.count(newpoints)==1 and oldpoints not in section:
+                  print('ALREADY_UPDATED');raise SystemExit(0)
+              assert section.count(oldpoints)==1,'UNEXPECTED_OLD_POINTS'
+              new=old[:start]+section.replace(oldpoints,newpoints,1)+old[end:]
+              with tempfile.TemporaryDirectory() as d:
+                  p=pathlib.Path(d)/'moment-family25.php';p.write_bytes(new)
+                  subprocess.run(['php','-l',str(p)],check=True)
+              backup=home+'private/numi-family-009-points-backup-'+os.environ['GITHUB_RUN_ID']+'.php'
+              f.storbinary('STOR '+backup,io.BytesIO(old))
+              assert read(backup)==old,'BACKUP_FAILED'
+              assert read(path)==old,'CONCURRENT_EDIT'
+              stage=path+'.points-'+os.environ['GITHUB_RUN_ID']
+              f.storbinary('STOR '+stage,io.BytesIO(new))
+              assert read(stage)==new,'STAGE_FAILED'
+              f.rename(stage,path)
+              assert read(path)==new,'LIVE_VERIFY_FAILED'
+              print('FAMILY_009_POINTS_UPDATED_AND_VERIFIED')
+          PY
