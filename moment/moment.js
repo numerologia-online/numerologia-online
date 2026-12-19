@@ -313,30 +313,6 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       if(item.isConnected&&!body.hidden&&openLoveId===q.id)trigger.scrollIntoView({block:'start',behavior:'instant'});
     });
     const self=pairSelf.value,other=pairOther.value;
-    if(q.id==='family-009'&&!selectedDate){
-      const label=elem('label','moment-date-label','Дата свадьбы');
-      const field=elem('input','moment-date-input');
-      field.type='date';field.min=localQuestionMoment().slice(0,10);field.max='2099-12-31';
-      field.value='';field.required=true;label.append(field);
-      const warning=elem('span','moment-date-required','Введите дату свадьбы');
-      warning.style.color='#c62828';warning.style.fontWeight='600';warning.style.display='block';
-      field.style.borderColor='#c62828';field.setAttribute('aria-invalid','true');
-      label.append(warning);
-      field.addEventListener('input',()=>{
-        const valid=!!field.value&&field.checkValidity();
-        warning.style.display=valid?'none':'block';
-        field.style.borderColor=valid?'':'#c62828';
-        if(valid)field.removeAttribute('aria-invalid');else field.setAttribute('aria-invalid','true');
-      });
-      const next=elem('button','moment-answer-retry','Продолжить');next.type='button';
-      next.addEventListener('click',()=>{
-        if(!field.value||!field.checkValidity()){warning.style.display='block';field.style.borderColor='#c62828';field.reportValidity();return;}
-        if(!body.isConnected||openLoveId!==q.id)return;
-        openLoveId=null;
-        toggleLoveAnswer(q,item,body,trigger,field.value);
-      });
-      body.append(label,next);return;
-    }
     const moment=selectedDate?selectedDate+'T12:00':localQuestionMoment();
     const key=q.id+'|'+self+'|'+other+'|'+moment.slice(0,10);
     if(!ownerMode){
