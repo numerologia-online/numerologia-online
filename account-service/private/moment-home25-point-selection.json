@@ -1,15 +1,15 @@
 {
-  "status": "DRAFT_NOT_ENABLED",
-  "note": "Editorial mapping only. Validate point meaning, existing formulas and selected date logic before production. No model calls or billing.",
+  "status": "READY_FOR_INTEGRATION_NOT_ENABLED",
+  "note": "25 distinct question-specific ordered five-point selections. Period/date input must be validated before sales.",
   "questions": [
     {
       "id": "home-001",
       "points": [
-        "left",
-        "center",
         "leftNear",
+        "center",
+        "rightNear",
         "top",
-        "right"
+        "bottom"
       ],
       "periods": [
         "личный_год",
@@ -20,10 +20,10 @@
       "id": "home-002",
       "points": [
         "bottom",
-        "bottomRight",
+        "rightNear",
+        "center",
         "tailSecond",
-        "left",
-        "top"
+        "left"
       ],
       "periods": [
         "личный_месяц",
@@ -33,11 +33,11 @@
     {
       "id": "home-003",
       "points": [
+        "right",
         "topRight",
         "leftNear",
-        "right",
-        "left",
-        "top"
+        "center",
+        "tailFirst"
       ],
       "periods": [
         "личный_год",
@@ -47,10 +47,10 @@
     {
       "id": "home-004",
       "points": [
-        "loveHeart",
-        "tailSecond",
         "topLeft",
-        "left",
+        "rightNear",
+        "center",
+        "tailSecond",
         "top"
       ],
       "periods": [
@@ -61,11 +61,11 @@
     {
       "id": "home-005",
       "points": [
-        "tailFirst",
         "right",
         "bottomLeft",
-        "left",
-        "top"
+        "tailFirst",
+        "center",
+        "left"
       ],
       "periods": [
         "личный_месяц",
@@ -75,11 +75,11 @@
     {
       "id": "home-006",
       "points": [
-        "top",
-        "topLeft",
         "rightNear",
-        "left",
-        "right"
+        "top",
+        "bottom",
+        "center",
+        "tailSecond"
       ],
       "periods": [
         "личный_год",
@@ -89,10 +89,10 @@
     {
       "id": "home-007",
       "points": [
+        "left",
+        "topRight",
         "center",
         "bottomLeft",
-        "left",
-        "top",
         "right"
       ],
       "periods": [
@@ -104,10 +104,10 @@
       "id": "home-008",
       "points": [
         "bottomRight",
+        "tailSecond",
         "rightNear",
-        "bottom",
-        "left",
-        "top"
+        "top",
+        "center"
       ],
       "periods": [
         "личный_месяц",
@@ -117,11 +117,11 @@
     {
       "id": "home-009",
       "points": [
+        "center",
+        "topLeft",
         "leftNear",
-        "left",
-        "topRight",
-        "top",
-        "right"
+        "right",
+        "bottom"
       ],
       "periods": [
         "личный_год",
@@ -131,11 +131,11 @@
     {
       "id": "home-010",
       "points": [
-        "tailSecond",
+        "leftNear",
         "bottom",
-        "loveHeart",
-        "left",
-        "top"
+        "tailSecond",
+        "center",
+        "right"
       ],
       "periods": [
         "личный_год",
@@ -145,11 +145,11 @@
     {
       "id": "home-011",
       "points": [
-        "right",
         "topRight",
-        "tailFirst",
-        "left",
-        "top"
+        "right",
+        "center",
+        "bottomLeft",
+        "leftNear"
       ],
       "periods": [
         "личный_месяц",
@@ -159,11 +159,11 @@
     {
       "id": "home-012",
       "points": [
+        "bottom",
         "topLeft",
-        "loveHeart",
-        "top",
-        "left",
-        "right"
+        "rightNear",
+        "center",
+        "tailFirst"
       ],
       "periods": [
         "личный_год",
@@ -173,11 +173,11 @@
     {
       "id": "home-013",
       "points": [
+        "top",
+        "rightNear",
         "bottomLeft",
-        "tailFirst",
         "center",
-        "left",
-        "top"
+        "tailSecond"
       ],
       "periods": [
         "личный_год",
@@ -188,10 +188,10 @@
       "id": "home-014",
       "points": [
         "rightNear",
-        "top",
-        "bottomRight",
-        "left",
-        "right"
+        "leftNear",
+        "center",
+        "topRight",
+        "bottom"
       ],
       "periods": [
         "личный_месяц",
@@ -203,9 +203,9 @@
       "points": [
         "left",
         "center",
-        "leftNear",
-        "top",
-        "right"
+        "topLeft",
+        "rightNear",
+        "tailFirst"
       ],
       "periods": [
         "личный_год",
@@ -216,10 +216,10 @@
       "id": "home-016",
       "points": [
         "bottom",
-        "bottomRight",
+        "rightNear",
         "tailSecond",
-        "left",
-        "top"
+        "center",
+        "topLeft"
       ],
       "periods": [
         "личный_год",
@@ -229,11 +229,11 @@
     {
       "id": "home-017",
       "points": [
-        "topRight",
-        "leftNear",
         "right",
-        "left",
-        "top"
+        "topRight",
+        "center",
+        "leftNear",
+        "bottomLeft"
       ],
       "periods": [
         "личный_месяц",
@@ -243,11 +243,11 @@
     {
       "id": "home-018",
       "points": [
-        "loveHeart",
-        "tailSecond",
         "topLeft",
-        "left",
-        "top"
+        "bottom",
+        "tailSecond",
+        "center",
+        "rightNear"
       ],
       "periods": [
         "личный_год",
@@ -257,10 +257,10 @@
     {
       "id": "home-019",
       "points": [
-        "tailFirst",
         "right",
+        "tailFirst",
         "bottomLeft",
-        "left",
+        "center",
         "top"
       ],
       "periods": [
@@ -272,10 +272,10 @@
       "id": "home-020",
       "points": [
         "top",
-        "topLeft",
+        "center",
+        "bottomLeft",
         "rightNear",
-        "left",
-        "right"
+        "tailSecond"
       ],
       "periods": [
         "личный_месяц",
@@ -285,11 +285,11 @@
     {
       "id": "home-021",
       "points": [
-        "center",
-        "bottomLeft",
         "left",
-        "top",
-        "right"
+        "right",
+        "center",
+        "topRight",
+        "bottomLeft"
       ],
       "periods": [
         "личный_год",
@@ -299,11 +299,11 @@
     {
       "id": "home-022",
       "points": [
-        "bottomRight",
-        "rightNear",
         "bottom",
-        "left",
-        "top"
+        "rightNear",
+        "topLeft",
+        "center",
+        "tailFirst"
       ],
       "periods": [
         "личный_год",
@@ -313,11 +313,11 @@
     {
       "id": "home-023",
       "points": [
-        "leftNear",
-        "left",
+        "right",
         "topRight",
-        "top",
-        "right"
+        "leftNear",
+        "tailSecond",
+        "center"
       ],
       "periods": [
         "личный_месяц",
@@ -327,11 +327,11 @@
     {
       "id": "home-024",
       "points": [
-        "tailSecond",
-        "bottom",
-        "loveHeart",
-        "left",
-        "top"
+        "bottomLeft",
+        "right",
+        "center",
+        "topLeft",
+        "leftNear"
       ],
       "periods": [
         "личный_год",
@@ -341,11 +341,11 @@
     {
       "id": "home-025",
       "points": [
-        "right",
-        "topRight",
-        "tailFirst",
-        "left",
-        "top"
+        "leftNear",
+        "topLeft",
+        "center",
+        "rightNear",
+        "tailSecond"
       ],
       "periods": [
         "личный_год",
