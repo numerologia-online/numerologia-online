@@ -19,12 +19,23 @@ function momHome25Messages(string $id,string $birth,string $asOf,string $title):
     $matrix=momLoveMatrix($birth);
     $selected=[];
     $labels=['left'=>'день рождения','top'=>'месяц рождения','right'=>'год рождения','bottom'=>'нижняя точка','center'=>'центр личности','leftNear'=>'внутренняя точка слева','rightNear'=>'внутренняя точка справа','topLeft'=>'верхняя точка слева','topRight'=>'верхняя точка справа','bottomLeft'=>'нижняя точка слева','bottomRight'=>'нижняя точка справа','tailFirst'=>'первая точка кармического хвоста','tailSecond'=>'вторая точка кармического хвоста','loveHeart'=>'точка любви'];
-    $period=momLovePeriod($birth,$asOf);
+    // Explicit calendar-year questions must use that year's birthday, not today's cycles.
+    // The birthday anchors the personal year that governs most of the named year.
+    $cycleDate=$asOf;
+    if(preg_match('/(?:^|\\D)(20[0-9]{2})(?:\\D|$)/u',$title,$yearMatch)){
+        $targetYear=(int)$yearMatch[1];
+        $birthMonthDay=substr($birth,4);
+        $candidate=sprintf('%04d%s',$targetYear,$birthMonthDay);
+        if($targetYear>=(int)substr($asOf,0,4) && checkdate((int)substr($birth,5,2),(int)substr($birth,8,2),$targetYear)){
+            $cycleDate=$candidate;
+        }
+    }
+    $period=momLovePeriod($birth,$cycleDate);
     $cycleValues=['year'=>$period['личный_год'],'month'=>$period['личный_месяц']];
     $cycleLabels=['year'=>'личный год','month'=>'личный месяц','day'=>'личный день'];
     if(in_array('day',$match['points'],true)){
         require_once __DIR__.'/future25-calculation.php';
-        $daily=nf25DayNumbers($birth,$asOf);
+        $daily=nf25DayNumbers($birth,$cycleDate);
         $cycleValues['day']=$daily['day'];
     }
     foreach($match['points'] as $point){
