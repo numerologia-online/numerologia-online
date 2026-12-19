@@ -1,0 +1,52 @@
+name: Repair wedding availability on live REG.RU
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/repair-live-wedding-availability.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Patch wedding availability only
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,tempfile,pathlib,subprocess
+          oldline=b"$availability=momPaidEnabled()?'FULFILLMENT_NOT_CONNECTED':'NOT_LAUNCHED';"
+          newline=b"$availability=(($input['question_id']??null)==='wedding-001' ? momPaidResourceEnabled($resource) : momPaidEnabled())?'FULFILLMENT_NOT_CONNECTED':'NOT_LAUNCHED';"
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              path=home+'private/numi-account-20261031/core.php'
+              def read(p):
+                  buf=io.BytesIO();f.retrbinary('RETR '+p,buf.write);return buf.getvalue()
+              previous=read(path)
+              if newline in previous:
+                  assert previous.count(newline)==1,'DUPLICATE_WEDDING_GATE'
+                  print('WEDDING_GATE_ALREADY_LIVE');raise SystemExit(0)
+              assert previous.count(oldline)==1,'LIVE_CORE_DIFFERS'
+              updated=previous.replace(oldline,newline,1)
+              with tempfile.TemporaryDirectory() as folder:
+                  php=pathlib.Path(folder)/'core.php';php.write_bytes(updated)
+                  subprocess.run(['php','-l',str(php)],check=True)
+              stamp=os.environ['GITHUB_RUN_ID']
+              backup=home+'private/numi-wedding-core-backup-'+stamp+'.php'
+              stage=path+'.wedding-'+stamp
+              for target,data in [(backup,previous),(stage,updated)]:
+                  f.storbinary('STOR '+target,io.BytesIO(data))
+                  assert read(target)==data,'FTP_READBACK_MISMATCH'
+              assert read(path)==previous,'LIVE_CONCURRENT_EDIT'
+              f.rename(stage,path)
+              assert read(path)==updated,'LIVE_PATCH_FAILED'
+              print('WEDDING_GATE_PUBLISHED')
+          PY
