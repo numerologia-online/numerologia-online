@@ -44,7 +44,7 @@ jobs:
                   f.storbinary('STOR '+staged,io.BytesIO(new));assert read(staged)==new
                   f.delete(path);f.rename(staged,path)
               assert read(path)==new
-                  jsonsrc='account-service/private/moment-home25-point-selection.json'
+              jsonsrc='account-service/private/moment-home25-point-selection.json'
               jsondest=root+'private/numi-account-20261031/moment-home25-point-selection.json'
               jsonnew=pathlib.Path(jsonsrc).read_bytes()
               jsonlive=read(jsondest)
