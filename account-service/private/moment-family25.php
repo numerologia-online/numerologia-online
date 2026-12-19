@@ -104,7 +104,7 @@ function momFamilyQuestions(): array {
   {
     "id": "family-009",
     "category": "family",
-    "title": "Удачна ли выбранная дата свадьбы?",
+    "title": "Что сделать, чтобы наш союз был счастливым?",
     "mode": "partner",
     "indicators": [
       "wd:day",
