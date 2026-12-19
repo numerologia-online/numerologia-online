@@ -1,0 +1,63 @@
+name: Audit all live site source against GitHub
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/audit-all-live-site-source.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory live public and private code
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib,json
+          roots={'public':'www/xn--c1adkkdfjbp1a4l.online','private':'private/numi-account-20261031'}
+          safe={'.php','.js','.mjs','.css','.html','.json','.txt','.xml','.webmanifest','.svg'}
+          skip=('config.local.php','.env','credentials','secret','token','backup','cache','sessions','uploads','logs','vendor','node_modules')
+          entries=[]
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              for kind,root in roots.items():
+                  queue=[root]
+                  while queue:
+                      folder=queue.pop()
+                      if any(s in folder.lower().split('/') for s in skip):continue
+                      try: listings=list(f.mlsd(home+folder))
+                      except ftplib.all_errors as e:
+                          print('UNREADABLE_DIR',kind,folder,type(e).__name__);continue
+                      for name,facts in listings:
+                          if name in ('.','..'):continue
+                          rel=folder+'/'+name
+                          if any(s in name.lower() for s in skip):continue
+                          if facts.get('type')=='dir':queue.append(rel);continue
+                          if facts.get('type')!='file' or pathlib.PurePosixPath(name).suffix.lower() not in safe:continue
+                          local=pathlib.Path(rel.removeprefix(roots[kind]+'/') if kind=='public' else 'account-service/private/'+rel.removeprefix(roots[kind]+'/'))
+                          if kind=='public' and str(local).startswith('api/numi-'):
+                              mapped=pathlib.Path('account-service/public')/local.name
+                              if mapped.exists():local=mapped
+                          try:
+                              b=io.BytesIO();f.retrbinary('RETR '+home+rel,b.write);data=b.getvalue()
+                          except ftplib.all_errors as e:
+                              print('UNREADABLE_FILE',kind,rel,type(e).__name__);continue
+                          if len(data)>2000000:print('LARGE_FILE',kind,rel,len(data));continue
+                          state='MATCH' if local.is_file() and local.read_bytes()==data else ('DIFF' if local.is_file() else 'MISSING')
+                          entries.append({'kind':kind,'live':rel,'repo':str(local),'state':state,'sha256':hashlib.sha256(data).hexdigest()})
+          pathlib.Path('live-source-audit.json').write_text(json.dumps(entries,ensure_ascii=False,indent=2))
+          from collections import Counter
+          print('AUDIT_COUNTS',dict(Counter(x['state'] for x in entries)))
+          for x in entries:
+              if x['state']!='MATCH':print('SOURCE_DIFF',x['kind'],x['state'],x['live'],x['repo'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-source-audit
+          path: live-source-audit.json
