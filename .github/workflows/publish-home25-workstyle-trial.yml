@@ -34,7 +34,17 @@ jobs:
               def read(p):
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               live=read(path)
-              assert live in (old,new),'LIVE_CONFLICT'
+              import hashlib,difflib
+          if live not in (old,new):
+              print('LIVE_CONFLICT_DIAGNOSTIC')
+              for label,data in [('live',live),('expected_old',old),('new',new)]:
+                  print(label,'sha256',hashlib.sha256(data).hexdigest(),'bytes',len(data))
+              live_lines=live.decode('utf-8','replace').splitlines()
+              old_lines=old.decode('utf-8','replace').splitlines()
+              changes=list(difflib.SequenceMatcher(None,old_lines,live_lines).get_opcodes())
+              print('old_to_live_changed_sections',[(tag,i2-i1,j2-j1) for tag,i1,i2,j1,j2 in changes if tag!='equal'])
+              raise RuntimeError('LIVE_CONFLICT_REQUIRES_RECONCILIATION')
+          assert live in (old,new),'LIVE_CONFLICT'
               if live!=new:
                   backup=root+'private/home25-workstyle-backup-'+os.environ['GITHUB_RUN_ID']+'.php'
                   f.storbinary('STOR '+backup,io.BytesIO(live));assert read(backup)==live
