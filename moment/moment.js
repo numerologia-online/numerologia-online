@@ -309,9 +309,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     trigger.setAttribute('aria-expanded','true');
     body.hidden=false;
     body.replaceChildren();
-    requestAnimationFrame(()=>{
-      if(item.isConnected&&!body.hidden&&openLoveId===q.id)trigger.scrollIntoView({block:'start',behavior:'instant'});
-    });
+    
     const self=pairSelf.value,other=pairOther.value;
     const moment=selectedDate?selectedDate+'T12:00':localQuestionMoment();
     const key=q.id+'|'+self+'|'+other+'|'+moment.slice(0,10);
@@ -464,7 +462,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
     const self=birth.value,asOf=period==='date'?isoDate(date.value):today;
     const slot=elem('div','moment-paid-purchase');body.append(slot);
-    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+    
     const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),question_date:asOf};
     if(q.category==='choice')itemForSale.period_mode=period==='date'?'date':'current';
     try{
@@ -507,7 +505,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
     });
     body.append(submit,note,result);
-    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+    
   }
 
   function toggleHomeOwner(q,item,body,trigger){
@@ -564,7 +562,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
     });
     body.append(submit,note,result);
-    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+    
   }
 
   function toggleWorkOwner(q,item,body,trigger){
@@ -596,7 +594,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
     });
     body.append(submit,note,result);
-    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+    
   }
 
   function toggleChoiceOwner(q,item,body,trigger){
@@ -627,7 +625,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
     });
     body.append(submit,note,result);
-    requestAnimationFrame(()=>{if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});});
+    
   }
 
   function toggleMoneyPilot(q,item,body,trigger){
@@ -672,9 +670,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       finally{submit.disabled=false;birth.disabled=false;date.disabled=false;current.disabled=false;event.disabled=false;}
     });
     body.append(submit,note,result);
-    requestAnimationFrame(()=>{
-      if(item.isConnected&&!body.hidden)trigger.scrollIntoView({block:'start',behavior:'instant'});
-    });
+    
     submit.disabled=true;
     note.textContent='Проверяю готовность расчёта…';
     const readiness=async()=>{
