@@ -438,6 +438,11 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     current.type=event.type='button';modes.append(current,event);
     const dateField=makeDateField('Дата события');
     const date=dateField.input;dateField.label.hidden=true;
+    const dateRequired=elem('span','moment-date-required','Введите дату события');
+    dateRequired.hidden=true;dateRequired.style.color='#c62828';dateRequired.style.fontWeight='600';dateRequired.style.display='none';
+    dateField.label.append(dateRequired);
+    const showDateRequired=()=>{dateRequired.hidden=false;dateRequired.style.display='block';date.style.borderColor='#c62828';date.setAttribute('aria-invalid','true');};
+    const clearDateRequired=()=>{dateRequired.hidden=true;dateRequired.style.display='none';date.style.borderColor='';date.removeAttribute('aria-invalid');};
     let period='now';
       const invalidate=()=>{
         loveRequestVersion++;closeLovePanels();
@@ -445,13 +450,13 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       };
       const choosePeriod=value=>{
         period=value;current.setAttribute('aria-pressed',String(value==='now'));event.setAttribute('aria-pressed',String(value==='date'));
-        dateField.label.hidden=value!=='date';invalidate();
+        dateField.label.hidden=value!=='date';if(value!=='date')clearDateRequired();invalidate();
       };
       current.addEventListener('click',()=>choosePeriod('now'));event.addEventListener('click',()=>choosePeriod('date'));
-      birth.addEventListener('input',invalidate);date.addEventListener('input',invalidate);
+      birth.addEventListener('input',invalidate);date.addEventListener('input',()=>{if(validDate(date.value))clearDateRequired();invalidate();});
       wrap.append(label,modeTitle,modes,dateField.label,elem('div','moment-money-caption','Выберите вопрос ниже.'));
       pairWrap.after(wrap);
-      moneyForm={wrap,birth,date,current,event,getPeriod:()=>period};
+      moneyForm={wrap,birth,date,current,event,getPeriod:()=>period,showDateRequired};
       choosePeriod('now');
     }
     moneyForm.wrap.hidden=false;
@@ -464,10 +469,10 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     if(ownerMode||!moneyForm||!(q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
     const {birth,date,event}=moneyForm,period=moneyForm.getPeriod(),today=moscowDate();
     if(q.category==='work'&&['work-002','work-011','work-020'].includes(q.id)&&period!=='date'){
-      event.click();date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;
+      event.click();moneyForm.showDateRequired();date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;
     }
     if(!validDate(birth.value)||isoDate(birth.value)>today){birth.scrollIntoView({block:'center',behavior:'smooth'});birth.focus();return;}
-    if(period==='date'&&(!validDate(date.value)||isoDate(date.value)<today)){date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;}
+    if(period==='date'&&(!validDate(date.value)||isoDate(date.value)<today)){moneyForm.showDateRequired();date.scrollIntoView({block:'center',behavior:'smooth'});date.focus();return;}
     const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;
     const version=++loveRequestVersion;if(wasOpen)return;
     item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
