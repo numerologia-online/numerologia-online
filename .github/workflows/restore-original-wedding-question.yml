@@ -60,7 +60,7 @@ jobs:
               path=home+web+'moment/index.html'
               old=read(path)
               lines=old.splitlines(keepends=True)
-              found=[x for x in lines if b'aria-label="'+'Отдельный расчёт свадьбы'.encode()+b'"' in x]
+              found=[x for x in lines if 'aria-label="Отдельный расчёт свадьбы"'.encode() in x]
               assert len(found)<=1,'UNEXPECTED_STANDALONE_LINK'
               new=old.replace(found[0],b'',1) if found else old
               files[path]=(old,new)
