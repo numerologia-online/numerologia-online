@@ -31,7 +31,7 @@ jobs:
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,io,os,pathlib,subprocess
+          import ftplib,ssl,io,os,pathlib,subprocess,json
           files=[['moment/questions.json','www/xn--c1adkkdfjbp1a4l.online/moment/questions.json','fee7725ae365ed112a3760ddbb734140c73a4e56^'],['account-service/private/moment-home25-questions.json','private/numi-account-20261031/moment-home25-questions.json','21b45205ca8f5e438ae004532b638c77d23d8d96^'],['account-service/private/moment-home25.php','private/numi-account-20261031/moment-home25.php','b377f5bea08b95c8ea93f526d1726ab5de513edc^'],['moment/moment.js','www/xn--c1adkkdfjbp1a4l.online/moment/moment.js','987b801393f9d9a0212c72f7e5dffca63a7d4014^'],['moment/index.html','www/xn--c1adkkdfjbp1a4l.online/moment/index.html','e974858372f9db747da914709f7ce35c8da5dd5b^']]
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
               f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
@@ -42,7 +42,19 @@ jobs:
               for src,dest,previous in files:
                   live=read(root+dest);new=pathlib.Path(src).read_bytes()
                   old=subprocess.check_output(['git','show',previous+':'+src])
-                  assert live in (old,new),'LIVE_CONFLICT: '+dest
+                  if src=='moment/questions.json' and live not in (old,new):
+                      liveObj=json.loads(live);newObj=json.loads(new)
+                      oldObj=json.loads(old)
+                      liveHome={q['id']:q for q in liveObj['questions'] if q.get('category')=='home'}
+                      oldHome={q['id']:q for q in oldObj['questions'] if q.get('category')=='home'}
+                      assert liveHome==oldHome,'LIVE_HOME_CATALOG_CONFLICT'
+                      desired=[q for q in newObj['questions'] if q.get('category')=='home']
+                      current=liveObj['questions']
+                      first=next(i for i,q in enumerate(current) if q.get('category')=='home')
+                      liveObj['questions']=current[:first]+desired+[q for q in current[first:] if q.get('category')!='home']
+                      new=(json.dumps(liveObj,ensure_ascii=False,indent=2)+'\\n').encode()
+                  else:
+                      assert live in (old,new),'LIVE_CONFLICT: '+dest
                   planned.append((src,dest,live,new))
               for src,dest,live,new in planned:
                   path=root+dest
