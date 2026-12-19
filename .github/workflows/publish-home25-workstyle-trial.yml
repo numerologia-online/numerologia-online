@@ -27,7 +27,7 @@ jobs:
           src='account-service/private/moment-home25.php'
           dest='private/numi-account-20261031/moment-home25.php'
           new=pathlib.Path(src).read_bytes()
-          old=subprocess.check_output(['git','show','4fdcdf0b4ac3a8461b5f162d0be26c32704104eb^:'+src])
+          old=subprocess.check_output(['git','show','00d9cab359546d89245624a10419c25dfea39648^:'+src])
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
               f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
               root=f.pwd().rstrip('/')+'/';path=root+dest
