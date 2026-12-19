@@ -1,0 +1,86 @@
+name: Publish home25 end-to-end targeted
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-home25-live.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate PHP, JS and JSON before upload
+        run: |
+          php -l account-service/private/moment-love-paid.php
+          php -l account-service/private/moment-home25.php
+          php -l moment/home-answer.php
+          php -l moment/sales-status.php
+          node --check moment/moment.js
+          python3 -m json.tool account-service/private/moment-home25-point-selection.json >/dev/null
+          python3 - <<'PY'
+          import json
+          q=json.load(open('account-service/private/moment-home25-point-selection.json'))
+          assert len(q['questions'])==25 and all(len(x['points'])==5 and len(set(x['points']))==5 for x in q['questions'])
+          PY
+      - name: Safely publish only home25 files with live source conflict detection
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          changed={
+            'account-service/private/moment-love-paid.php':('private/numi-account-20261031/moment-love-paid.php','b60cedac39a05d501bde1acba40be08b001879ba'),
+            'moment/moment.js':('www/xn--c1adkkdfjbp1a4l.online/moment/moment.js','3967ee30254c6051a4f96f8eb9865ba1020ec114'),
+            'moment/sales-status.php':('www/xn--c1adkkdfjbp1a4l.online/moment/sales-status.php','0d7bca55f8ae03deac7b0d0d154e409c02149a64'),
+            'account-service/private/moment-home25.php':('private/numi-account-20261031/moment-home25.php',None),
+            'account-service/private/moment-home25-point-selection.json':('private/numi-account-20261031/moment-home25-point-selection.json',None),
+            'account-service/private/moment-home25-questions.json':('private/numi-account-20261031/moment-home25-questions.json',None),
+            'moment/home-answer.php':('www/xn--c1adkkdfjbp1a4l.online/moment/home-answer.php',None),
+            'account-service/private/moment-home25-sales-enabled':('private/numi-account-20261031/moment-home25-sales-enabled',None)
+          }
+          def oldversion(file,commit):
+              return subprocess.check_output(['git','show',commit+'^:'+file])
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(path):
+                  b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+              plans=[]
+              for local,(remote,commit) in changed.items():
+                  path=home+remote
+                  try:old=read(path)
+                  except ftplib.error_perm as e:
+                      if not str(e).startswith('550'):raise
+                      old=None
+                  new=pathlib.Path(local).read_bytes()
+                  if old==new:print('ALREADY_CURRENT',remote);continue
+                  if commit is not None:
+                      expected=oldversion(local,commit)
+                      assert old==expected, 'LIVE_CONFLICT '+remote
+                  elif old is not None and local=='moment/home-answer.php':
+                      raise RuntimeError('UNEXPECTED_EXISTING_OWNER_ENDPOINT')
+                  plans.append((path,old,new,remote))
+              # Write changed shared files first; activation marker must be last.
+              plans.sort(key=lambda x:x[3].endswith('sales-enabled'))
+              for path,old,new,remote in plans:
+                  if old is not None:
+                      backup=home+'private/home25-backup-'+os.environ['GITHUB_RUN_ID']+'-'+remote.rsplit('/',1)[-1]
+                      f.storbinary('STOR '+backup,io.BytesIO(old))
+                      assert read(backup)==old
+                      assert read(path)==old,'CONCURRENT_EDIT '+remote
+                  stage=path+'.home25-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+stage,io.BytesIO(new))
+                  assert read(stage)==new
+                  f.rename(stage,path)
+                  assert read(path)==new,'READBACK_FAILED '+remote
+                  print('PUBLISHED',remote)
+              print('HOME25_ALL_FILES_PUBLISHED')
+          PY
