@@ -62,7 +62,7 @@ function naRedFlagPaidStatus(mixed $status): bool {
     return in_array($status,['ready','complete'],true);
 }
 function naMaterialBuild(string $code,string $resource,?string $root=null): array {
-    if($code==='moment_question'&&str_starts_with($resource,'moment:love-')){
+    if($code==='moment_question'&&(str_starts_with($resource,'moment:love-')||str_starts_with($resource,'moment:wedding-'))){
         require_once __DIR__.'/moment-love-paid.php';
         return momPaidMaterial($resource);
     }
