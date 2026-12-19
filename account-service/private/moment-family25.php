@@ -371,3 +371,18 @@ PROMPT;
 function momFamilyGenerate(string $woman,string $man,string $asOf,string $id): string {
     return niCloudCall(momFamilyMessages($woman,$man,$asOf,$id),2800,'google/gemini-3-flash-preview','momLoveValidate');
 }
+
+function momWeddingGenerate(string $woman,string $man,string $weddingDate): string {
+    $a=momLoveMatrix($woman);$b=momLoveMatrix($man);
+    $pair=momLovePair($a,$b);
+    $indicators=[
+        ['приоритет'=>1,'источник'=>'личный день женщины','показатель'=>'личный день','число'=>momFamilyDay($woman,$weddingDate)],
+        ['приоритет'=>2,'источник'=>'личный день мужчины','показатель'=>'личный день','число'=>momFamilyDay($man,$weddingDate)],
+        ['приоритет'=>3,'источник'=>'личный период женщины','показатель'=>'личный месяц','число'=>momLovePeriod($woman,$weddingDate)['личный_месяц']],
+        ['приоритет'=>4,'источник'=>'личный период мужчины','показатель'=>'личный месяц','число'=>momLovePeriod($man,$weddingDate)['личный_месяц']],
+        ['приоритет'=>5,'источник'=>'совместимость пары','показатель'=>'суть пары','число'=>$pair['суть_пары']]
+    ];
+    $messages=momFamilyMessages($woman,$man,$weddingDate,'family-008');
+    $messages[1]['content']=json_encode(['вопрос'=>'Подходит ли выбранная дата свадьбы нашей паре?','дата_свадьбы'=>$weddingDate,'показатели'=>$indicators],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+    return niCloudCall($messages,2800,'google/gemini-3-flash-preview','momLoveValidate');
+}
