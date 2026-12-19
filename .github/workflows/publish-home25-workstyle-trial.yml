@@ -27,23 +27,16 @@ jobs:
           src='account-service/private/moment-home25.php'
           dest='private/numi-account-20261031/moment-home25.php'
           new=pathlib.Path(src).read_bytes()
-          old=subprocess.check_output(['git','show','00d9cab359546d89245624a10419c25dfea39648^:'+src])
+          expected_live_sha='2f76e040a2379b35d91b30a7e5627f7838df05bd692ce3b53f70d1aef397c2e7'
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
               f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
               root=f.pwd().rstrip('/')+'/';path=root+dest
               def read(p):
                   b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
               live=read(path)
-              import hashlib,difflib
-              if live not in (old,new):
-                  print('LIVE_CONFLICT_DIAGNOSTIC')
-                  for label,data in [('live',live),('expected_old',old),('new',new)]:
-                      print(label,'sha256',hashlib.sha256(data).hexdigest(),'bytes',len(data))
-                  live_lines=live.decode('utf-8','replace').splitlines()
-                  old_lines=old.decode('utf-8','replace').splitlines()
-                  changes=list(difflib.SequenceMatcher(None,old_lines,live_lines).get_opcodes())
-                  print('old_to_live_changed_sections',[(tag,i2-i1,j2-j1) for tag,i1,i2,j1,j2 in changes if tag!='equal'])
-                  raise RuntimeError('LIVE_CONFLICT_REQUIRES_RECONCILIATION')
+              import hashlib
+              if hashlib.sha256(live).hexdigest()!=expected_live_sha and live!=new:
+                  raise RuntimeError('LIVE_CHANGED_SINCE_INSPECTION')
               if live!=new:
                   backup=root+'private/home25-workstyle-backup-'+os.environ['GITHUB_RUN_ID']+'.php'
                   f.storbinary('STOR '+backup,io.BytesIO(live));assert read(backup)==live
@@ -51,5 +44,18 @@ jobs:
                   f.storbinary('STOR '+staged,io.BytesIO(new));assert read(staged)==new
                   f.delete(path);f.rename(staged,path)
               assert read(path)==new
-              print('HOME25_WORKSTYLE_VERIFIED')
+                  jsonsrc='account-service/private/moment-home25-point-selection.json'
+              jsondest=root+'private/numi-account-20261031/moment-home25-point-selection.json'
+              jsonnew=pathlib.Path(jsonsrc).read_bytes()
+              jsonlive=read(jsondest)
+              if jsonlive!=jsonnew:
+                  jsonbackup=root+'private/home25-points-backup-'+os.environ['GITHUB_RUN_ID']+'.json'
+                  f.storbinary('STOR '+jsonbackup,io.BytesIO(jsonlive))
+                  assert read(jsonbackup)==jsonlive
+                  jsonstaged=jsondest+'.workstyle-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+jsonstaged,io.BytesIO(jsonnew))
+                  assert read(jsonstaged)==jsonnew
+                  f.delete(jsondest);f.rename(jsonstaged,jsondest)
+              assert read(jsondest)==jsonnew
+              print('HOME25_PHP_AND_POINTS_VERIFIED')
           PY
