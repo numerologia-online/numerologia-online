@@ -1,0 +1,45 @@
+name: Publish home25 no-jump answer
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-home25-no-jump.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: node --check moment/moment.js
+      - name: Deploy only moment JS with conflict protection
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess
+          new=pathlib.Path('moment/moment.js').read_bytes()
+          old=subprocess.check_output(['git','show','10534ac68c93bb5261aa00c4cad33a46b9f2b2d6^:moment/moment.js'])
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              root=f.pwd().rstrip('/')+'/'
+              path=root+'www/xn--c1adkkdfjbp1a4l.online/moment/moment.js'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              live=read(path)
+              assert live in (old,new),'LIVE_JS_CONFLICT'
+              if live!=new:
+                  backup=root+'private/home25-nojump-backup-'+os.environ['GITHUB_RUN_ID']+'.js'
+                  f.storbinary('STOR '+backup,io.BytesIO(live));assert read(backup)==live
+                  staged=path+'.nojump-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+staged,io.BytesIO(new));assert read(staged)==new
+                  f.rename(staged,path)
+              assert read(path)==new
+              print('HOME25_NO_JUMP_VERIFIED')
+          PY
