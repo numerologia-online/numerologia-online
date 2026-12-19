@@ -47,6 +47,19 @@ function momSelfEnabled(): bool {
         &&is_file(__DIR__.'/intimacy-live-config.php')&&count(momSelfQuestions())===25;
 }
 
+function momHomeQuestionId(mixed $id): bool { return is_string($id)&&preg_match('/^home-(?:00[1-9]|01[0-9]|02[0-5])$/D',$id)===1; }
+function momHomeQuestions(): array {
+    static $out=null;if($out!==null)return $out;
+    $raw=json_decode((string)file_get_contents(__DIR__.'/moment-home25-questions.json'),true,8,JSON_THROW_ON_ERROR);
+    $out=[];foreach($raw as $q){if(!momHomeQuestionId($q['id']??null)||!is_string($q['title']??null)||isset($out[$q['id']]))throw new RuntimeException('HOME_CATALOG_INVALID');$out[$q['id']]=$q['title'];}
+    if(count($out)!==25)throw new RuntimeException('HOME_CATALOG_INVALID');return $out;
+}
+function momHomeEnabled(): bool {
+    return is_file(__DIR__.'/moment-home25-sales-enabled')
+      &&trim((string)file_get_contents(__DIR__.'/moment-home25-sales-enabled'))==='home25-v1'
+      &&is_file(__DIR__.'/moment-home25.php')&&is_file(__DIR__.'/moment-home25-point-selection.json')
+      &&count(momHomeQuestions())===25;
+}
 function momFutureQuestionId(mixed $id): bool {
     return is_string($id)&&preg_match('/^future-(?:00[1-9]|01[0-9]|02[0-5])$/D',$id)===1;
 }
@@ -82,6 +95,7 @@ function momPaidResourceEnabled(string $resource): bool {
     if(str_starts_with($resource,'moment:men-')){ $p=momPaidParse($resource); return $p!==null&&momMenQuestionEnabled($p['id']); }
     if(str_starts_with($resource,'moment:family-')){ $p=momPaidParse($resource); return $p!==null&&momFamilyQuestionEnabled($p['id']); }
     if(str_starts_with($resource,'moment:self-'))return momSelfEnabled()&&momPaidParse($resource)!==null;
+    if(str_starts_with($resource,'moment:home-'))return momHomeEnabled()&&momPaidParse($resource)!==null;
     if(str_starts_with($resource,'moment:future-'))return momFutureEnabled()&&momPaidParse($resource)!==null;
     if(str_starts_with($resource,'moment:choice-'))return momChoiceEnabled()&&momPaidParse($resource)!==null;
     if(str_starts_with($resource,'moment:work-'))return momWorkEnabled()&&momPaidParse($resource)!==null;
@@ -96,6 +110,7 @@ function momPaidTitle(string $id): ?string {
     if(momMenQuestionId($id))return momMenQuestion($id)['title'];
     if(momFamilyQuestionId($id))return momFamilyQuestion($id)['title'];
     if(momSelfQuestionId($id))return momSelfQuestions()[$id]??null;
+    if(momHomeQuestionId($id))return momHomeQuestions()[$id]??null;
     if(momFutureQuestionId($id))return momFutureQuestions()[$id]??null;
     if(momChoiceQuestionId($id))return momChoiceQuestion($id)['title'];
     if(momWorkQuestionId($id))return momWorkQuestion($id)['title'];
@@ -124,6 +139,10 @@ function momPaidParse(string $resource): ?array {
         if(!naCatalogDate($money[2])||!naCatalogDate($money[3])||$money[2]>$money[3])return null;
         return ['id'=>$money[1],'self'=>$money[2],'other'=>null,'date'=>$money[3]];
     }
+    if(preg_match('/^moment:(home-(?:00[1-9]|01[0-9]|02[0-5])):(\\d{4}-\\d{2}-\\d{2}):(\\d{4}-\\d{2}-\\d{2})$/D',$resource,$home)){
+        if(!naCatalogDate($home[2])||!naCatalogDate($home[3])||$home[2]>$home[3])return null;
+        return ['id'=>$home[1],'self'=>$home[2],'other'=>null,'date'=>$home[3]];
+    }
     if(preg_match('/^moment:(future-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$money)){
         if(!naCatalogDate($money[2])||!naCatalogDate($money[3])||$money[2]>$money[3])return null;
         return ['id'=>$money[1],'self'=>$money[2],'other'=>null,'date'=>$money[3]];
@@ -145,7 +164,7 @@ function momPaidParse(string $resource): ?array {
     return ['id'=>$m[1],'self'=>$m[2],'other'=>$m[3],'date'=>$m[4]];
 }
 function momPaidResolve(array $input): string {
-    if(momMoneyQuestionId($input['question_id']??null)||momSelfQuestionId($input['question_id']??null)||momFutureQuestionId($input['question_id']??null)||momChoiceQuestionId($input['question_id']??null)||momWorkQuestionId($input['question_id']??null)){
+    if(momHomeQuestionId($input['question_id']??null)||momMoneyQuestionId($input['question_id']??null)||momSelfQuestionId($input['question_id']??null)||momFutureQuestionId($input['question_id']??null)||momChoiceQuestionId($input['question_id']??null)||momWorkQuestionId($input['question_id']??null)){
         $self=naCatalogDate($input['birth_date']??null);$date=naCatalogDate($input['question_date']??null);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
         if($self===null||$date===null||$self>$today||$self>$date)throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
@@ -186,6 +205,10 @@ function momPaidReady(array $item): bool {
         return ($item['product_code']??null)==='moment_question'
             &&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'
             &&$p!==null&&momSelfEnabled()&&$p['self']<=$today&&$p['date']>=$today;
+    }
+    if(str_starts_with($resource,'moment:home-')){
+        $p=momPaidParse($resource);$today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
+        return ($item['product_code']??null)==='moment_question'&&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'&&$p!==null&&momHomeEnabled()&&$p['self']<=$today&&$p['date']>=$today;
     }
     if(str_starts_with($resource,'moment:future-')){
         $p=momPaidParse($resource);
@@ -259,6 +282,10 @@ function momPaidEnsure(string $resource,?callable $generate=null): string {
         elseif(momSelfQuestionId($p['id'])){
             require_once __DIR__.'/moment-self25.php';
             $answer=momSelfGenerate($p['id'],$p['self'],$p['date'],$title);
+        }
+        elseif(momHomeQuestionId($p['id'])){
+            require_once __DIR__.'/moment-home25.php';
+            $answer=momHome25Generate($p['id'],$p['self'],$p['date'],$title);
         }
         elseif(momFutureQuestionId($p['id'])){
             require_once __DIR__.'/moment-future25.php';
@@ -345,6 +372,8 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
         if(!momFamilyQuestionEnabled($input['question_id']))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
     }elseif(momMenQuestionId($input['question_id']??null)){
         if(!momMenQuestionEnabled($input['question_id']))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+    }elseif(momHomeQuestionId($input['question_id']??null)){
+        if(!momHomeEnabled())throw new RuntimeException('REAL_MATERIAL_NOT_READY');
     }elseif(momFutureQuestionId($input['question_id']??null)){
         if(!momFutureEnabled())throw new RuntimeException('REAL_MATERIAL_NOT_READY');
     }elseif(momSelfQuestionId($input['question_id']??null)){
