@@ -335,7 +335,9 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
     $key=naWalletKey($key);
     // The verified owner stays in the free preview, even if a stale browser uses the purchase route.
     if(naTestOwner($account))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-    if(momChoiceQuestionId($input['question_id']??null)){
+    if(($input['question_id']??null)==='wedding-001'){
+        if(!momPaidResourceEnabled(momPaidResolve($input)))throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+    }elseif(momChoiceQuestionId($input['question_id']??null)){
         if(!momChoiceEnabled())throw new RuntimeException('REAL_MATERIAL_NOT_READY');
     }elseif(momWorkQuestionId($input['question_id']??null)){
         if(!momWorkEnabled())throw new RuntimeException('REAL_MATERIAL_NOT_READY');
