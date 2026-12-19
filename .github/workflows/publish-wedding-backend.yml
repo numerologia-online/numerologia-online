@@ -1,0 +1,62 @@
+name: Publish wedding calculation backend safely
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-wedding-backend.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate and deploy wedding-specific calculation and payment handler
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os,ftplib,ssl,io,pathlib,subprocess
+          paths=['account-service/private/moment-love-paid.php','account-service/private/moment-family25.php']
+          for p in paths:subprocess.run(['php','-l',p],check=True)
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              files=[]
+              for p in paths:
+                  target=home+'private/numi-account-20261031/'+pathlib.Path(p).name
+                  old=read(target);new=pathlib.Path(p).read_bytes()
+                  if old==new:continue
+                  commits=subprocess.check_output(['git','log','--format=%H','--',p],text=True).splitlines()
+                  historical=False
+                  for commit in commits[1:]:
+                      z=subprocess.run(['git','show',commit+':'+p],capture_output=True)
+                      if z.returncode==0 and z.stdout==old:historical=True;break
+                  assert historical,'LIVE_DRIFT_STOP '+p
+                  files.append((target,old,new))
+              stamp=os.environ['GITHUB_RUN_ID']
+              for target,old,new in files:
+                  backup=home+'private/numi-wedding-backup-'+stamp+'-'+pathlib.Path(target).name
+                  f.storbinary('STOR '+backup,io.BytesIO(old))
+                  assert read(backup)==old
+              for target,old,new in files:
+                  assert read(target)==old,'CONCURRENT_EDIT'
+                  stage=target+'.wedding-'+stamp
+                  f.storbinary('STOR '+stage,io.BytesIO(new))
+                  assert read(stage)==new
+                  f.rename(stage,target)
+                  assert read(target)==new
+              print('WEDDING_BACKEND_PUBLISHED',len(files))
+          PY
