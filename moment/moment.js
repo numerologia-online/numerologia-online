@@ -769,7 +769,20 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
-        b.addEventListener('click',()=>{if(ownerMode)toggleHomeOwner(q,item,body,b);else if(home25Sales)void toggleMoneySale(q,item,body,b);else showComingSoon(q.title);});
+        b.addEventListener('click',()=>{
+          // Keep the tapped question stationary when another expanded answer collapses.
+          const top=b.getBoundingClientRect().top;
+          if(ownerMode)toggleHomeOwner(q,item,body,b);
+          else if(home25Sales)void toggleMoneySale(q,item,body,b);
+          else showComingSoon(q.title);
+          const keepQuestion=()=>{
+            if(!b.isConnected)return;
+            const delta=b.getBoundingClientRect().top-top;
+            if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+          };
+          keepQuestion();
+          requestAnimationFrame(keepQuestion);
+        });
         item.append(b,body);list.append(item);
     }else if((ownerMode||future25Sales)&&q.category==='future'){
         const item=elem('div','moment-inline-item');
