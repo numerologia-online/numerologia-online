@@ -252,6 +252,7 @@ function momPaidEnsure(string $resource,?callable $generate=null): string {
         $existing=momPaidRead($resource);if($existing!==null)return $existing;
         if($generate!==null){$answer=$generate($p,$title);}
         elseif($p['id']==='wedding-001'){
+            require_once __DIR__.'/moment-love001.php';
             require_once __DIR__.'/moment-family25.php';
             $answer=momWeddingGenerate($p['self'],$p['other'],$p['date']);
         }
