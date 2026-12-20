@@ -1,0 +1,80 @@
+name: Enable communication checkout guard
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-friends-checkout-guard.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Patch only the communication checkout guard with backup
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,pathlib,tempfile,subprocess,urllib.request,json
+          anchor=b"str_starts_with($quote['resource_id'],'moment:love-')"
+          replacement=b"("+anchor+b"||str_starts_with($quote['resource_id'],'moment:friends-'))"
+          def patch(data):
+              lines=data.splitlines(keepends=True)
+              found=[i for i,line in enumerate(lines) if b"$quote['sale_ready']=" in line]
+              assert len(found)==1,'GUARD_NOT_UNIQUE'
+              i=found[0];line=lines[i]
+              assert b"FULFILLMENT_NOT_CONNECTED" in line and b"moment:wedding-" in line,'GUARD_UNEXPECTED'
+              if replacement in line:return data
+              assert line.count(anchor)==1 and b"moment:friends-" not in line,'ANCHOR_UNEXPECTED'
+              lines[i]=line.replace(anchor,replacement,1)
+              return b''.join(lines)
+          def lint(data):
+              with tempfile.NamedTemporaryFile(suffix='.php') as f:
+                  f.write(data);f.flush()
+                  subprocess.run(['php','-l',f.name],check=True,stdout=subprocess.DEVNULL)
+          source=pathlib.Path('account-service/private/store.php').read_bytes()
+          assert patch(source)==source,'REPOSITORY_PATCH_MISSING'
+          lint(source)
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=45) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')
+              target=home+'/private/numi-account-20261031/store.php'
+              def read(path):
+                  b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+              def put(path,data):
+                  f.storbinary('STOR '+path,io.BytesIO(data))
+                  assert read(path)==data,'READBACK_FAILED'
+              original=read(target);desired=patch(original);lint(desired)
+              if desired==original:
+                  print('FRIENDS_CHECKOUT_ALREADY_ENABLED');raise SystemExit(0)
+              stamp=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
+              backup=home+'/private/numi-friends-checkout-backup-'+stamp+'.php'
+              stage=target+'.friends-stage-'+stamp
+              put(backup,original);put(stage,desired)
+              assert read(target)==original,'CONCURRENT_CHANGE'
+              installed=False
+              try:
+                  f.rename(stage,target);installed=True
+                  assert read(target)==desired,'LIVE_READBACK_FAILED'
+                  req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/moment/sales-status.php?check='+stamp,headers={'Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req,timeout=25) as res:status=json.load(res)
+                  assert status.get('ok') is True and status.get('friends25') is True,'SALES_STATUS_FAILED'
+                  print('FRIENDS_CHECKOUT_GUARD_VERIFIED; only store.php guard changed; no payment or generation')
+              except BaseException:
+                  if installed:
+                      restore=target+'.friends-restore-'+stamp
+                      put(restore,original);f.rename(restore,target)
+                      assert read(target)==original,'ROLLBACK_FAILED'
+                  raise
+              finally:
+                  try:f.delete(stage)
+                  except ftplib.error_perm:pass
+          PY
