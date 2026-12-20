@@ -30,6 +30,7 @@ jobs:
               print('STORE_MATCH_MAIN',live==local)
               for label,data in [('LIVE',live),('REPO',local)]:
                   line=next((x for x in data.splitlines() if b"$quote['sale_ready']=" in x),b'')
+                  print(label,'SALE_READY_EXPRESSION',line.decode('utf-8'))
                   print(label,'GUARD_FOUND',bool(line),'FRIENDS_ALLOWED',b'moment:friends-' in line,
                         'LOVE_ALLOWED',b'moment:love-' in line,'DELEGATES_READY',b'$readyCheck' in line)
           PY
