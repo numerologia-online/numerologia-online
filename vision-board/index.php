@@ -104,7 +104,7 @@ const lessons=[
 ];
 const order=[4,0,1,2,3,5,6,7,8], blank=()=>data.map(d=>({pics:[],wish:'',tone:d[4][0],active:0}));let state=blank(),step=0,format='phone',design=0,moneyCode='',titles=true,busy=false,exportURL=null,exportFile=null,saveTimer=null,version=0;const key='numi-vision-2027-v2';const $=id=>document.getElementById(id),canvas=$('board'),ctx=canvas.getContext('2d');const current=()=>order[step];const font=(size,bold=false)=>(bold?'600 ':'')+size+'px system-ui, sans-serif';
 function message(t){$('status').textContent=t}
-function decode(src){return new Promise((ok,bad)=>{const a=new Image();a.onload=()=>ok(a);a.onerror=bad;a.src=src})}
+function decode(src){return new Promise((ok,bad)=>{const a=new Image();if(/^https?:\/\//.test(src))a.crossOrigin='anonymous';a.onload=()=>ok(a);a.onerror=bad;a.src=src})}
 function schedule(){clearTimeout(saveTimer);saveTimer=setTimeout(persist,250)}
 function persist(){try{const payload={state:state.map(a=>({...a,pics:a.pics.map(({img,...p})=>p)})),step,format,design,moneyCode,titles};localStorage.setItem(key,JSON.stringify(payload));$('draftStatus').textContent='Черновик сохранён на этом устройстве.'}catch(e){$('draftStatus').textContent='Не удалось сохранить черновик. Скачайте готовую карту перед выходом.'}}
 function clearExport(){version++;$('export').hidden=true;if(exportURL)URL.revokeObjectURL(exportURL);exportURL=null;exportFile=null;$('output').removeAttribute('src');$('download').removeAttribute('href')}
