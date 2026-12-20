@@ -26,6 +26,16 @@ jobs:
               path=f.pwd().rstrip('/')+'/private/numi-account-20261031/store.php'
               buf=io.BytesIO();f.retrbinary('RETR '+path,buf.write)
               live=buf.getvalue()
+              base=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              for marker in ['referrals-discounts.enabled']:
+                  try:
+                      f.size(base+marker)
+                      print('MARKER_PRESENT',marker,True)
+                  except ftplib.error_perm as e:
+                      if not str(e).startswith('550'):raise
+                      print('MARKER_PRESENT',marker,False)
+              core=io.BytesIO();f.retrbinary('RETR '+base+'core.php',core.write)
+              print('MOMENT_PRICES_100_49',b"$resource=momPaidResolve($input);$price=$club?4900:10000;" in core.getvalue())
               local=pathlib.Path('account-service/private/store.php').read_bytes()
               print('STORE_MATCH_MAIN',live==local)
               for label,data in [('LIVE',live),('REPO',local)]:
