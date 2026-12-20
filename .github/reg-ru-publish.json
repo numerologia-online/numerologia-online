@@ -1,9 +1,8 @@
 {
   "mode": "publish",
   "files": [
-    "account-service/private/moment-love-paid.php",
-    "moment/sales-status.php",
-    "moment/moment.js"
+    "app.js",
+    "personal-day-feature.js"
   ],
-  "note": "Publish friends category existing paid route and UI"
+  "note": "Publish current personal day calendar scripts only"
 }
