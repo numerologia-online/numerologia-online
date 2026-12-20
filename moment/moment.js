@@ -922,7 +922,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       const note=document.querySelector('.moment-preview-status');
       if(catalog){
         updateTopicLabels();
-        if(['love','money','self','future','home'].includes(active)&&!panel.hidden)renderQuestions();
+        if(['love','money','self','future','home','friends'].includes(active)&&!panel.hidden)renderQuestions();
       }
     }
   }
