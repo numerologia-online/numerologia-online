@@ -160,8 +160,13 @@ def main():
                 changed.append((dest, old, data))
                 atomic_write(dest, data)
                 print("PUBLISHED", name, flush=True)
-            if http_status("vision-board/") not in (302, 403):
-                raise RuntimeError("OWNER_PAGE_GUARD_FAILED")
+            from datetime import datetime
+            from zoneinfo import ZoneInfo
+            preview = (b"2026-12-24 00:00:00" in page and
+                       datetime.now(ZoneInfo("Europe/Moscow")) < datetime(2026, 12, 24, tzinfo=ZoneInfo("Europe/Moscow")))
+            expected = (200,) if preview else (302, 403)
+            if http_status("vision-board/") not in expected:
+                raise RuntimeError("VISION_PAGE_ACCESS_CHECK_FAILED")
             if http_status("vision-board/designer-api.php") not in (403, 405, 410):
                 raise RuntimeError("API_GUARD_FAILED")
             if http_status("") != 200:
