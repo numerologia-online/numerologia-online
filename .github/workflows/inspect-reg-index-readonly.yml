@@ -40,4 +40,15 @@ jobs:
                           print('FILE',folder,file,hashlib.sha256(data).hexdigest())
                           if file=='index.html': print('APP REFERENCES',re.findall(rb'[^"\s<>]*app\.js[^"\s<>]*',data)[:8])
                       except ftplib.error_perm as e: print('READ ERROR',folder,file,str(e))
+          import urllib.request
+          for domain in ['xn----8sbhhqijddjgdebdz2c2o.xn--p1ai','xn--c1adkkdfjbp1a4l.online']:
+              try:
+                  print('DNS',domain, socket.gethostbyname_ex(domain)[2], 'FTP_MATCH',host in socket.gethostbyname_ex(domain)[2])
+                  for path in ['', 'app.js?v=personal-day-20261220-2', 'personal-day-feature.js?v=calendar-tips-20261220-2']:
+                      req=urllib.request.Request('https://'+domain+'/'+path,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
+                      with urllib.request.urlopen(req,timeout=25) as response:
+                          data=response.read()
+                          print('PUBLIC',domain,path,response.status,response.url,hashlib.sha256(data).hexdigest(),response.headers.get('Server'))
+                          if not path: print('PUBLIC APP REFERENCES',re.findall(rb'[^"\\s<>]*app\\.js[^"\\s<>]*',data)[:8])
+              except Exception as e: print('PUBLIC ERROR',domain,str(e))
           PY
