@@ -4,6 +4,8 @@ require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
 naHeaders();
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
+// Temporary public preview until 24 December, Moscow time.
+if(time() >= (new DateTimeImmutable('2026-12-24 00:00:00',new DateTimeZone('Europe/Moscow')))->getTimestamp()) {
 try {
     $db=naDB();
     $account=naCurrent($db);
@@ -21,6 +23,7 @@ try {
         exit;
     }
 } catch (Throwable $e) {http_response_code(403);exit('Доступ закрыт.');}
+}
 header('Content-Type: text/html; charset=utf-8');
 ?>
 <!doctype html>
