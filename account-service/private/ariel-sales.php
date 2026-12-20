@@ -71,7 +71,7 @@ function arielPurchase(PDO $db,array $account,string $cid,int $step,int $expecte
     }
     $plan=arielPlan($db,$accountId);$price=arielPrice($plan);
     if(!$already&&$expected!==$price)throw new RuntimeException('REAL_PRICE_CHANGED');
-    if(!$already&&($bonus<0||$bonus>$price||($bonus>0&&!in_array($plan,['month','max'],true))))throw new RuntimeException('REAL_PRICE_CHANGED');
+    if(!$already&&($bonus<0||$bonus>$price))throw new RuntimeException('REAL_PRICE_CHANGED');
     if(!$already&&($bonus>nrAvailable($db,$accountId)||$price-$bonus>naRealWalletBalance($db,$accountId)))throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
     $GLOBALS['numi_ariel_internal']=['account'=>$accountId,'db'=>$db,'expected'=>$expected];
     try{
@@ -90,7 +90,7 @@ function nsSaleEnabled(): bool {
 }
 function nsSaleTariff(PDO $db,array $account): array {
     $plan=arielPlan($db,(string)$account['id']);
-    return ['plan'=>$plan,'price_kopeks'=>arielPrice($plan),'bonus_allowed'=>in_array($plan,['month','max'],true)];
+    return ['plan'=>$plan,'price_kopeks'=>arielPrice($plan),'bonus_allowed'=>true];
 }
 function nsSaleQuote(PDO $db,array $account): array {
     $t=nsSaleTariff($db,$account);
