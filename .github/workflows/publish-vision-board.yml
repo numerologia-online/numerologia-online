@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/scripts/publish-vision-board.py
       - vision-board/index.php
       - vision-board/designer-api.php
       - vision-board/photos/2027*.jpg
@@ -11,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: reg-ru-manual-publication
+  group: reg-ru-vision-board-publication
   cancel-in-progress: false
 jobs:
   publish:
@@ -21,7 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          ref: main
+          fetch-depth: 0
       - name: Validate PHP
         run: |
           php -l vision-board/index.php
@@ -31,78 +33,4 @@ jobs:
         env:
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
-        run: |
-          python3 -u - <<'PY'
-          import base64, ftplib, io, os, pathlib, re, ssl, subprocess, urllib.request, urllib.error
-          def source(path): return pathlib.Path(path).read_bytes()
-          def http(path):
-              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'+path,headers={'Cache-Control':'no-store'})
-              try:
-                  with urllib.request.urlopen(req,timeout=35) as r:return r.status
-              except urllib.error.HTTPError as e:return e.code
-          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=65) as f:
-              f.connect('server172.hosting.reg.ru',21)
-              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
-              f.prot_p();f.set_pasv(True)
-              home=f.pwd().rstrip('/')
-              root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
-              target=root+'vision-board/'
-              def read(path):
-                  b=io.BytesIO()
-                  try:f.retrbinary('RETR '+path,b.write)
-                  except ftplib.error_perm as e:
-                      if str(e).startswith('550'):return None
-                      raise
-                  return b.getvalue()
-              def write(path,data):
-                  f.storbinary('STOR '+path,io.BytesIO(data))
-                  assert read(path)==data,'FTP_READBACK_FAILED'
-              live_key_source=read(root+'redflag-ai-lab/style-test-api.php')
-              assert live_key_source,'KEY_SOURCE_MISSING'
-              keys=re.findall(rb"base64_decode[(]'([A-Za-z0-9+/=]+)',true[)]",live_key_source)
-              assert len(keys)==1 and len(base64.b64decode(keys[0],validate=True))>12,'KEY_SOURCE_INVALID'
-              api=source('vision-board/designer-api.php')
-              marker=b'__CLOUDRU_KEY_BASE64__'
-              assert api.count(marker)==1,'KEY_PLACEHOLDER_INVALID'
-              api=api.replace(marker,keys[0])
-              assert subprocess.run(['php','-l'],input=api,capture_output=True).returncode==0,'PHP_KEY_INJECTION_INVALID'
-              page=source('vision-board/index.php')
-              oldpage=read(target+'index.php')
-              baseline=subprocess.run(['git','show','HEAD^:vision-board/index.php'],capture_output=True)
-              assert oldpage==page or (baseline.returncode==0 and oldpage==baseline.stdout),'LIVE_PAGE_DIFFERS_FROM_BASELINE'
-              oldapi=read(target+'designer-api.php')
-              baseline_api=subprocess.run(['git','show','HEAD^:vision-board/designer-api.php'],capture_output=True)
-              assert oldapi is None or oldapi==api or (baseline_api.returncode==0 and oldapi==baseline_api.stdout.replace(marker,keys[0])),'EXISTING_API_DIFFERS_REVIEW_REQUIRED'
-              assert http('')==200,'HOMEPAGE_UNAVAILABLE'
-              photos=[f'photos/2027000{n}.jpg' for n in range(1,10)]+[f'photos/2027010{n}.jpg' for n in range(1,7)]+[f'photos/2027020{n}.jpg' for n in range(1,7)]+[f'photos/2027030{n}.jpg' for n in range(1,7)]+[f'photos/2027040{n}.jpg' for n in range(1,7)]+[f'photos/2027050{n}.jpg' for n in range(1,7)]+[f'photos/2027060{n}.jpg' for n in range(1,7)]+[f'photos/2027070{n}.jpg' for n in range(1,7)]
-              files=[(p,source('vision-board/'+p)) for p in photos]+[('designer-api.php',api),('index.php',page)]
-              changed=[]
-              try:
-                  for name,data in files:
-                      dest=target+name
-                      old=read(dest)
-                      if old==data:continue
-                      if name=='index.php':assert old==oldpage,'CONCURRENT_PAGE_EDIT'
-                      if old is not None:
-                          backup=home+'/private/numi-vision-'+os.environ['GITHUB_RUN_ID']+'-'+name.replace('/','-')
-                          write(backup,old)
-                      changed.append((dest,old))
-                      staged=dest+'.upload-'+os.environ['GITHUB_RUN_ID']
-                      write(staged,data)
-                      f.rename(staged,dest)
-                      assert read(dest)==data,'PUBLISHED_READBACK_FAILED'
-                      print('PUBLISHED',name,flush=True)
-                  assert http('vision-board/') in (302,403),'OWNER_PAGE_GUARD_FAILED'
-                  assert http('vision-board/designer-api.php') in (403,405,410),'API_GUARD_FAILED'
-                  assert http('')==200,'HOMEPAGE_POSTCHECK_FAILED'
-                  print('VISION_DESIGNER_PUBLISHED',flush=True)
-              except BaseException:
-                  for dest,old in reversed(changed):
-                      try:
-                          if old is None:
-                              if read(dest) is not None:f.delete(dest)
-                          else:write(dest,old)
-                          print('ROLLBACK_OK',flush=True)
-                      except BaseException:print('ROLLBACK_FAILED',flush=True)
-                  raise
-          PY
+        run: python3 -u .github/scripts/publish-vision-board.py
