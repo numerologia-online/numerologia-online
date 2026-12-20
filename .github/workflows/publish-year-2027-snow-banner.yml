@@ -1,0 +1,60 @@
+name: Publish snowy 2027 homepage banner
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-year-2027-snow-banner.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Back up and publish approved banner and homepage
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib,time
+          from urllib.request import Request,urlopen
+          root='www/xn--c1adkkdfjbp1a4l.online/'
+          names=('assets/year-2027-snow-banner.webp','index.html')
+          sources={n:pathlib.Path(n).read_bytes() for n in names}
+          assert b'year-2027-snow-banner.webp' in sources['index.html']
+          assert len(sources[names[0]])>10000 and sources[names[0]][:4]==b'RIFF'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=75) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/'
+              def read(path):
+                  b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+              for name in names:
+                  target=home+root+name
+                  try: old=read(target)
+                  except ftplib.error_perm as e:
+                      if not str(e).startswith('550') or name=='index.html':raise
+                      old=None
+                  if old==sources[name]:continue
+                  if old is not None:
+                      backup=home+'private/numi-2027-banner-'+os.environ['GITHUB_RUN_ID']+'-'+name.replace('/','-')
+                      f.storbinary('STOR '+backup,io.BytesIO(old))
+                      assert read(backup)==old
+                  staged=target+'.stage-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+staged,io.BytesIO(sources[name]))
+                  assert read(staged)==sources[name]
+                  if old is not None:assert read(target)==old,'CONCURRENT_EDIT '+name
+                  f.rename(staged,target)
+                  assert read(target)==sources[name]
+          for name in names:
+              url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'+name+'?verify='+str(time.time_ns())
+              with urlopen(Request(url,headers={'Cache-Control':'no-cache'}),timeout=40) as r:
+                  assert r.status==200 and hashlib.sha256(r.read()).digest()==hashlib.sha256(sources[name]).digest(), 'PUBLIC_MISMATCH '+name
+          print('SNOW_BANNER_AND_HOME_VERIFIED')
+          PY
