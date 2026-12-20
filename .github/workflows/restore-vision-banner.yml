@@ -1,0 +1,55 @@
+name: Restore original vision board banner on live homepage
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/restore-vision-banner.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore only the approved homepage file with backup and verification
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib,time
+          local=pathlib.Path('index.html').read_bytes()
+          assert b'vision-card-readable-20261216.webp' in local and b'numi-approved-vision-card-20261215' in local
+          assert os.environ.get('FTP_USER') and os.environ.get('FTP_PASSWORD')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+              target=home+'index.html'
+              original=io.BytesIO();f.retrbinary('RETR '+target,original.write)
+              old=original.getvalue()
+              if old==local:
+                  print('RESTORED_HOMEPAGE_ALREADY_LIVE');raise SystemExit(0)
+              assert len(old)>5000 and b'<html' in old.lower()
+              stamp=time.strftime('%Y%m%d-%H%M%S',time.gmtime())
+              backup=home+'private/vision-banner-home-backup-'+stamp+'.html'
+              f.storbinary('STOR '+backup,io.BytesIO(old))
+              staged=target+'.vision-restore-'+stamp
+              try:
+                  f.storbinary('STOR '+staged,io.BytesIO(local))
+                  check=io.BytesIO();f.retrbinary('RETR '+staged,check.write)
+                  assert check.getvalue()==local
+                  f.rename(staged,target)
+                  check=io.BytesIO();f.retrbinary('RETR '+target,check.write)
+                  assert check.getvalue()==local
+                  print('ORIGINAL_VISION_BANNER_RESTORED',hashlib.sha256(local).hexdigest())
+              except Exception:
+                  f.storbinary('STOR '+target,io.BytesIO(old))
+                  raise
+          PY
