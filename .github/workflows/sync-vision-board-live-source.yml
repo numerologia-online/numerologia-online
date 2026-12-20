@@ -41,6 +41,7 @@ jobs:
                   elif meta.get('type')=='dir':
                       assert name=='photos','UNEXPECTED_DIRECTORY '+name
                       for sub,entry in f.mlsd(root+'photos'):
+                          if sub in ('.','..'):continue
                           assert entry.get('type')=='file' and re.fullmatch(r'[0-9]{1,12}\.jpg',sub),'UNEXPECTED_PHOTO_ENTRY '+sub
                           files['photos/'+sub]=root+'photos/'+sub
               assert 'index.php' in files and len(files)>=2,'INCOMPLETE_SOURCE'
