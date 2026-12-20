@@ -367,7 +367,7 @@ function showQuestions(){
 }
 function updateMode(){
  const q=catalog.questions.find(x=>x.id===$('question').value);
- $('partner-fields').hidden=q?.mode!=='partner';
+ $('partner-fields').hidden=q?.mode!=='partner'&&q?.id!=='dates-001';
  $('event-date-fields').hidden=q?.mode!=='event';
  $('moment-question-fields').hidden=q?.mode==='event';
  if(q){
