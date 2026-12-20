@@ -27,10 +27,17 @@ jobs:
               ftp.auth()
               ftp.login(os.environ['USER'],os.environ['PASSWORD'])
               ftp.prot_p()
-              ftp.cwd('www/xn--c1adkkdfjbp1a4l.online')
-              buf=io.BytesIO()
-              ftp.retrbinary('RETR index.html',buf.write)
-              data=buf.getvalue()
-              print('FTP INDEX SHA256',hashlib.sha256(data).hexdigest())
-              print('APP REFERENCES',re.findall(rb'[^"\s<>]*app\.js[^"\s<>]*',data)[:8])
+              ftp.cwd('www')
+              names=ftp.nlst()
+              print('MATCHING DOMAINS', [n for n in names if 'xn--' in n or 'numerolog' in n.lower()])
+              for folder in ['xn--c1adkkdfjbp1a4l.online','xn----8sbhhqijddjgdebdz2c2o.xn--p1ai']:
+                  if folder not in [n.rsplit('/',1)[-1] for n in names]: continue
+                  for file in ['index.html','app.js','personal-day-feature.js']:
+                      buf=io.BytesIO()
+                      try:
+                          ftp.retrbinary('RETR '+folder+'/'+file,buf.write)
+                          data=buf.getvalue()
+                          print('FILE',folder,file,hashlib.sha256(data).hexdigest())
+                          if file=='index.html': print('APP REFERENCES',re.findall(rb'[^"\s<>]*app\.js[^"\s<>]*',data)[:8])
+                      except ftplib.error_perm as e: print('READ ERROR',folder,file,str(e))
           PY
