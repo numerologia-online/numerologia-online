@@ -1,4 +1,4 @@
-name: Inspect REG.RU index checksum
+name: Verify public calendar release
 on:
   push:
     branches: [main]
@@ -6,49 +6,35 @@ on:
 permissions:
   contents: read
 jobs:
-  inspect:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Read index checksum only
-        env:
-          HOST: ${{ secrets.REG_FTP_HOST }}
-          USER: ${{ secrets.REG_FTP_USER }}
-          PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare public files with repository
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,os,socket,re,hashlib,io
-          host=os.environ['HOST'].strip()
-          socket.inet_aton(host)
-          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
-          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
-          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20) as ftp:
-              ftp.connect(ptr,21)
-              ftp.auth()
-              ftp.login(os.environ['USER'],os.environ['PASSWORD'])
-              ftp.prot_p()
-              ftp.cwd('www')
-              names=ftp.nlst()
-              print('MATCHING DOMAINS', [n for n in names if 'xn--' in n or 'numerolog' in n.lower()])
-              for folder in ['xn--c1adkkdfjbp1a4l.online','xn----8sbhhqijddjgdebdz2c2o.xn--p1ai']:
-                  if folder not in [n.rsplit('/',1)[-1] for n in names]: continue
-                  for file in ['index.html','app.js','personal-day-feature.js']:
-                      buf=io.BytesIO()
-                      try:
-                          ftp.retrbinary('RETR '+folder+'/'+file,buf.write)
-                          data=buf.getvalue()
-                          print('FILE',folder,file,hashlib.sha256(data).hexdigest())
-                          if file=='index.html': print('APP REFERENCES',re.findall(rb'[^"\s<>]*app\.js[^"\s<>]*',data)[:8])
-                      except ftplib.error_perm as e: print('READ ERROR',folder,file,str(e))
-          import urllib.request
-          for domain in ['xn----8sbhhqijddjgdebdz2c2o.xn--p1ai','xn--c1adkkdfjbp1a4l.online']:
-              try:
-                  print('DNS',domain, socket.gethostbyname_ex(domain)[2], 'FTP_MATCH',host in socket.gethostbyname_ex(domain)[2])
-                  for path in ['', 'app.js?v=personal-day-20261220-2', 'personal-day-feature.js?v=calendar-tips-20261220-2']:
-                      req=urllib.request.Request('https://'+domain+'/'+path,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
-                      with urllib.request.urlopen(req,timeout=25) as response:
-                          data=response.read()
-                          print('PUBLIC',domain,path,response.status,response.url,hashlib.sha256(data).hexdigest(),response.headers.get('Server'))
-                          if not path: print('PUBLIC APP REFERENCES',re.findall(rb'[^"\\s<>]*app\\.js[^"\\s<>]*',data)[:8])
-              except Exception as e: print('PUBLIC ERROR',domain,str(e))
+          import urllib.request, pathlib, hashlib, re
+          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=30) as r:
+                  b=r.read()
+                  print('HTTP',path or '/',r.status,'CACHE',r.headers.get('Cache-Control'))
+                  return b
+          page=get('?audit=calendar-20261220-2').decode()
+          app=re.search(r'app[.]js[?][^" ]+',page).group()
+          print('APP REF',app)
+          ab=get(app)
+          feature=re.search(r'personal-day-feature[.]js[?][^" ]+',ab.decode()).group()
+          print('FEATURE REF',feature)
+          fb=get(feature)
+          for name,data in [('app.js',ab),('personal-day-feature.js',fb)]:
+              same=data==pathlib.Path(name).read_bytes()
+              print('MATCH',name,same,hashlib.sha256(data).hexdigest())
+              if not same: raise SystemExit('Public file differs from repository')
+          for marker in ['День обновления и новых начинаний','День избавления от лишнего','tips[label]','realMonthCalendar']:
+              print('MARKER',marker,marker in fb.decode())
+              if marker not in fb.decode(): raise SystemExit('Calendar marker missing')
           PY
