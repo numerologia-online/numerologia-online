@@ -1,0 +1,42 @@
+name: Audit personal day public cache
+on:
+  push:
+    branches: [audit/topups-20261220-readonly]
+    paths: [.github/workflows/audit-personal-day-cache-readonly.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c39bc4839ac97aef82430890d8e84c8356ff6a16
+          persist-credentials: false
+      - name: Inspect public responses
+        run: |
+          python3 - <<'PY'
+          import urllib.request, hashlib, pathlib, re
+          base = 'https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+          def fetch(path, fresh=False):
+              headers = {'User-Agent':'PersonalDayCacheAudit/1.0','Accept-Encoding':'identity'}
+              if fresh: headers['Cache-Control']='no-cache'
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(base+path, headers=headers), timeout=35) as r:
+                      data=r.read()
+                      print('URL',path or '/', 'fresh',fresh,'status',r.status,'final',r.url)
+                      print('HEADERS', {k:r.headers.get(k) for k in ['Cache-Control','Expires','ETag','Age','Last-Modified','Vary','Content-Type']})
+                      print('SHA256',hashlib.sha256(data).hexdigest())
+                      return data
+              except Exception as e:
+                  print('FETCH ERROR',path,str(e))
+                  return b''
+          page=fetch('')
+          print('APP REFERENCES',re.findall(rb'[^"\s<>]*app\.js[^"\s<>]*',page)[:8])
+          for name,query in [('app.js','v=pdf-page-count-20261215'),('personal-day-feature.js','v=calendar-tips-20261220')]:
+              local=pathlib.Path(name).read_bytes()
+              print('EXPECTED',name,hashlib.sha256(local).hexdigest())
+              for path,fresh in [(name+'?'+query,False),(name+'?'+query,True),(name+'?audit=20261220-1812',True),(name,False)]:
+                  body=fetch(path,fresh)
+                  print('MATCH',name,body==local)
+          PY
