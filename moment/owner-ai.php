@@ -39,6 +39,21 @@ try{
     $moment=$body['moment']??null;
     if($moment!==null&&$moment!==''&&(!is_string($moment)||!preg_match('/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/D',$moment)))
         omReply(400,['ok'=>false,'error'=>'INVALID_MOMENT']);
+    if(($q['category']??null)==='dates'){
+        if(!is_string($moment)||!omDate(substr($moment,0,10)))omReply(400,['ok'=>false,'error'=>'EVENT_DATE_REQUIRED']);
+        $asOf=substr($moment,0,10);
+        if($birth>$asOf||($id==='dates-001'&&(!omDate($other)||$other>$asOf)))omReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
+        require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
+        $data=['вопрос'=>$q['title'],'расчетная_дата'=>$asOf,'личный_день'=>momWorkPeriods($birth,$asOf)['day']];
+        if($id==='dates-001')$data['личный_день_партнера']=momWorkPeriods($other,$asOf)['day'];
+        $system=<<<'PROMPT'
+Ты опытный нумеролог. Отвечай на конкретный вопрос о выбранной дате события, обращаясь на «ты». Начинай сразу с содержательного ответа. Сервер уже передал рассчитанное число личного дня 1–9. Не пересчитывай и не придумывай отсутствующие показатели. Учитывай назначение показателя и смысл конкретного вопроса. Если переданы числа обоих партнеров, учитывай оба. В первом абзаце ответь и объясни причины, во втором дай конкретный следующий шаг и объясни, почему он уместен в выбранный день. Не превращай ответ в общий портрет человека. Оцени только выбранную дату, не предлагай другие даты. Нумерологическая интерпретация не гарантирует событий, дохода или надежности сделки. При существенных денежных или юридических рисках не заменяй проверку фактов нумерологией. Два содержательных абзаца, ориентир 1000–1500 знаков, без приветствий, заголовков, списков, длинных тире, двоеточий, упоминаний ИИ, чисел расчёта, названий точек, энергий, арканов и названий личных периодов. Календарные даты разрешены. Верни только готовый клиентский ответ.
+PROMPT;
+        if(function_exists('set_time_limit'))@set_time_limit(125);
+        $answer=niCloudCall([['role'=>'system','content'=>$system],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview','momLoveValidate');
+        header('X-Numi-Moment-AI: gemini');
+        omReply(200,['ok'=>true,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview','question_id'=>$id,'question'=>$q['title'],'answer'=>$answer]);
+    }
     if(($q['category']??null)==='men'&&($q['mode']??null)==='partner'){
         // Keep the existing owner and origin checks above. Only the Love category changes provider.
         if($moment!==null&&$moment!==''&&!omDate(substr($moment,0,10)))
