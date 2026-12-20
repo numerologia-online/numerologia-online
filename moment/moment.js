@@ -78,12 +78,13 @@
   const walletClientUrl='/wallet-client.js?v=repeat-purchase-20261206';
   let menSaleIds=new Set();
   let familySaleIds=new Set();
+  let friends25Sales=false;
   let choice25Sales=false;
   let work25Sales=false;
   function updateTopicLabels(){
     for(const group of grid.querySelectorAll('.moment-topic-group')){
-      const available=((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='home'&&home25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
-      const pending=['love','money','self','future','home','men','family','work','choice'].includes(group.dataset.category)&&!salesChecked;
+      const available=(group.dataset.category==='friends'&&friends25Sales)||((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='home'&&home25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
+      const pending=['love','money','self','future','home','men','family','friends','work','choice'].includes(group.dataset.category)&&!salesChecked;
       const moneyTest=ownerMode&&group.dataset.category==='money';
       group.classList.toggle('is-available',available);
       group.classList.toggle('is-unavailable',!available&&!pending);
@@ -808,7 +809,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       }else if((q.category==='men'&&!ownerMode&&!menSaleIds.has(q.id))||(q.category==='family'&&!ownerMode&&!familySaleIds.has(q.id))){
         b.addEventListener('click',()=>showComingSoon(q.title));
         list.append(b);
-      }else if(((q.category==='friends'&&ownerMode)||(q.category==='love'&&(ownerMode||loveSales))||(q.category==='men'&&(ownerMode||menSaleIds.has(q.id)))||(q.category==='family'&&(ownerMode||familySaleIds.has(q.id)))) && q.mode==='partner'){
+      }else if(((q.category==='friends'&&(ownerMode||friends25Sales))||(q.category==='love'&&(ownerMode||loveSales))||(q.category==='men'&&(ownerMode||menSaleIds.has(q.id)))||(q.category==='family'&&(ownerMode||familySaleIds.has(q.id)))) && q.mode==='partner'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');
         body.hidden=true;
@@ -894,6 +895,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     try{
       const status=await catalogJson('./sales-status.php',{cache:'no-store',credentials:'same-origin'});
       loveSales=status?.ok===true&&status?.love===true;
+      friends25Sales=status?.ok===true&&status?.friends25===true;
       menSaleIds=new Set(status?.ok===true&&Array.isArray(status.men_ids)?status.men_ids:[]);
       familySaleIds=new Set(status?.ok===true&&Array.isArray(status.family_ids)?status.family_ids:[]);
       choice25Sales=status?.ok===true&&status?.choice25===true;
@@ -908,6 +910,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       if(catalogStatus)catalogStatus.hidden=true;
     }catch(_){
       salesCheckFailed=true;
+      friends25Sales=false;
       menSaleIds=new Set();
       familySaleIds=new Set();
       choice25Sales=false;
