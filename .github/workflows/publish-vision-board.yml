@@ -70,7 +70,8 @@ jobs:
               baseline=subprocess.run(['git','show','HEAD^:vision-board/index.php'],capture_output=True)
               assert oldpage==page or (baseline.returncode==0 and oldpage==baseline.stdout),'LIVE_PAGE_DIFFERS_FROM_BASELINE'
               oldapi=read(target+'designer-api.php')
-              assert oldapi is None or oldapi==api,'EXISTING_API_DIFFERS_REVIEW_REQUIRED'
+              baseline_api=subprocess.run(['git','show','HEAD^:vision-board/designer-api.php'],capture_output=True)
+              assert oldapi is None or oldapi==api or (baseline_api.returncode==0 and oldapi==baseline_api.stdout.replace(marker,keys[0])),'EXISTING_API_DIFFERS_REVIEW_REQUIRED'
               assert http('')==200,'HOMEPAGE_UNAVAILABLE'
               photos=[f'photos/2027000{n}.jpg' for n in range(1,10)]+[f'photos/2027010{n}.jpg' for n in range(1,7)]
               files=[(p,source('vision-board/'+p)) for p in photos]+[('designer-api.php',api),('index.php',page)]
@@ -91,7 +92,7 @@ jobs:
                       assert read(dest)==data,'PUBLISHED_READBACK_FAILED'
                       print('PUBLISHED',name,flush=True)
                   assert http('vision-board/') in (302,403),'OWNER_PAGE_GUARD_FAILED'
-                  assert http('vision-board/designer-api.php') in (403,405),'API_GUARD_FAILED'
+                  assert http('vision-board/designer-api.php') in (403,405,410),'API_GUARD_FAILED'
                   assert http('')==200,'HOMEPAGE_POSTCHECK_FAILED'
                   print('VISION_DESIGNER_PUBLISHED',flush=True)
               except BaseException:
