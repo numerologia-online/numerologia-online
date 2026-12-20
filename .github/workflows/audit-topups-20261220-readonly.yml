@@ -21,7 +21,7 @@ jobs:
           key=os.environ.get('API_KEY','').strip()
           if not re.fullmatch(r'[0-9]+',shop) or not re.fullmatch(r'live_[A-Za-z0-9_-]{12,480}',key):
               raise SystemExit('LIVE_CREDENTIALS_UNAVAILABLE')
-          start='2026-12-19T20:00:00Z'
+          start='2026-12-18T20:00:00Z'
           end='2026-12-20T20:00:00Z'
           params={'created_at.gte':start,'created_at.lt':end,'limit':100}
           auth=base64.b64encode((shop+':'+key).encode()).decode()
@@ -38,6 +38,7 @@ jobs:
               for p in data.get('items',[]):
                   if p.get('test') is not False: continue
                   meta=p.get('metadata') or {}
+                  if p.get('status')!='succeeded' or not ('2026-12-19T20:00:00' <= (p.get('captured_at') or '') < '2026-12-20T20:00:00'): continue
                   if not meta.get('numi_real_wallet_topup'): continue
                   status=p.get('status') if p.get('status') in ['succeeded','pending','canceled','waiting_for_capture'] else 'other'
                   counts[status]+=1
@@ -48,8 +49,8 @@ jobs:
               params['cursor']=cursor
           else:
               raise SystemExit('PAGINATION_INCOMPLETE')
-          print('SAMARA_CREATED_DATE 2026-12-20')
-          print('REAL_TOPUP_COUNT',sum(counts.values()))
+          print('SAMARA_CAPTURED_DATE 2026-12-20')
+          print('REAL_CAPTURED_TOPUP_COUNT',sum(counts.values()))
           for status in sorted(counts): print('STATUS',status,'COUNT',counts[status],'RUB',sums[status])
           print('READ_ONLY_PROVIDER_TOTALS_NO_SITE_LEDGER')
           PY
