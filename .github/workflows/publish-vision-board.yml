@@ -1,0 +1,64 @@
+name: Publish existing vision board only
+on:
+  push:
+    branches: [main]
+    paths:
+      - vision-board/index.php
+      - .github/workflows/publish-vision-board.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'numerologia-online/numerologia-online'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PHP source
+        run: php -l vision-board/index.php
+      - name: Back up, upload, verify and roll back on error
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,hashlib,time
+          local=pathlib.Path('vision-board/index.php').read_bytes()
+          assert len(local)>5000 and b'masterclassIntro' in local and b'function render()' in local
+          assert os.environ.get('FTP_USER') and os.environ.get('FTP_PASSWORD'), 'FTP credentials missing'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              remote=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/index.php'
+              old=io.BytesIO()
+              f.retrbinary('RETR '+remote,old.write)
+              previous=old.getvalue()
+              assert len(previous)>5000 and b'<?php' in previous, 'Unexpected live source; stop without changes'
+              assert b'vision-board' in remote.encode()
+              stamp=time.strftime('%Y%m%d-%H%M%S',time.gmtime())
+              backup=remote+'.backup-'+stamp
+              f.storbinary('STOR '+backup,io.BytesIO(previous))
+              temp=remote+'.upload-'+stamp
+              try:
+                  f.storbinary('STOR '+temp,io.BytesIO(local))
+                  uploaded=io.BytesIO();f.retrbinary('RETR '+temp,uploaded.write)
+                  assert uploaded.getvalue()==local, 'Staged file mismatch'
+                  f.rename(temp,remote)
+                  live=io.BytesIO();f.retrbinary('RETR '+remote,live.write)
+                  assert live.getvalue()==local, 'Published file mismatch'
+                  print('VISION_BOARD_PUBLISHED_AND_VERIFIED',hashlib.sha256(local).hexdigest())
+                  print('REMOTE_BACKUP',backup)
+              except Exception:
+                  try:
+                      f.storbinary('STOR '+remote,io.BytesIO(previous))
+                      print('PREVIOUS_LIVE_SOURCE_RESTORED')
+                  finally:
+                      try:f.delete(temp)
+                      except ftplib.all_errors:pass
+                  raise
+          PY
