@@ -1183,16 +1183,13 @@ document.addEventListener("DOMContentLoaded",()=>{
 })();
 </script>
 <script id="vision-board-owner-card">
-(async function(){
+(function(){
   try {
-    const r=await fetch('/moment/owner-ai.php',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
-    if(!r.ok)return;
-    const v=await r.json();if(v.ok!==true||v.owner!==true)return;
     const day=document.querySelector('.products [data-open-personal-day]');
     if(!day||document.getElementById('vision-board-card'))return;
     const a=document.createElement('a');a.id='vision-board-card';a.className='product-card';a.href='/vision-board/index.php';
     a.style.background='linear-gradient(125deg,#d9e3ce,#f3e7d2)';a.style.color='#263e34';
-    a.innerHTML='<span class="product-title">Карта желаний 2027</span><span class="product-subtitle">Создай свою карту · предпросмотр владельца</span><span class="product-arrow" aria-hidden="true">→</span>';
+    a.innerHTML='<span class="product-title">Карта желаний 2027</span><span class="product-subtitle">Создай свою карту · в подписке от 490 ₽</span><span class="product-arrow" aria-hidden="true">→</span>';
     day.after(a);
   } catch (_) {}
 })();
