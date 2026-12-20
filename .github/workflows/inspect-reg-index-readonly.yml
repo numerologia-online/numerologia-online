@@ -1,0 +1,36 @@
+name: Inspect REG.RU index checksum
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/inspect-reg-index-readonly.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read index checksum only
+        env:
+          HOST: ${{ secrets.REG_FTP_HOST }}
+          USER: ${{ secrets.REG_FTP_USER }}
+          PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,os,socket,re,hashlib,io
+          host=os.environ['HOST'].strip()
+          socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20) as ftp:
+              ftp.connect(ptr,21)
+              ftp.auth()
+              ftp.login(os.environ['USER'],os.environ['PASSWORD'])
+              ftp.prot_p()
+              ftp.cwd('www/xn--c1adkkdfjbp1a4l.online')
+              buf=io.BytesIO()
+              ftp.retrbinary('RETR index.html',buf.write)
+              data=buf.getvalue()
+              print('FTP INDEX SHA256',hashlib.sha256(data).hexdigest())
+              print('APP REFERENCES',re.findall(rb'[^"\s<>]*app\.js[^"\s<>]*',data)[:8])
+          PY
