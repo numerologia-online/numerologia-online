@@ -815,7 +815,17 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);
         b.setAttribute('aria-expanded','false');
-        b.addEventListener('click',()=>{void toggleLoveAnswer(q,item,body,b);});
+        b.addEventListener('click',()=>{
+          if(q.category!=='friends'){void toggleLoveAnswer(q,item,body,b);return;}
+          const top=b.getBoundingClientRect().top;
+          void toggleLoveAnswer(q,item,body,b);
+          const keepQuestion=()=>{
+            if(!b.isConnected)return;
+            const delta=b.getBoundingClientRect().top-top;
+            if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+          };
+          keepQuestion();requestAnimationFrame(keepQuestion);
+        });
         item.append(b,body);
         list.append(item);
       }else{
