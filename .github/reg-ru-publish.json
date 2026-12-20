@@ -9,7 +9,7 @@
     "index.html": {
       "before": "app.js?v=pdf-page-count-20261215",
       "after": "app.js?v=personal-day-20261220-2",
-      "expected_sha256": "20435ca509ae44f4aff1bc3cea6376bcc25979ef3cf82dd4e06325672f701"
+      "expected_sha256": "20435ca509ae44f4aff1bc3cea6374376bcc25979ef3cf82dd4e06325672f701"
     }
   },
   "note": "Publish scripts and update only the app cache key in the live index"
