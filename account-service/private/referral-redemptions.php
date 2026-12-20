@@ -9,7 +9,7 @@ require_once __DIR__.'/referrals.php';
 require_once __DIR__.'/club-plans.php';
 
 /** Bonus discounts are only for questions and reports, never subscriptions. */
-const NR_BONUS_PRODUCTS=['year_full','life_full','compatibility_full','child_full_v1','redflag_question','moment_question'];
+const NR_BONUS_PRODUCTS=['year_full','life_full','compatibility_full','child_full_v1','redflag_question','moment_question','ariel_question'];
 
 /** A new, settled Club payment grants one separate bonus award. The order id
  * is the idempotency key. A refunded order stops contributing to the balance. */
