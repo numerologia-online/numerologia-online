@@ -7,8 +7,8 @@ header('X-Robots-Tag: noindex, nofollow');
 try {
     $db=naDB();
     $account=naCurrent($db);
-    $allowed=false;
-    if($account!==null && naCatalogHasAccess($db,$account,'club_month','club')){
+    $allowed=$account!==null && naTestOwner($account);
+    if(!$allowed && $account!==null && naCatalogHasAccess($db,$account,'club_month','club')){
         $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
         $stmt=$db->prepare("SELECT 1 FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id WHERE e.account_id=? AND e.product_code='club_month' AND e.resource_id='club' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.status='paid' AND o.verified_at IS NOT NULL AND o.amount_kopeks IN (100,49000,99000) $providerOnly LIMIT 1");
         $stmt->execute([$account['id']]);
