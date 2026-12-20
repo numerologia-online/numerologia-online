@@ -1,0 +1,74 @@
+name: Publish Ariel bonus eligibility fix
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-ariel-bonus-fix.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch only approved bonus rules with backup and rollback
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,pathlib,tempfile,subprocess
+          patches={
+            'ariel-sales.php':[
+              ("||($bonus>0&&!in_array($plan,['month','max'],true))",""),
+              ("'bonus_allowed'=>in_array($plan,['month','max'],true)","'bonus_allowed'=>true")],
+            'referral-redemptions.php':[
+              ("'redflag_question','moment_question'];","'redflag_question','moment_question','ariel_question'];")]
+          }
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as ftp:
+              ftp.connect('server172.hosting.reg.ru',21)
+              ftp.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              ftp.prot_p()
+              root=ftp.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              def read(p):
+                  b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
+              def put(p,d):
+                  ftp.storbinary('STOR '+p,io.BytesIO(d));assert read(p)==d
+              before={p:read(root+p) for p in patches}
+              after={}
+              for p,edits in patches.items():
+                  s=before[p].decode()
+                  for old,new in edits:
+                      if old in s:
+                          assert s.count(old)==1,'AMBIGUOUS_PATCH '+p
+                          s=s.replace(old,new,1)
+                      elif new and new in s: pass
+                      elif not new and "($bonus<0||$bonus>$price)" in s: pass
+                      elif p=='referral-redemptions.php' and "'ariel_question'" in s.split('const NR_BONUS_PRODUCTS=',1)[1].split(';',1)[0]: pass
+                      else: raise RuntimeError('LIVE_RULE_DIFFERS '+p)
+                  with tempfile.NamedTemporaryFile(suffix='.php') as tmp:
+                      tmp.write(s.encode());tmp.flush()
+                      subprocess.run(['php','-l',tmp.name],check=True)
+                  after[p]=s.encode()
+              tag=os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+              changed=[]
+              try:
+                  for p in patches:
+                      if before[p]==after[p]:continue
+                      put(root+p+'.backup-'+tag,before[p])
+                      put(root+p+'.stage-'+tag,after[p])
+                  for p in patches:
+                      if before[p]==after[p]:continue
+                      assert read(root+p)==before[p],'CONCURRENT_CHANGE'
+                      ftp.rename(root+p+'.stage-'+tag,root+p)
+                      changed.append(p)
+                      assert read(root+p)==after[p]
+                  print('ARIEL_BONUS_RULES_PUBLISHED')
+              except Exception:
+                  for p in reversed(changed):put(root+p,before[p])
+                  raise
+          PY
