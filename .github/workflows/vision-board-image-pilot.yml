@@ -28,7 +28,7 @@ jobs:
               path=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/redflag-ai-lab/style-test-api.php'
               buf=io.BytesIO()
               f.retrbinary('RETR '+path,buf.write)
-          matches=re.findall(rb"base64_decode\\('([A-Za-z0-9+/=]+)',true\\)",buf.getvalue())
+          matches=re.findall(rb"base64_decode[(]'([A-Za-z0-9+/=]+)',true[)]",buf.getvalue())
           assert len(matches)==1,'KEY_LOCATION_UNRECOGNIZED'
           key=base64.b64decode(matches[0],validate=True).decode()
           assert len(key)>12,'KEY_INVALID'
