@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Validate owner preview
         run: |
           php -l account-service/private/moment-friends25.php
@@ -55,8 +57,14 @@ jobs:
                       if not str(e).startswith('550'):raise
                       live=None
                   if live is not None and live!=data:
-                      raise RuntimeError('LIVE_CONFLICT '+dest)
-                  if live is None:f.storbinary('STOR '+path,io.BytesIO(data))
+                      # Allow only the original owner-preview engine to be updated.
+                      # Unrelated live changes remain protected from overwrite.
+                      if src!='account-service/private/moment-friends25.php':
+                          raise RuntimeError('LIVE_CONFLICT '+dest)
+                      import subprocess
+                      original=subprocess.check_output(['git','show','1bf426c69a9039be2ff79d00911a39117cfdc947:'+src])
+                      if live!=original:raise RuntimeError('LIVE_CONFLICT '+dest)
+                  if live!=data:f.storbinary('STOR '+path,io.BytesIO(data))
                   assert read(path)==data
                   print('VERIFIED',dest)
           PY
