@@ -1,0 +1,55 @@
+name: Read-only wallet topups audit 2026-12-20
+on:
+  push:
+    branches: [audit/topups-20261220-readonly]
+    paths: [.github/workflows/audit-topups-20261220-readonly.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Read YooKassa topup totals without payment writes
+        env:
+          SHOP_ID: ${{ secrets.NUMI_YOOKASSA_LIVE_SHOP_ID }}
+          API_KEY: ${{ secrets.NUMI_YOOKASSA_LIVE_SECRET_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,re,json,base64,datetime,urllib.request,urllib.parse,urllib.error,decimal,collections
+          shop=os.environ.get('SHOP_ID','').strip() or '1515851'
+          key=os.environ.get('API_KEY','').strip()
+          if not re.fullmatch(r'[0-9]+',shop) or not re.fullmatch(r'live_[A-Za-z0-9_-]{12,480}',key):
+              raise SystemExit('LIVE_CREDENTIALS_UNAVAILABLE')
+          start='2026-12-19T20:00:00Z'
+          end='2026-12-20T20:00:00Z'
+          params={'created_at.gte':start,'created_at.lt':end,'limit':100}
+          auth=base64.b64encode((shop+':'+key).encode()).decode()
+          counts=collections.Counter()
+          sums=collections.defaultdict(decimal.Decimal)
+          for page in range(100):
+              req=urllib.request.Request('https://api.yookassa.ru/v3/payments?'+urllib.parse.urlencode(params),headers={'Authorization':'Basic '+auth},method='GET')
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as res: data=json.load(res)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit('PROVIDER_HTTP_'+str(e.code))
+              except Exception:
+                  raise SystemExit('PROVIDER_READ_FAILED')
+              for p in data.get('items',[]):
+                  if p.get('test') is not False: continue
+                  meta=p.get('metadata') or {}
+                  if not meta.get('numi_real_wallet_topup'): continue
+                  status=p.get('status') if p.get('status') in ['succeeded','pending','canceled','waiting_for_capture'] else 'other'
+                  counts[status]+=1
+                  if (p.get('amount') or {}).get('currency')=='RUB':
+                      sums[status]+=decimal.Decimal(p['amount']['value'])
+              cursor=data.get('next_cursor')
+              if not cursor: break
+              params['cursor']=cursor
+          else:
+              raise SystemExit('PAGINATION_INCOMPLETE')
+          print('SAMARA_CREATED_DATE 2026-12-20')
+          print('REAL_TOPUP_COUNT',sum(counts.values()))
+          for status in sorted(counts): print('STATUS',status,'COUNT',counts[status],'RUB',sums[status])
+          print('READ_ONLY_PROVIDER_TOTALS_NO_SITE_LEDGER')
+          PY
