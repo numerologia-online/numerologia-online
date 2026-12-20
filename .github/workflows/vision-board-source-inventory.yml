@@ -1,0 +1,39 @@
+name: Inventory live vision board source
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/vision-board-source-inventory.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: List only vision board paths and sizes
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,os,posixpath
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=45) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board'
+              seen=set()
+              def walk(folder,depth=0):
+                  if depth>5 or folder in seen: return
+                  seen.add(folder)
+                  for name,meta in f.mlsd(folder):
+                      if name in ('.','..'):continue
+                      path=posixpath.join(folder,name)
+                      rel=path[len(root):].lstrip('/')
+                      typ=meta.get('type','?')
+                      print('ENTRY',typ,rel,'SIZE',meta.get('size','?'),flush=True)
+                      if typ=='dir':walk(path,depth+1)
+              walk(root)
+          PY
