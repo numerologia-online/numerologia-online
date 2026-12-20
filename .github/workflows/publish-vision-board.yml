@@ -1,9 +1,10 @@
-name: Publish existing vision board only
+name: Publish vision board and its image library
 on:
   push:
     branches: [main]
     paths:
       - vision-board/index.php
+      - vision-board/photos/2027000*.jpg
       - .github/workflows/publish-vision-board.yml
   workflow_dispatch:
 permissions:
@@ -15,50 +16,63 @@ jobs:
   publish:
     if: github.repository == 'numerologia-online/numerologia-online'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Validate PHP source
-        run: php -l vision-board/index.php
-      - name: Back up, upload, verify and roll back on error
+      - name: Validate PHP and gallery references
+        run: |
+          php -l vision-board/index.php
+          python3 - <<'PY'
+          from pathlib import Path
+          page=Path('vision-board/index.php').read_text()
+          for n in range(1,10):
+              ident=f'2027000{n}'
+              assert f'[{ident},' in page
+              data=Path(f'vision-board/photos/{ident}.jpg').read_bytes()
+              assert 10000<len(data)<500000 and data[:3]==b'\xff\xd8\xff' and data[-2:]==b'\xff\xd9'
+          assert 'images.pexels.com/photos/12152877' not in page
+          assert "canvas.toBlob(" in page
+          PY
+      - name: Publish image files before page and verify
         env:
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
-          python3 - <<'PY'
+          python3 -u - <<'PY'
           import ftplib,ssl,io,os,pathlib,hashlib,time
-          local=pathlib.Path('vision-board/index.php').read_bytes()
-          assert len(local)>5000 and b'masterclassIntro' in local and b'function render()' in local
-          assert os.environ.get('FTP_USER') and os.environ.get('FTP_PASSWORD'), 'FTP credentials missing'
-          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+          from urllib.request import Request,urlopen
+          root='www/xn--c1adkkdfjbp1a4l.online/vision-board/'
+          photos=[f'photos/2027000{n}.jpg' for n in range(1,10)]
+          paths=photos+['index.php']
+          sources={p:pathlib.Path('vision-board',p).read_bytes() for p in paths}
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=75) as f:
               f.connect('server172.hosting.reg.ru',21)
               f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
               f.prot_p();f.set_pasv(True)
-              remote=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/index.php'
-              old=io.BytesIO()
-              f.retrbinary('RETR '+remote,old.write)
-              previous=old.getvalue()
-              assert len(previous)>5000 and b'<?php' in previous, 'Unexpected live source; stop without changes'
-              assert b'vision-board' in remote.encode()
-              stamp=time.strftime('%Y%m%d-%H%M%S',time.gmtime())
-              backup=remote+'.backup-'+stamp
-              f.storbinary('STOR '+backup,io.BytesIO(previous))
-              temp=remote+'.upload-'+stamp
-              try:
-                  f.storbinary('STOR '+temp,io.BytesIO(local))
-                  uploaded=io.BytesIO();f.retrbinary('RETR '+temp,uploaded.write)
-                  assert uploaded.getvalue()==local, 'Staged file mismatch'
-                  f.rename(temp,remote)
-                  live=io.BytesIO();f.retrbinary('RETR '+remote,live.write)
-                  assert live.getvalue()==local, 'Published file mismatch'
-                  print('VISION_BOARD_PUBLISHED_AND_VERIFIED',hashlib.sha256(local).hexdigest())
-                  print('REMOTE_BACKUP',backup)
-              except Exception:
-                  try:
-                      f.storbinary('STOR '+remote,io.BytesIO(previous))
-                      print('PREVIOUS_LIVE_SOURCE_RESTORED')
-                  finally:
-                      try:f.delete(temp)
-                      except ftplib.all_errors:pass
-                  raise
+              home=f.pwd().rstrip('/')+'/'
+              def read(path):
+                  b=io.BytesIO();f.retrbinary('RETR '+path,b.write);return b.getvalue()
+              for name in paths:
+                  target=home+root+name
+                  try: old=read(target)
+                  except ftplib.error_perm as e:
+                      if not str(e).startswith('550') or name=='index.php':raise
+                      old=None
+                  if old==sources[name]:continue
+                  if old is not None:
+                      backup=home+'private/numi-vision-'+os.environ['GITHUB_RUN_ID']+'-'+name.replace('/','-')
+                      f.storbinary('STOR '+backup,io.BytesIO(old))
+                      assert read(backup)==old
+                  staged=target+'.upload-'+os.environ['GITHUB_RUN_ID']
+                  f.storbinary('STOR '+staged,io.BytesIO(sources[name]))
+                  assert read(staged)==sources[name]
+                  if old is not None:assert read(target)==old,'CONCURRENT_EDIT '+name
+                  f.rename(staged,target)
+                  assert read(target)==sources[name]
+                  print('PUBLISHED',name,hashlib.sha256(sources[name]).hexdigest(),flush=True)
+          for name in photos:
+              url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/'+name+'?verify='+str(time.time_ns())
+              with urlopen(Request(url,headers={'Cache-Control':'no-cache'}),timeout=35) as response:
+                  assert response.status==200 and response.read()==sources[name],'PUBLIC_IMAGE_MISMATCH '+name
+          print('VISION_LIBRARY_VERIFIED',len(photos),flush=True)
           PY
