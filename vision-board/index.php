@@ -5,8 +5,21 @@ naHeaders();
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
 try {
-    $account=naCurrent(naDB());
-    if(!naTestOwner($account)){http_response_code(403);exit('Доступ закрыт.');}
+    $db=naDB();
+    $account=naCurrent($db);
+    $allowed=false;
+    if($account!==null && naCatalogHasAccess($db,$account,'club_month','club')){
+        $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
+        $stmt=$db->prepare("SELECT 1 FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id WHERE e.account_id=? AND e.product_code='club_month' AND e.resource_id='club' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.status='paid' AND o.verified_at IS NOT NULL AND o.amount_kopeks IN (49000,99000) $providerOnly LIMIT 1");
+        $stmt->execute([$account['id']]);
+        $allowed=(bool)$stmt->fetchColumn();
+    }
+    if(!$allowed){
+        http_response_code(403);
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карта желаний 2027</title><body style="background:#f6f1e8;color:#23483a;font:17px/1.5 system-ui;margin:0;padding:24px"><main style="max-width:480px;margin:40px auto;background:#fffdf9;border:1px solid #d9c9ad;border-radius:20px;padding:24px;text-align:center"><h1 style="font:32px Georgia">Карта желаний 2027</h1><p>Создание карты доступно с активной подпиской за 490 или 990 ₽ в месяц без дополнительной оплаты.</p><p>Оформи подписку или войди в личный кабинет, если она уже есть.</p><a href="/" style="display:block;background:#23483a;color:white;padding:14px;border-radius:12px;text-decoration:none">На главную · Личный кабинет</a></main></body></html>';
+        exit;
+    }
 } catch (Throwable $e) {http_response_code(403);exit('Доступ закрыт.');}
 header('Content-Type: text/html; charset=utf-8');
 ?>
