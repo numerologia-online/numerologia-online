@@ -41,7 +41,7 @@ const personalDay = ({ day, month, year }, date = new Date()) => {
   const lifePath = lifePathNumber({ day, month, year });
   const energy = reduce22(personalDayNumber + personalMonth + universalDay + day + currentMonth);
   const personalNumber = reduce31(lifePath + day + today + sumYearDigits(year));
-  return { energy, personalNumber };
+  return { energy, personalNumber, personalDayNumber };
 };
 
 // В старых банках энергии 1 ключи вида "1-1", в остальных — "1".
@@ -312,7 +312,13 @@ const realMonthCalendar = (birth, date = new Date()) => {
     cells.push(`<span class="personal-month-teaser-day personal-month-teaser-${status}" aria-label="${day}: ${esc(label)}" title="${esc(label)}">${day}</span>`);
     if(info){const key=info.status+"|"+info.label;if(!groups.has(key))groups.set(key,{label:info.label,status,days:[]});groups.get(key).days.push(day);}
   }
-  const descriptions=[...groups.values()].map(({label,status,days})=>`<div style="padding:10px 0;border-bottom:1px solid #e1e8df"><strong style="color:${status==="risk"?"#a14b40":status==="chance"?"#8b6a23":"#214b39"}">${esc(label)}</strong><p style="margin:5px 0 0">${days.join(", ")}</p></div>`).join("");
+  const tips={"Скажи ДА":"Будь открыта новым предложениям и возможностям. Не отказывайся от интересного только из-за страха перемен.","Для разговоров и признаний":"Инициируй важный разговор. Говори о своих чувствах и желаниях. Не держи всё в себе.","Дни риска":"Будь осторожна, перепроверяй информацию, не торопись с решениями и обещаниями.","Рука Бога. Это событие для тебя.":"Если что-то идёт не по плану, не спеши бороться с обстоятельствами. Отложи несрочное решение и попробуй понять, что скрывается за препятствиями.","Счастливое совпадение. Заметь его.":"Обращай внимание на неожиданные встречи, предложения и совпадения. Не упускай новые возможности.","Конфликты и необдуманные действия":"Не принимай решений на эмоциях. Избегай поспешных выводов и выяснения отношений.","Для смелых действий":"Сделай то, на что давно не могла решиться. Прояви инициативу и заяви о себе.","Риск физического перегруза":"Снизь нагрузку, выдели время на отдых и не игнорируй усталость.","Покупки и траты":"Избегай импульсивных покупок. Сравни цены и обдумай крупные расходы.","Обман, документы и решения на нервах":"Внимательно читай документы, проверяй условия и не подписывай ничего под давлением.","Для денег и покупок":"Займись финансовыми планами, обсуди условия сотрудничества и обдумай нужные покупки.","Для тишины и предчувствия":"Найди время для тишины и размышлений. Прислушайся к себе.","День обновления и новых начинаний":"Благоприятный день для стрижки, смены образа и начала чего-то нового. По нумерологической традиции его выбирают для стрижки, если хотят отрастить волосы.","День избавления от лишнего":"Не начинай ничего нового. Заверши старые дела, наведи порядок дома, выброси ненужные вещи. Освободи место для нового."};
+  for(const [number,label] of [[1,"День обновления и новых начинаний"],[9,"День избавления от лишнего"]]){
+    const days=[];
+    for(let day=1;day<=total;day++)if(personalDay(birth,new Date(year,month,day)).personalDayNumber===number)days.push(day);
+    if(days.length)groups.set("personal|"+number,{label,status:"good",days});
+  }
+  const descriptions=[...groups.values()].map(({label,status,days})=>`<div style="padding:10px 0;border-bottom:1px solid #e1e8df"><strong style="color:${status==="risk"?"#a14b40":status==="chance"?"#8b6a23":"#214b39"}">${esc(label)}</strong><p style="margin:5px 0 0">${days.join(", ")}</p><p style="margin:5px 0 0;font-size:14px;line-height:1.45">${esc(tips[label]||"")}</p></div>`).join("");
   return `<section class="personal-month-preview personal-month-important" aria-label="Ваш персональный календарь"><div class="personal-month-teaser"><p class="personal-month-teaser-kicker">КЛУБ · ВАШ КАЛЕНДАРЬ</p><h3 class="personal-month-teaser-title">Важные числа месяца</h3><p class="personal-month-teaser-subtitle">${esc(monthTitle(date))}</p><div class="personal-month-teaser-board"><div class="personal-month-teaser-weekdays">${["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(d=>`<span>${d}</span>`).join("")}</div><div class="personal-month-teaser-grid">${cells.join("")}</div></div><div style="text-align:left;margin-top:12px">${descriptions||"<p>В этом месяце нет специально отмеченных связок.</p>"}</div></div></section>`;
 };
 const dayClubTariffCss = `
