@@ -518,7 +518,14 @@ document.addEventListener("DOMContentLoaded",()=>{
 })();
 </script>
 <!-- /NUMI METRIKA -->
-</head>
+<style id="vision-board-single-image-fix">
+.products[aria-label="Направления расчётов"] > .vision-art-card::before,
+.products[aria-label="Направления расчётов"] > .vision-art-card::after,
+.products[aria-label="Направления расчётов"] > #vision-board-card::before,
+.products[aria-label="Направления расчётов"] > #vision-board-card::after {content:none!important;display:none!important;background:none!important}
+.products[aria-label="Направления расчётов"] > .vision-art-card {isolation:isolate!important;background-image:none!important;overflow:hidden!important;margin:0!important}
+.products[aria-label="Направления расчётов"] > .vision-art-card > img {position:absolute!important;inset:0!important;transform:none!important;object-fit:fill!important;mix-blend-mode:normal!important}
+</style></head>
   <body>
     <main class="app-shell">
       <section id="home" class="screen is-active" aria-labelledby="home-title">
