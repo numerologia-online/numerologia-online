@@ -1,0 +1,90 @@
+name: Vision board image pilot
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/vision-board-image-pilot.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet Pillow
+      - name: Generate one synthetic board with existing Cloud.ru key
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import base64, ftplib, io, json, os, re, ssl, urllib.request, urllib.error
+          from PIL import Image, ImageDraw, ImageFont, ImageOps
+          with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p()
+              path=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/redflag-ai-lab/style-test-api.php'
+              buf=io.BytesIO()
+              f.retrbinary('RETR '+path,buf.write)
+          matches=re.findall(rb"base64_decode\\('([A-Za-z0-9+/=]+)',true\\)",buf.getvalue())
+          assert len(matches)==1,'KEY_LOCATION_UNRECOGNIZED'
+          key=base64.b64decode(matches[0],validate=True).decode()
+          assert len(key)>12,'KEY_INVALID'
+          root='https://foundation-models.api.cloud.ru/v1/'
+          headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'}
+          def request(path,payload=None):
+              req=urllib.request.Request(root+path,data=None if payload is None else json.dumps(payload).encode(),headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=240) as r:return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print('CLOUD_HTTP',e.code,flush=True)
+                  raise RuntimeError('Cloud API HTTP '+str(e.code)) from None
+          models=request('models')
+          ids=[m.get('id','') for m in models.get('data',[])]
+          candidates=[m for m in ids if '2.5-flash-image' in m.lower() and 'preview' not in m.lower()]
+          print('IMAGE_MODEL_AVAILABLE',bool(candidates),flush=True)
+          assert candidates,'MODEL_NOT_AVAILABLE_FOR_KEY'
+          model=sorted(candidates)[0]
+          board=Image.new('RGB',(1080,1920),'#f8f2e7')
+          draw=ImageDraw.Draw(board)
+          font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',25)
+          title=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf',58)
+          draw.text((540,220),'Моя карта желаний',font=title,fill='#284437',anchor='mm')
+          labels=['Богатство','Признание','Любовь','Семья','Я и здоровье','Творчество','Знания','Карьера','Путешествия']
+          wishes=['Мой уютный дом','Меня уважают','Я люблю и любима','У нас тепло','Мне спокойно','Я создаю идеи','Я учусь новому','Я люблю работу','Я путешествую']
+          ids=[20270001,20270101,20270003,20270005,20270008,20270006,20270009,20270103,20270106]
+          for i,(ident,label,wish) in enumerate(zip(ids,labels,wishes)):
+              x=32+(i%3)*342;y=360+(i//3)*465
+              im=Image.open('vision-board/photos/'+str(ident)+'.jpg').convert('RGB')
+              im=ImageOps.fit(im,(326,355))
+              board.paste(im,(x,y))
+              draw.text((x+163,y+378),label,font=font,fill='#284437',anchor='mm')
+              draw.text((x+163,y+411),wish,font=font,fill='#284437',anchor='mm')
+          draw.text((540,1770),'Код богатства  2580',font=font,fill='#284437',anchor='mm')
+          b=io.BytesIO();board.save(b,'PNG')
+          prompt='Создай профессиональную дизайнерскую карту желаний в вертикальном формате 9:16. Сохрани строго девять секторов, их расположение, все фотографии, внешность человека в центральном секторе, желания на русском языке и денежный код без изменений. Создай дорогое, эстетичное, гармоничное оформление с красивой типографикой, изящными границами секторов и декоративными деталями. Избегай примитивной таблицы и хаотичного коллажа. Не добавляй посторонние фотографии и надписи'
+          uri='data:image/png;base64,'+base64.b64encode(b.getvalue()).decode()
+          response=request('chat/completions',{'model':model,'messages':[{'role':'user','content':[{'type':'text','text':prompt},{'type':'image_url','image_url':{'url':uri}}]}],'stream':False})
+          def images(obj):
+              if isinstance(obj,dict):
+                  for v in obj.values():yield from images(v)
+              elif isinstance(obj,list):
+                  for v in obj:yield from images(v)
+              elif isinstance(obj,str) and obj.startswith('data:image/'):yield obj
+          found=list(images(response.get('choices',[])))
+          print('MODEL',model,'USAGE',json.dumps(response.get('usage',{}),ensure_ascii=True),'IMAGE_COUNT',len(found),flush=True)
+          assert found,'NO_IMAGE_IN_RESPONSE'
+          payload=base64.b64decode(found[0].split(',',1)[1],validate=True)
+          im=Image.open(io.BytesIO(payload));im.load()
+          print('GENERATED_SIZE',im.size,flush=True)
+          os.makedirs('pilot',exist_ok=True)
+          board.save('pilot/input.png')
+          ImageOps.pad(im.convert('RGB'),(1080,1920),color='#f8f2e7').save('pilot/designer.png')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vision-board-pilot
+          path: pilot/
+          retention-days: 7
