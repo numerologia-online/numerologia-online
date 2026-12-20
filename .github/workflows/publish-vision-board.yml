@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - vision-board/index.php
-      - vision-board/photos/2027000*.jpg
+      - vision-board/photos/2027*.jpg
       - .github/workflows/publish-vision-board.yml
   workflow_dispatch:
 permissions:
@@ -30,6 +30,11 @@ jobs:
               assert f'[{ident},' in page
               data=Path(f'vision-board/photos/{ident}.jpg').read_bytes()
               assert 10000<len(data)<500000 and data[:3]==b'\xff\xd8\xff' and data[-2:]==b'\xff\xd9'
+          for n in range(1,7):
+              ident=f'2027010{n}'
+              assert f'[{ident},' in page
+              data=Path(f'vision-board/photos/{ident}.jpg').read_bytes()
+              assert 10000<len(data)<500000 and data[:3]==b'\xff\xd8\xff' and data[-2:]==b'\xff\xd9'
           assert 'images.pexels.com/photos/12152877' not in page
           assert "canvas.toBlob(" in page
           PY
@@ -42,7 +47,7 @@ jobs:
           import ftplib,ssl,io,os,pathlib,hashlib,time
           from urllib.request import Request,urlopen
           root='www/xn--c1adkkdfjbp1a4l.online/vision-board/'
-          photos=[f'photos/2027000{n}.jpg' for n in range(1,10)]
+          photos=[f'photos/2027000{n}.jpg' for n in range(1,10)]+[f'photos/2027010{n}.jpg' for n in range(1,7)]
           paths=photos+['index.php']
           sources={p:pathlib.Path('vision-board',p).read_bytes() for p in paths}
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=75) as f:
