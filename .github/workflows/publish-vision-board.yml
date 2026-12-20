@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - .github/scripts/publish-vision-board.py
+      - .github/scripts/test-publish-vision-board.py
       - vision-board/index.php
       - vision-board/designer-api.php
       - vision-board/photos/2027*.jpg
@@ -24,6 +25,8 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - name: Test deployment version checks
+        run: python3 .github/scripts/test-publish-vision-board.py
       - name: Validate PHP
         run: |
           php -l vision-board/index.php
