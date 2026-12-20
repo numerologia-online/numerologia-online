@@ -2,7 +2,10 @@ name: Publish snowy 2027 homepage banner
 on:
   push:
     branches: [main]
-    paths: [.github/workflows/publish-year-2027-snow-banner.yml]
+    paths:
+      - .github/workflows/publish-year-2027-snow-banner.yml
+      - assets/year-2027-snow-banner.webp
+      - index.html
   workflow_dispatch:
 permissions:
   contents: read
