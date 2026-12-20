@@ -23,12 +23,14 @@ jobs:
                   b=r.read()
                   print('HTTP',path or '/',r.status,'CACHE',r.headers.get('Cache-Control'))
                   return b
-          page=get('?audit=calendar-20261220-2').decode()
+          page=get('').decode()
+          if 'app.js?v=personal-day-20261220-3' not in page: raise SystemExit('Live index has old cache key')
           app=re.search(r'app[.]js[?][^" ]+',page).group()
           print('APP REF',app)
           ab=get(app)
           feature=re.search(r'personal-day-feature[.]js[?][^" ]+',ab.decode()).group()
           print('FEATURE REF',feature)
+          if 'calendar-tips-20261220-3' not in feature: raise SystemExit('Live app has old cache key')
           fb=get(feature)
           for name,data in [('app.js',ab),('personal-day-feature.js',fb)]:
               same=data==pathlib.Path(name).read_bytes()
