@@ -26,7 +26,7 @@ jobs:
         run: |
           php -l vision-board/index.php
           php -l vision-board/designer-api.php
-          for photo in vision-board/photos/2027020*.jpg vision-board/photos/2027030*.jpg vision-board/photos/2027040*.jpg vision-board/photos/2027050*.jpg; do test -s "$photo"; done
+          for photo in vision-board/photos/2027020*.jpg vision-board/photos/2027030*.jpg vision-board/photos/2027040*.jpg vision-board/photos/2027050*.jpg vision-board/photos/2027060*.jpg; do test -s "$photo"; done
       - name: Publish with existing Cloud.ru key and verify
         env:
           FTP_USER: ${{ secrets.REG_FTP_USER }}
@@ -74,7 +74,7 @@ jobs:
               baseline_api=subprocess.run(['git','show','HEAD^:vision-board/designer-api.php'],capture_output=True)
               assert oldapi is None or oldapi==api or (baseline_api.returncode==0 and oldapi==baseline_api.stdout.replace(marker,keys[0])),'EXISTING_API_DIFFERS_REVIEW_REQUIRED'
               assert http('')==200,'HOMEPAGE_UNAVAILABLE'
-              photos=[f'photos/2027000{n}.jpg' for n in range(1,10)]+[f'photos/2027010{n}.jpg' for n in range(1,7)]+[f'photos/2027020{n}.jpg' for n in range(1,7)]+[f'photos/2027030{n}.jpg' for n in range(1,7)]+[f'photos/2027040{n}.jpg' for n in range(1,7)]+[f'photos/2027050{n}.jpg' for n in range(1,7)]
+              photos=[f'photos/2027000{n}.jpg' for n in range(1,10)]+[f'photos/2027010{n}.jpg' for n in range(1,7)]+[f'photos/2027020{n}.jpg' for n in range(1,7)]+[f'photos/2027030{n}.jpg' for n in range(1,7)]+[f'photos/2027040{n}.jpg' for n in range(1,7)]+[f'photos/2027050{n}.jpg' for n in range(1,7)]+[f'photos/2027060{n}.jpg' for n in range(1,7)]
               files=[(p,source('vision-board/'+p)) for p in photos]+[('designer-api.php',api),('index.php',page)]
               changed=[]
               try:
