@@ -1,0 +1,50 @@
+name: Diagnose public site loading
+on:
+  push:
+    branches: [audit/topups-20261220-readonly]
+    paths: [.github/workflows/diagnose-loading-20261221.yml]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Measure public loading
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, time, concurrent.futures, gzip, socket
+          from html.parser import HTMLParser
+          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.js=[]; self.css=[]; self.img=[]
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='script' and a.get('src'): self.js.append(a['src'])
+                  if tag=='link' and a.get('rel')=='stylesheet' and a.get('href'): self.css.append(a['href'])
+                  if tag=='img' and a.get('src') and not a.get('loading')=='lazy': self.img.append(a['src'])
+          def get(path):
+              start=time.monotonic()
+              try:
+                  url=urllib.parse.urljoin(base,path)
+                  req=urllib.request.Request(url,headers={'Accept-Encoding':'gzip','User-Agent':'SiteLoadAudit/1.0'})
+                  with urllib.request.urlopen(req,timeout=45) as r:
+                      first=time.monotonic()-start
+                      body=r.read()
+                      elapsed=time.monotonic()-start
+                      print('LOAD',path or '/', 'status',r.status,'ttfb',round(first,2),'total',round(elapsed,2),'bytes',len(body),'encoding',r.headers.get('Content-Encoding'),'cache',r.headers.get('Cache-Control'),flush=True)
+                      if not path:
+                          return gzip.decompress(body) if r.headers.get('Content-Encoding')=='gzip' else body
+              except Exception as e:
+                  print('ERROR',path,round(time.monotonic()-start,2),str(e),flush=True)
+              return b''
+          page=get('')
+          get('')
+          p=Page(); p.feed(page.decode('utf-8','replace'))
+          print('COUNTS scripts',len(p.js),'styles',len(p.css),'eager images',len(p.img),flush=True)
+          paths=list(dict.fromkeys(p.js+p.css+p.img[:16]))
+          paths=[x for x in paths if urllib.parse.urlparse(urllib.parse.urljoin(base,x)).hostname==urllib.parse.urlparse(base).hostname]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              list(pool.map(get,paths[:55]))
+          PY
