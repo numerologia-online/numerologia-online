@@ -1,4 +1,4 @@
-name: Publish photo filters and fonts
+name: Publish staggered collage seams
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b252606a8f16d2874975b4eb20648d8cd91b81f1
+          ref: 7d3621a17d2411525766f0e307e9ebd9d80f08a9
           fetch-depth: 0
           persist-credentials: false
       - name: Patch only the verified canvas script
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','a43841ec2f558d06b1db5e3baca70a1bd76d16e9:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','b252606a8f16d2874975b4eb20648d8cd91b81f1:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -34,7 +34,7 @@ jobs:
               end=data.index(b'</script>',start)+len(b'</script>')
               return data[start:end]
           before,after=script(old),script(new)
-          assert before!=after and b'function drawSoftCollage(' in after and b'function drawFilteredPhoto(' in after
+          assert before!=after and b'function drawSoftCollage(' in after and b'function drawRibbonCollage(' in after
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -75,5 +75,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified photo filters and fonts on REG.RU; backup saved')
+              print('Verified staggered collage seams on REG.RU; backup saved')
           PY
