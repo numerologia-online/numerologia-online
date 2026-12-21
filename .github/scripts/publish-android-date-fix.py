@@ -17,9 +17,9 @@ paths=["assets/numi-date-mask-20261206.js","index.html"];before={};after={};touc
 try:
  for p in paths:before[p]=read(root+p)
  if hashlib.sha256(before[paths[0]]).hexdigest()!="aa2dd91a2e9538a9a3f72ad579e777043e20cbc0889cc29da27e9d53d8d8ab3f":raise RuntimeError("LIVE_MASK_CHANGED")
- pattern=rb"(/assets/numi-date-mask-20261206\\.js\\?v=)[^\x22\x27 ]+"
+ pattern=rb'(/assets/numi-date-mask-20261206[.]js[?]v=)[^" ]+'
  if len(re.findall(pattern,before["index.html"]))!=1:raise RuntimeError("INDEX_TAG_CONFLICT")
- after[paths[0]]=open(paths[0],"rb").read();after["index.html"]=re.sub(pattern,rb"\g<1>android-date-20261221",before["index.html"],count=1)
+ after[paths[0]]=open(paths[0],"rb").read();after["index.html"]=re.sub(pattern,lambda m:m.group(1)+b"android-date-20261221",before["index.html"],count=1)
  backup=home+"/private/numi-android-date-backup-"+stamp;f.mkd(backup)
  for p in paths:write(backup+"/"+p.replace("/","__")+".bak",before[p])
  for p in paths:

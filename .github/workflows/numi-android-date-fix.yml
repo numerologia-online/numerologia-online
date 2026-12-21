@@ -23,3 +23,5 @@ jobs:
         run: python3 .github/scripts/publish-android-date-fix.py
 
 # Preserve the live mask URL prefix when refreshing its version.
+
+# Correct URL matching for live HTML.
