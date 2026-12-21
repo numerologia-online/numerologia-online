@@ -6,7 +6,9 @@ header('Cache-Control: no-store, private, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
 // Vision board access
 function visionBoardAllowed($db, $account): bool {
-    if ($account === null || !naCatalogHasAccess($db, $account, 'club_month', 'club')) return false;
+    if ($account === null) return false;
+    if (naTestOwner($account)) return true;
+    if (!naCatalogHasAccess($db, $account, 'club_month', 'club')) return false;
     $providerOnly = naLiveWalletModeSelected()
         ? " AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')" : "";
     $stmt = $db->prepare("SELECT 1 FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id
