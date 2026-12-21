@@ -75,10 +75,10 @@ jobs:
               oldintro,newintro=intro(old),intro(new)
               assert oldintro==newintro and b'<?php if ($allowed): ?>' in newintro
               if intro(original)!=oldintro: raise RuntimeError('Live intro differs; nothing changed')
-          oldnote='На 1 510 бонусов больше, сразу после оплаты'.encode()
-          newnote='1 000 ₽ в подарок бонусами, сразу после оплаты'.encode()
-          if original.count(oldnote)!=1: raise RuntimeError('Unexpected live bonus wording')
-          updated=original.replace(oldnote,newnote,1)
+              oldnote='На 1 510 бонусов больше, сразу после оплаты'.encode()
+              newnote='1 000 ₽ в подарок бонусами, сразу после оплаты'.encode()
+              if original.count(oldnote)!=1: raise RuntimeError('Unexpected live bonus wording')
+              updated=original.replace(oldnote,newnote,1)
               with tempfile.NamedTemporaryFile(suffix='.php') as f:
                   f.write(updated);f.flush()
                   subprocess.run(['php','-l',f.name],check=True)
