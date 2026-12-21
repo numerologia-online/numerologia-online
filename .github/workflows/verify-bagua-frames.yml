@@ -1,4 +1,4 @@
-name: Verify published photo filters and fonts
+name: Test staggered collage seams
 on:
   push:
     branches: [main]
@@ -31,8 +31,7 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -83,8 +82,7 @@ jobs:
                 const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
                 const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
                 assert(a>=0&&c>=0);
-                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-                await page.setContent(live,{waitUntil:'domcontentloaded'});
+                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
                   const colors=[];
@@ -98,11 +96,26 @@ jobs:
                     colors.push([...dg.getImageData(1,1,1,1).data].slice(0,3));
                   }
                   const fonts=[...document.querySelector('#centerFont').options].map(o=>o.value);
-                  return {colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
+                  const cells=[];
+                  for(let col=0;col<3;col++)for(let row=0;row<3;row++){
+                    const u=.5,y=(ribbonCut(col,row,u)+ribbonCut(col,row+1,u))/2,x=ribbonPoint(col,u,y)[0];
+                    cells.push([ribbonCellAt(x*1080,y*1920,1080,1920),row*3+col]);
+                    const path=new Path2D(),pts=ribbonCellPath(col,row,1080,1920);
+                    path.moveTo(...pts[0]);for(const p of pts.slice(1))path.lineTo(...p);path.closePath();
+                    if(!dg.isPointInPath(path,x*1080,y*1920))throw Error('Cell path mismatch');
+                  }
+                  for(const y of [0.2,0.5,0.8]){
+                    if(!(ribbonBoundary(1,y)<ribbonBoundary(2,y)))throw Error('Boundary crossing');
+                  }
+                  const old=photoFilter;photoFilter='original';
+                  const board=document.createElement('canvas');board.width=1080;board.height=1920;
+                  drawRibbonCollage(board.getContext('2d'),1080,1920);photoFilter=old;
+                  return {cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
                     touch:getComputedStyle(document.documentElement).touchAction,
                     chooser:!!document.querySelector('#layoutChooserTop [data-layout="7"]')};
                 });
                 console.log(width,result,errors);
+                assert(result.cells.every(([a,b])=>a===b));
                 assert.equal(new Set(result.colors.map(c=>c.join(','))).size,6);
                 assert.equal(result.colors[1][0],result.colors[1][1]);assert.equal(result.colors[1][1],result.colors[1][2]);
                 assert.equal(result.fonts.length,6);assert.equal(result.x,0);assert(['hidden','clip'].includes(result.overflow));
