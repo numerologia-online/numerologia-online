@@ -39,17 +39,31 @@ if (!$allowed) {
     echo <<<'HTML'
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карта желаний</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:20px;background:#f6f1e8;color:#23483a;font:16px/1.5 system-ui,sans-serif}
-main{max-width:480px;margin:32px auto;background:#fffdf9;border:1px solid #d9c9ad;border-radius:20px;padding:24px}
-h1{font:36px/1.1 Georgia,serif;margin:0 0 12px}p{margin:10px 0 16px}
-.plans{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:#f6f1e8;color:#23483a;font:16px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:20px auto;background:#fffdf9;border:1px solid #d9c9ad;border-radius:20px;padding:20px}
+h1{font:36px/1.1 Georgia,serif;margin:0 0 10px}h2{font-size:20px;margin:16px 0 8px}p{margin:10px 0}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
 .plan{border:1px solid #d9c9ad;border-radius:12px;padding:12px;background:#faf5eb}
-.plan strong{display:block;font-size:19px}.action{display:block;text-align:center;background:#23483a;color:white;padding:13px;border-radius:12px;text-decoration:none;font-weight:650}
+.plan strong,.bonus{display:block}.plan strong{font-size:22px}.bonus{font-weight:700;color:#79541d;margin-top:8px}
+ul{padding-left:22px;margin:8px 0 14px}li{margin:5px 0}.note{font-size:13px;color:#526357}
+.action{display:block;text-align:center;background:#23483a;color:white;padding:13px;border-radius:12px;text-decoration:none;font-weight:650}
 .back{display:block;text-align:center;color:#456656;margin-top:12px}
 </style></head><body><main>
 <h1>Карта желаний</h1>
 <p>Создавай карты желаний бесплатно и без ограничений с активной подпиской Клуб или Клуб Премиум.</p>
-<div class="plans"><div class="plan">Клуб<strong>490 ₽</strong>в месяц</div><div class="plan">Клуб Премиум<strong>990 ₽</strong>в месяц</div></div>
+<div class="plans">
+<div class="plan">Клуб<strong>490 ₽</strong>в месяц<span class="bonus">490 бонусов</span>на бонусный счёт</div>
+<div class="plan">Клуб Премиум<strong>990 ₽</strong>в месяц<span class="bonus">2 000 бонусов</span>на бонусный счёт</div>
+</div>
+<h2>Что входит в Клуб</h2>
+<ul>
+<li>Карты желаний без ограничений.</li>
+<li>Безлимитные ответы «Да или нет?».</li>
+<li>Сниженные цены на вопросы и большие разборы.</li>
+<li>Календарь важных чисел и денежные ритуалы.</li>
+</ul>
+<p><strong>Бонусы начисляются сразу после подтверждения оплаты.</strong> Ими можно оплатить до 100% стоимости вопросов и больших разборов. 1 бонус = 1 ₽.</p>
+<p class="note">При оплаченном продлении бонусы начисляются снова. Подписку бонусами оплатить нельзя.</p>
 <a class="action" href="/?account=1&amp;club_plans=1">Подключить подписку</a>
 <a class="back" href="/?account=1&amp;club_plans=1">Войти в кабинет</a>
 </main></body></html>
