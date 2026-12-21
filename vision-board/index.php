@@ -53,7 +53,7 @@ h1,h2,p{margin:0}h1{font:500 clamp(29px,8vw,40px)/1.05 Georgia,serif;letter-spac
 <div><h1>Карта желаний</h1><p class="sub">Создавайте карты желаний бесплатно с Клубом</p></div>
 <div class="plans">
 <div class="plan"><div class="name">Клуб</div><div class="price">490 ₽</div><div class="period">в месяц</div><span class="bonus">490 бонусов</span><p class="note">Сразу на бонусный счёт после оплаты</p></div>
-<div class="plan premium"><div class="name">Клуб Премиум</div><div class="price">990 ₽</div><div class="period">в месяц</div><span class="bonus">2 000 бонусов</span><p class="note">На 1 510 бонусов больше, сразу после оплаты</p></div>
+<div class="plan premium"><div class="name">Клуб Премиум</div><div class="price">990 ₽</div><div class="period">в месяц</div><span class="bonus">2 000 бонусов</span><p class="note">1 000 ₽ в подарок бонусами, сразу после оплаты</p></div>
 </div>
 <section class="benefits"><h2>Преимущества Клуба</h2>
 <div class="benefit"><span class="icon" aria-hidden="true">✓</span>Карты желаний без ограничений</div>
