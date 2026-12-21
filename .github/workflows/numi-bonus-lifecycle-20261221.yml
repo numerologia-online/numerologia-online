@@ -43,3 +43,5 @@ jobs:
         run: python3 -u scripts/publish-bonus-lifecycle-20261221.py
 
 # Use the storefront origin for the protected health request.
+
+# Report conflicting function names before any server changes.

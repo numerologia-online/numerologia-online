@@ -1,5 +1,5 @@
 """Publish only the bonus lifecycle. Back up live files and preserve unrelated edits."""
-import ftplib, io, json, os, pathlib, secrets, ssl, subprocess, tempfile, time
+import difflib, ftplib, io, json, os, pathlib, re, secrets, ssl, subprocess, tempfile, time
 from urllib.request import Request, urlopen
 
 DOMAIN="xn----8sbhhqijddjgdebdz2c2o.xn--p1ai"
@@ -37,7 +37,18 @@ def merge(path,live):
         files=[pathlib.Path(td)/x for x in ("live","base","desired")]
         for f,b in zip(files,(live,baseline,desired)):f.write_bytes(b.replace(b"\r\n",b"\n"))
         proc=subprocess.run(["git","merge-file","-p","-q",*map(str,files)],capture_output=True)
-        if proc.returncode:raise RuntimeError("LIVE_MERGE_CONFLICT "+path)
+        if proc.returncode:
+            base_lines=baseline.decode().replace("\r\n","\n").splitlines()
+            def changes(data):
+                lines=data.decode().replace("\r\n","\n").splitlines()
+                result=[]
+                for tag,a,b,c,d in difflib.SequenceMatcher(None,base_lines,lines,autojunk=False).get_opcodes():
+                    if tag=="equal":continue
+                    names=re.findall(r"^function (\w+)", "\n".join(base_lines[:a+1]),re.M)
+                    result.append((tag,a+1,b,names[-1] if names else "header"))
+                return result
+            print("MERGE_DIAGNOSTIC",path,"live",changes(live),"desired",changes(desired),flush=True)
+            raise RuntimeError("LIVE_MERGE_CONFLICT "+path)
     return proc.stdout.replace(b"\n",b"\r\n") if crlf else proc.stdout
 
 def lint(path,data):
@@ -83,10 +94,15 @@ def main():
                 if read(candidate+"index.html")==index:root=candidate;break
             except ftplib.error_perm:pass
         if root is None:raise RuntimeError("DOMAIN_WEBROOT_NOT_VERIFIED")
+        conflicts=[]
         for path in PATHS:
             target=private+path.split("/")[-1] if path.startswith("account-service/private/") else root+path
-            targets[path]=target;before[path]=read(target,path in NEW);after[path]=merge(path,before[path])
+            targets[path]=target;before[path]=read(target,path in NEW)
+            try:after[path]=merge(path,before[path])
+            except RuntimeError as e:
+                conflicts.append(str(e));continue
             lint(path,after[path]);print("PREFLIGHT_OK",path,flush=True)
+        if conflicts:raise RuntimeError("PREFLIGHT_CONFLICTS "+str(conflicts))
         backup=home+"/private/numi-bonus-backup-"+stamp;ftp.mkd(backup)
         for path,data in before.items():
             if data is not None:write(backup+"/"+path.replace("/","__")+".bak",data)
