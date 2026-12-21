@@ -1,0 +1,46 @@
+name: Partners release
+on:
+  push:
+    branches: [main]
+    paths: ['insights/partners/**', '.github/workflows/numi-partners-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: numi-partners-production
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: partners_test_only
+          MYSQL_DATABASE: partners_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ppartners_test_only"
+          --health-interval=10s --health-timeout=5s --health-retries=8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          php -l insights/partners/numi-partners.php
+          php -l insights/partners/tests/partners.mysql.php
+          node --check insights/partners/partners.js
+          node --check insights/partners/referral-client.js
+          python3 -m py_compile insights/partners/deploy.py
+      - env:
+          NP_TEST_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=partners_test;charset=utf8mb4'
+        run: php insights/partners/tests/partners.mysql.php
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: python3 -u insights/partners/deploy.py

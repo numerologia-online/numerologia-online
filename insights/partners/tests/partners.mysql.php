@@ -48,11 +48,15 @@ check($count===1,'retries within 30 seconds deduplicate clicks');
 $insert=$db->prepare('INSERT INTO numi_orders(id,account_id,product_code,amount_kopeks,currency,provider,status,verified_at,created_at) VALUES(?,?,?,?,?,?,?,?,UTC_TIMESTAMP())');
 $base='00000000-0000-4000-8000-';
 $orders=[
-    ['000000000001',$account,49000,'RUB','yookassa','paid','NOW'],
-    ['000000000002',$account,9900,'RUB','yookassa','paid','NOW'],
-    ['000000000003',$account,99000,'RUB','yookassa','pending',null],
-    ['000000000004',$account,20000,'RUB','yookassa','refunded','NOW'],
+    ['000000000001',$account,49000,'RUB','real_wallet','paid','NOW'],
+    ['000000000002',$account,9900,'RUB','real_wallet','paid','NOW'],
+    ['000000000003',$account,99000,'RUB','real_wallet','pending',null],
+    ['000000000004',$account,20000,'RUB','real_wallet','refunded','NOW'],
     ['000000000005',$account,20000,'RUB','sandbox','paid','NOW'],
+    ['000000000007',$account,0,'RUB','referral_bonus','paid','NOW'],
+    ['000000000008',$account,20000,'RUB','club_question_gift','paid','NOW'],
+    ['000000000009',$account,20000,'RUB','unknown_provider','paid','NOW'],
+    ['000000000010',$account,2900,'RUB','real_subscription','paid','NOW'],
 ];
 foreach($orders as [$suffix,$id,$sum,$currency,$provider,$status,$verified]){
     $stmt=$verified===null?'NULL':'UTC_TIMESTAMP()';
@@ -60,7 +64,7 @@ foreach($orders as [$suffix,$id,$sum,$currency,$provider,$status,$verified]){
         ->execute([$base.$suffix,$id,'full',$sum,$currency,$provider,$status]);
 }
 $db->prepare("INSERT INTO numi_orders(id,account_id,product_code,amount_kopeks,currency,provider,status,verified_at,created_at)
-  VALUES(?,?, 'full',9900,'RUB','yookassa','paid',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY),DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY))")
+  VALUES(?,?, 'full',9900,'RUB','real_wallet','paid',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY),DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY))")
   ->execute([$base.'000000000006',$old]);
 check(!npBind($db,['id'=>$old],$other),'past customer not attributed retroactively');
 $day=(new DateTimeImmutable('now',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
@@ -68,11 +72,17 @@ $report=npReport($db,$day,$day);
 $rows=array_column($report['partners'],null,'code');
 check($rows['anna']['clicks']===1 && $rows['anna']['unique_links']===1,'accurate click and browser count');
 check($rows['anna']['accounts']===1 && $rows['anna']['registrations']===1,'new registrations and linked accounts');
-check($rows['anna']['buyers']===1 && $rows['anna']['paid_orders']===2,'confirmed buyer and orders');
-check($rows['anna']['revenue_kopeks']===58900 && $rows['anna']['commission_kopeks']===14725,'net confirmed revenue and 25 percent commission');
+check($rows['anna']['buyers']===1 && $rows['anna']['paid_orders']===3,'confirmed buyer and orders');
+check($rows['anna']['revenue_kopeks']===61800 && $rows['anna']['commission_kopeks']===15450,'net confirmed revenue and 25 percent commission');
 check($rows['vasya']['paid_orders']===0,'other partners do not inherit sales');
 $db->prepare("UPDATE numi_orders SET status='refunded' WHERE id=?")->execute([$base.'000000000001']);
 $after=npReport($db,$day,$day);
 $annaAfter=array_column($after['partners'],null,'code')['anna'];
-check($annaAfter['revenue_kopeks']===9900 && $annaAfter['commission_kopeks']===2475,'refunded order immediately excluded from estimates');
+check($annaAfter['revenue_kopeks']===12800 && $annaAfter['commission_kopeks']===3200,'refunded order immediately excluded from estimates');
+// The report is based on registration, not click expiry or a rolling payment window.
+$db->prepare("UPDATE numi_accounts SET created_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 MONTH) WHERE id=?")->execute([$account]);
+$db->prepare("UPDATE numi_partner_accounts SET bound_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 MONTH),expires_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MONTH) WHERE account_id=?")->execute([$account]);
+check(array_column(npReport($db,$day,$day)['partners'],null,'code')['anna']['revenue_kopeks']===12800,'month two purchases count even after original token expired');
+$db->prepare("UPDATE numi_accounts SET created_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MONTH) WHERE id=?")->execute([$account]);
+check(array_column(npReport($db,$day,$day)['partners'],null,'code')['anna']['revenue_kopeks']===0,'three calendar month boundary excludes further payments');
 echo "All partner integration tests passed\n";

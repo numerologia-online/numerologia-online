@@ -58,9 +58,11 @@ function npBind(PDO $db, ?array $account, ?string $token): bool {
     // First eligible partner wins. No retroactive attribution for prior paying customers.
     $stmt = $db->prepare("INSERT IGNORE INTO numi_partner_accounts
         (account_id,partner_id,token_hash,bound_at,expires_at)
-        SELECT ?,t.partner_id,t.token_hash,UTC_TIMESTAMP(),t.expires_at
+        SELECT a.id,t.partner_id,t.token_hash,UTC_TIMESTAMP(),DATE_ADD(a.created_at,INTERVAL 3 MONTH)
         FROM numi_partner_tokens t JOIN numi_partner_codes p ON p.id=t.partner_id
+        JOIN numi_accounts a ON a.id=?
         WHERE t.token_hash=? AND t.expires_at>UTC_TIMESTAMP() AND p.active=1
+          AND a.created_at>=t.created_at AND DATE_ADD(a.created_at,INTERVAL 3 MONTH)>UTC_TIMESTAMP()
           AND NOT EXISTS (
             SELECT 1 FROM numi_orders o WHERE o.account_id=?
             AND o.status='paid' AND o.verified_at IS NOT NULL
@@ -158,12 +160,14 @@ function npReport(PDO $db, string $from, string $to): array {
         COALESCE(SUM(o.amount_kopeks),0) revenue_kopeks,
         COALESCE(SUM(FLOOR((o.amount_kopeks*p.rate_bps+5000)/10000)),0) commission_kopeks
         FROM numi_partner_accounts b JOIN numi_partner_codes p ON p.id=b.partner_id
+        JOIN numi_accounts a ON a.id=b.account_id
         JOIN numi_orders o ON o.account_id=b.account_id
         WHERE o.status='paid' AND o.verified_at IS NOT NULL
-          AND o.amount_kopeks>0 AND o.currency='RUB' AND o.provider IS NOT NULL
-          AND o.provider NOT IN ('test','sandbox')
+          AND o.amount_kopeks>0 AND o.currency='RUB'
+          AND o.provider IN ('real_wallet','real_subscription')
           AND o.created_at>=b.bound_at
-          AND o.verified_at>=b.bound_at AND o.verified_at<b.expires_at
+          AND o.verified_at>=b.bound_at
+          AND o.verified_at<DATE_ADD(a.created_at,INTERVAL 3 MONTH)
           AND o.verified_at>=? AND o.verified_at<?
         GROUP BY b.partner_id");
     $q->execute([$start,$end]);
@@ -173,7 +177,7 @@ function npReport(PDO $db, string $from, string $to): array {
             $partners[$id][$key] = (int)$row[$key];
     }
     return ['ok'=>true,'from'=>$from,'to'=>$to,'timezone'=>'Europe/Samara',
-        'method'=>'first_touch_30_days_verified_orders_only',
+        'method'=>'first_touch_verified_cash_orders',
         'payouts_automated'=>false,'partners'=>array_values($partners)];
 }
 function npMain(): never {
