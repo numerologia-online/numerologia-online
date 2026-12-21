@@ -192,6 +192,17 @@ function mountCenterControls(){
       const button=document.createElement('button');button.type='button';button.dataset.layout=String(id);button.textContent=title;layouts.append(button);
     }
   }
+  if(layouts){
+    const container=document.querySelector('.layout');
+    if(container&&!$('layoutChooserTop')){
+      const section=document.createElement('section');section.id='layoutChooserTop';section.className='paper design-picker';section.style.marginBottom='16px';
+      const heading=document.createElement('div');heading.className='eyebrow';heading.textContent='Раскладка карты';
+      const hint=document.createElement('p');hint.className='small';hint.textContent='Выбери композицию заранее. Готовая карта появится после девяти шагов.';
+      const oldHeading=layouts.previousElementSibling;
+      if(oldHeading&&oldHeading.textContent.trim()==='Шаблон композиции')oldHeading.hidden=true;
+      section.append(heading,hint,layouts);container.before(section);
+    }
+  }
   const style=document.createElement('style');
   style.textContent=`
     #centerLabelControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
