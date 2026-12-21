@@ -163,7 +163,7 @@ if (!boardAccess) {
   dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
   document.addEventListener('click',e=>{
     const t=e.target;if(!(t instanceof Element)||dlg.contains(t))return;
-    if(t.closest('.intro-details summary, #gallery button, .photo-control label, #upload, #lessonChoices button, #examples button, #save, #reset, #remove, #share, #download, #board, #wish, #code, #codeLink, #photoOptions button')){
+    if(t.closest('.intro-details summary, #gallery button, .photo-control label, #upload, #lessonChoices button, #examples button, #save, #reset, #remove, #share, #download, #wish, #code, #codeLink, #photoOptions button')){
       e.preventDefault();e.stopImmediatePropagation();offer();return;
     }
     if(t.closest('#next')){
