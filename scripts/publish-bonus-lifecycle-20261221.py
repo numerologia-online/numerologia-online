@@ -12,10 +12,10 @@ NEW={"account-service/private/bonus-lifecycle.php","bonus-ui.js"}
 LIMIT=4000000
 
 def http(path,body=None,token=None):
-    headers={"Cache-Control":"no-cache","User-Agent":"Numi release verification"}
+    headers={"Cache-Control":"no-cache","User-Agent":"Numi release verification","Origin":"https://"+DOMAIN,"Referer":"https://"+DOMAIN+"/"}
     if body is not None:headers["Content-Type"]="application/json"
     if token:headers["X-Numi-Migration"]=token
-    req=Request("https://"+DOMAIN+"/"+path+"?v="+str(time.time_ns()),data=body,headers=headers)
+    req=Request("https://"+DOMAIN+"/"+path+("" if body is not None else "?v="+str(time.time_ns())),data=body,headers=headers)
     with urlopen(req,timeout=30) as r:
         if r.status!=200:raise RuntimeError("HTTP_STATUS "+path)
         return r.read(LIMIT+1)
@@ -29,7 +29,7 @@ def merge(path,live):
         if live is not None and live!=desired:raise RuntimeError("NEW_FILE_EXISTS "+path)
         return desired
     if live is None:raise RuntimeError("LIVE_FILE_MISSING "+path)
-    baseline=subprocess.check_output(["git","show","HEAD^:"+path])
+    baseline=subprocess.check_output(["git","show","230d7d99e6ecaa3e8eaff8b84d7fc8ae3744d2c0:"+path])
     if live==baseline or live==desired:return desired
     crlf=b"\r\n" in live
     if crlf and live.count(b"\r\n")!=live.count(b"\n"):raise RuntimeError("MIXED_LINE_ENDINGS "+path)
