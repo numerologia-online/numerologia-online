@@ -98,10 +98,10 @@ $db=getDB(); $db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $db->exec("SET time_zone='+00:00'");
 $db->query("SELECT id,created_at FROM numi_accounts LIMIT 0");
 $db->query("SELECT id,account_id,amount_kopeks,provider,status,verified_at,created_at,currency FROM numi_orders LIMIT 0");
-$expected=['numi_partner_codes','numi_partner_tokens','numi_partner_clicks','numi_partner_accounts','numi_partner_view_keys'];
+$expected=['numi_partner_codes','numi_partner_tokens','numi_partner_clicks','numi_partner_accounts','numi_partner_view_keys','numi_partner_payouts'];
 $sql=base64_decode('__SQL__',true);
 $statements=array_values(array_filter(array_map('trim',explode(';',$sql))));
-if(count($statements)!==5)throw new RuntimeException('SCHEMA');
+if(count($statements)!==6)throw new RuntimeException('SCHEMA');
 foreach($statements as $i=>$s){
  if(!preg_match('/CREATE TABLE IF NOT EXISTS '.$expected[$i].'/i',$s))throw new RuntimeException('SCHEMA');
  $db->exec($s);
@@ -109,13 +109,14 @@ foreach($statements as $i=>$s){
 foreach($expected as $table)$db->query('SELECT 1 FROM '.$table.' LIMIT 0');
 // Verify the schema without creating, changing or depending on any specific partner.
 $db->query("SELECT partner_id,view_key FROM numi_partner_view_keys LIMIT 0");
-echo json_encode(['ok'=>true,'tables'=>5]);
+$db->query("SELECT partner_id,amount_kopeks,request_key,recorded_at FROM numi_partner_payouts LIMIT 0");
+echo json_encode(['ok'=>true,'tables'=>6]);
 }catch(Throwable $e){http_response_code(503);echo json_encode(['ok'=>false,'error'=>get_class($e)]);}
 """.replace("__TOKEN__",token).replace("__SQL__",sql)
         try:
             write(site+"/"+probe,code.encode())
             status,body=http(probe,b"{}",{"Content-Type":"application/json","X-Numi-Install":token})
-            if status!=200 or json.loads(body).get("tables")!=5: raise RuntimeError("Isolated schema installation failed")
+            if status!=200 or json.loads(body).get("tables")!=6: raise RuntimeError("Isolated schema installation failed")
 
         finally:
             ftp.delete(site+"/"+probe)
@@ -138,6 +139,11 @@ echo json_encode(['ok'=>true,'tables'=>5]);
             if status!=401: raise RuntimeError("Private link creation not protected")
             status,body=http("api/numi-partners.php?action=partner_view",json.dumps({"key":secrets.token_hex(32)}).encode(),headers)
             if status!=404: raise RuntimeError("Invalid key not rejected")
+            status,body=http("api/numi-partners.php?action=record_payout",b'{"code":"nonexistent","amount_kopeks":100,"request_key":"00000000000000000000000000000000"}',headers)
+            if status!=401 or json.loads(body).get("error")!="OWNER_LOGIN_REQUIRED": raise RuntimeError("Manual payouts not owner-protected")
+            status,body=http("api/numi-partners.php?action=payout_history",b'{"code":"nonexistent"}',headers)
+            if status!=401: raise RuntimeError("Owner payout history not protected")
+            print("PARTNERS payout mutation and owner history require owner session",flush=True)
             print("PARTNERS read-only dashboard rejects invalid keys and unauthorized issuance",flush=True)
             for p in ["insights/partners/index.html","insights/partners/partners.js","assets/numi-partner-referral.js","insights/partners/view.html","insights/partners/view.js"]:
                 status,body=http(p+"?release="+str(time.time_ns()))

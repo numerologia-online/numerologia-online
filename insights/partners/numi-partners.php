@@ -57,7 +57,7 @@ function npSetCookies(string $token): void {
 }
 function npTablesReady(PDO $db): bool {
     try {
-        foreach (['numi_partner_codes','numi_partner_tokens','numi_partner_clicks','numi_partner_accounts','numi_partner_view_keys'] as $table) {
+        foreach (['numi_partner_codes','numi_partner_tokens','numi_partner_clicks','numi_partner_accounts','numi_partner_view_keys','numi_partner_payouts'] as $table) {
             $db->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
         }
         return true;
@@ -126,6 +126,78 @@ function npCreate(PDO $db, array $data): array {
     }
     return ['ok' => true, 'code' => $code, 'url' => npPublicUrl((int)$db->lastInsertId())];
 }
+function npEligibleOrders(): string {
+    return "        FROM numi_partner_accounts b JOIN numi_partner_codes p ON p.id=b.partner_id
+        JOIN numi_accounts a ON a.id=b.account_id
+        JOIN numi_orders o ON o.account_id=b.account_id
+        WHERE o.status='paid' AND o.verified_at IS NOT NULL
+          AND o.amount_kopeks>0 AND o.currency='RUB'
+          AND o.provider IN ('real_wallet','real_subscription')
+          AND o.created_at>=b.bound_at
+          AND o.verified_at>=b.bound_at
+          AND o.verified_at<DATE_ADD(a.created_at,INTERVAL 3 MONTH)";
+}
+function npPayoutBalances(PDO $db, ?int $onlyPartner=null): array {
+    $filter=$onlyPartner===null?'':' AND b.partner_id=?';
+    $args=$onlyPartner===null?[]:[$onlyPartner];
+    $q=$db->prepare("SELECT b.partner_id,SUM(FLOOR((o.amount_kopeks*p.rate_bps+5000)/10000)) earned ".npEligibleOrders().$filter." GROUP BY b.partner_id");
+    $q->execute($args);
+    $balances=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)$balances[(int)$r['partner_id']]=['total_commission_kopeks'=>(int)$r['earned'],'paid_out_kopeks'=>0];
+    $q=$db->prepare('SELECT partner_id,SUM(amount_kopeks) paid FROM numi_partner_payouts'.($onlyPartner===null?'':' WHERE partner_id=?').' GROUP BY partner_id');
+    $q->execute($args);
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
+        $id=(int)$r['partner_id'];
+        $balances[$id]=array_replace($balances[$id]??['total_commission_kopeks'=>0],['paid_out_kopeks'=>(int)$r['paid']]);
+    }
+    foreach($balances as &$r){
+        $net=$r['total_commission_kopeks']-$r['paid_out_kopeks'];
+        $r['available_kopeks']=max(0,$net);
+        $r['overpaid_kopeks']=max(0,-$net);
+    }
+    unset($r);
+    return $balances;
+}
+function npEmptyBalance(): array {
+    return ['total_commission_kopeks'=>0,'paid_out_kopeks'=>0,'available_kopeks'=>0,'overpaid_kopeks'=>0];
+}
+function npPayoutHistory(PDO $db,int $id): array {
+    $q=$db->prepare('SELECT amount_kopeks,recorded_at FROM numi_partner_payouts WHERE partner_id=? ORDER BY id DESC LIMIT 20');
+    $q->execute([$id]);
+    $rows=[];
+    $zone=new DateTimeZone('Europe/Samara');
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)$rows[]=[
+        'amount_kopeks'=>(int)$r['amount_kopeks'],
+        'recorded_at'=>(new DateTimeImmutable($r['recorded_at'],new DateTimeZone('UTC')))->setTimezone($zone)->format('d.m.Y H:i')
+    ];
+    return $rows;
+}
+function npPayout(PDO $db,array $data): array {
+    $code=npCode($data['code']??null);
+    $amount=$data['amount_kopeks']??null;
+    $key=$data['request_key']??null;
+    if(!$code||!is_int($amount)||$amount<=0||$amount>1000000000000||!is_string($key)||!preg_match('/^[a-f0-9]{32}$/D',$key))
+        return ['ok'=>false,'error'=>'INVALID_PAYOUT'];
+    $db->beginTransaction();
+    try {
+        // Serialize payments for the same partner and reject duplicate retries.
+        $q=$db->prepare('SELECT id FROM numi_partner_codes WHERE code=? FOR UPDATE');
+        $q->execute([$code]);$id=(int)$q->fetchColumn();
+        if(!$id){$db->rollBack();return ['ok'=>false,'error'=>'UNKNOWN_PARTNER'];}
+        $q=$db->prepare('SELECT partner_id,amount_kopeks FROM numi_partner_payouts WHERE request_key=? FOR UPDATE');
+        $q->execute([$key]);$existing=$q->fetch(PDO::FETCH_ASSOC);
+        if($existing){
+            $db->commit();
+            return (int)$existing['partner_id']===$id&&(int)$existing['amount_kopeks']===$amount
+                ?['ok'=>true,'duplicate'=>true]:['ok'=>false,'error'=>'PAYOUT_KEY_CONFLICT'];
+        }
+        $balance=npPayoutBalances($db,$id)[$id]??npEmptyBalance();
+        if($amount>$balance['available_kopeks']){$db->rollBack();return ['ok'=>false,'error'=>'PAYOUT_EXCEEDS_BALANCE'];}
+        $db->prepare('INSERT INTO numi_partner_payouts(partner_id,amount_kopeks,request_key) VALUES(?,?,?)')->execute([$id,$amount,$key]);
+        $db->commit();
+        return ['ok'=>true,'duplicate'=>false];
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
 function npReport(PDO $db, string $from, string $to, ?int $onlyPartner=null): array {
     $zone = new DateTimeZone('Europe/Samara');
     $utc = new DateTimeZone('UTC');
@@ -172,15 +244,7 @@ function npReport(PDO $db, string $from, string $to, ?int $onlyPartner=null): ar
         COUNT(DISTINCT o.account_id) buyers,COUNT(*) paid_orders,
         COALESCE(SUM(o.amount_kopeks),0) revenue_kopeks,
         COALESCE(SUM(FLOOR((o.amount_kopeks*p.rate_bps+5000)/10000)),0) commission_kopeks
-        FROM numi_partner_accounts b JOIN numi_partner_codes p ON p.id=b.partner_id
-        JOIN numi_accounts a ON a.id=b.account_id
-        JOIN numi_orders o ON o.account_id=b.account_id
-        WHERE o.status='paid' AND o.verified_at IS NOT NULL
-          AND o.amount_kopeks>0 AND o.currency='RUB'
-          AND o.provider IN ('real_wallet','real_subscription')
-          AND o.created_at>=b.bound_at
-          AND o.verified_at>=b.bound_at
-          AND o.verified_at<DATE_ADD(a.created_at,INTERVAL 3 MONTH)
+        ".npEligibleOrders()."
           AND o.verified_at>=? AND o.verified_at<?".($onlyPartner===null?"":" AND b.partner_id=?")."
         GROUP BY b.partner_id");
     $q->execute($onlyPartner===null?[$start,$end]:[$start,$end,$onlyPartner]);
@@ -189,6 +253,10 @@ function npReport(PDO $db, string $from, string $to, ?int $onlyPartner=null): ar
         if (isset($partners[$id])) foreach (['buyers','paid_orders','revenue_kopeks','commission_kopeks'] as $key)
             $partners[$id][$key] = (int)$row[$key];
     }
+    // Settlement balances are lifetime figures, independent of the selected statistics period.
+    $balances=npPayoutBalances($db,$onlyPartner);
+    foreach($partners as $id=>&$r)$r=array_merge($r,$balances[$id]??npEmptyBalance());
+    unset($r);
     return ['ok'=>true,'from'=>$from,'to'=>$to,'timezone'=>'Europe/Samara',
         'method'=>'first_touch_verified_cash_orders',
         'payouts_automated'=>false,'partners'=>array_values($partners)];
@@ -218,7 +286,9 @@ function npPublicView(PDO $db, mixed $key): ?array {
     // Explicit allowlist: no other partners, private keys, customer IDs or site-wide revenue.
     return ['ok'=>true,'name'=>$r['label'],'url'=>$r['url'],
         'clicks'=>$r['clicks'],'registrations'=>$r['registrations'],'buyers'=>$r['buyers'],
-        'paid_orders'=>$r['paid_orders'],'commission_kopeks'=>$r['commission_kopeks']];
+        'paid_orders'=>$r['paid_orders'],'commission_kopeks'=>$r['total_commission_kopeks'],
+        'paid_out_kopeks'=>$r['paid_out_kopeks'],'available_kopeks'=>$r['available_kopeks'],
+        'overpaid_kopeks'=>$r['overpaid_kopeks'],'payouts'=>npPayoutHistory($db,(int)$p['id'])];
 }
 function npMain(): never {
     header('Cache-Control: no-store, private, max-age=0');
@@ -260,6 +330,16 @@ function npMain(): never {
             npReply($r===null?404:200,$r??['ok'=>false,'error'=>'LINK_NOT_FOUND']);
         }
         if (!npOwner($account)) npReply(401,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
+        if ($method==='POST' && $action==='record_payout') {
+            $r=npPayout($db,$data);
+            npReply($r['ok']?200:409,$r);
+        }
+        if ($method==='POST' && $action==='payout_history') {
+            $code=npCode($data['code']??null);
+            $q=$db->prepare('SELECT id FROM numi_partner_codes WHERE code=?');
+            $q->execute([$code]);$id=(int)$q->fetchColumn();
+            npReply($id?200:404,$id?['ok'=>true,'payouts'=>npPayoutHistory($db,$id)]:['ok'=>false,'error'=>'UNKNOWN_PARTNER']);
+        }
         if ($method==='POST' && $action==='view_link') {
             $code=npCode($data['code']??null);
             $url=$code?npViewLink($db,$code,($data['rotate']??false)===true):null;

@@ -52,3 +52,15 @@ CREATE TABLE IF NOT EXISTS numi_partner_view_keys (
   UNIQUE KEY uq_partner_view_key (view_key),
   CONSTRAINT fk_partner_view_key FOREIGN KEY (partner_id) REFERENCES numi_partner_codes(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Manual transfers already made by the owner. Never initiate a bank transfer.
+CREATE TABLE IF NOT EXISTS numi_partner_payouts (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  partner_id BIGINT UNSIGNED NOT NULL,
+  amount_kopeks BIGINT UNSIGNED NOT NULL,
+  request_key CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_partner_payout_request (request_key),
+  KEY ix_partner_payout_history (partner_id,id),
+  CONSTRAINT fk_partner_payout_partner FOREIGN KEY (partner_id) REFERENCES numi_partner_codes(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
