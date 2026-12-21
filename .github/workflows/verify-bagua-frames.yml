@@ -1,4 +1,4 @@
-name: Verify compatible board initialization
+name: Test candidate labels on live markup
 on:
   push:
     branches: [main]
@@ -12,47 +12,53 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Compare public canvas script
+      - name: Fetch live markup
         run: |
           python3 - <<'PY'
-          import urllib.request,pathlib
-          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?check=compatible-20261221'
-          req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
-          with urllib.request.urlopen(req,timeout=40) as r:
-              page=r.read()
-              print('HTTP',r.status,'CACHE',r.headers.get('Cache-Control'))
-          pathlib.Path('/tmp/vision-live.html').write_bytes(page)
-          marker=b"<script>\n'use strict';"
-          def script(data):
-              start=data.index(marker)
-              return data[start:data.index(b'</script>',start)+len(b'</script>')]
-          same=script(page)==script(pathlib.Path('vision-board/index.php').read_bytes())
-          print('PUBLIC SCRIPT MATCH',same)
-          assert same
-          for marker in [b'function sectorFrame(',b'data[i][4][1]',b'function drawSoftCollage(']:
-              assert marker in page
-          print('All restored board markers present')
+          import urllib.request,pathlib,time
+          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?check=candidate-'+str(time.time_ns())
+          with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=40) as r:
+              assert r.status==200
+              pathlib.Path('/tmp/live.html').write_bytes(r.read())
           PY
-      - name: Test restored board initialization
+      - name: Test candidate initialization and labels
         run: |
           npm install --prefix /tmp/vision-test --no-save jsdom@26
           NODE_PATH=/tmp/vision-test/node_modules node <<'JS'
           const {JSDOM,VirtualConsole}=require('jsdom');
-          const fs=require('fs');
-          const errors=[],vc=new VirtualConsole();
-          vc.on('jsdomError',e=>errors.push(e.detail?.stack?.split('\n').slice(0,5).join('\n')||e.message));
-          const gradient={addColorStop(){}};
-          const ctx=new Proxy({measureText(t){return {width:String(t).length*20}},createLinearGradient(){return gradient},createRadialGradient(){return gradient}}, {get(t,k){return k in t?t[k]:(()=>{})}});
-          const dom=new JSDOM(fs.readFileSync('/tmp/vision-live.html','utf8'),{
-            url:'https://нумерология-онлайн.рф/vision-board/',runScripts:'dangerously',virtualConsole:vc,
-            beforeParse(w){w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.HTMLElement.prototype.scrollIntoView=()=>{}}
-          });
-          const refs=[...fs.readFileSync('vision-board/index.php','utf8').matchAll(/\$\('([^']+)'\)/g)].map(x=>x[1]);
-          console.log('Missing IDs', [...new Set(refs)].filter(id=>!dom.window.document.getElementById(id)));
+          const fs=require('fs'),assert=require('assert');
+          const marker="<script>\n'use strict';";
+          function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
+          const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
+          const [a,b]=bounds(live),[c,d]=bounds(candidate);
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
+          const errors=[],calls=[],vc=new VirtualConsole();
+          vc.on('jsdomError',e=>errors.push(e.message));
+          const grad={addColorStop(){}};
+          const ctx=new Proxy({measureText(t){return {width:String(t).length*20}},fillText(t){calls.push(t)},createLinearGradient(){return grad},createRadialGradient(){return grad}}, {get(t,k){return k in t?t[k]:(()=>{})}});
+          const dom=new JSDOM(html,{url:'https://нумерология-онлайн.рф/vision-board/',runScripts:'dangerously',virtualConsole:vc,beforeParse(w){w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.HTMLElement.prototype.scrollIntoView=()=>{}}});
           setTimeout(()=>{
-            const d=dom.window.document;
-            console.log('Initial heading',d.getElementById('heading').textContent,'step',d.getElementById('step').textContent,'errors',errors);
-            if(errors.length||!d.getElementById('heading').textContent||!d.getElementById('lessonQuestion').textContent)process.exitCode=1;
+            try{
+              const doc=dom.window.document;
+              assert.equal(doc.getElementById('heading').textContent,'Богатство');
+              assert(doc.getElementById('lessonQuestion').textContent);
+              assert(doc.getElementById('centerLabelControls'));
+              doc.querySelector('[data-center-preset="Всё получится"]').click();
+              assert(doc.getElementById('centerEnabled').checked);
+              assert(calls.includes('Всё получится'));
+              doc.querySelector('[data-layout="6"]').click();
+              doc.querySelector('[data-layout="7"]').click();
+              assert(calls.includes('Всё получится'));
+              doc.getElementById('centerTone').value='dark';
+              doc.getElementById('centerTone').dispatchEvent(new dom.window.Event('change'));
+              doc.getElementById('centerText').value='Мой план';
+              doc.getElementById('centerText').dispatchEvent(new dom.window.Event('input'));
+              assert(calls.includes('Мой план'));
+              doc.getElementById('next').click();
+              assert(doc.getElementById('heading').textContent);
+              assert.deepEqual(errors,[]);
+              console.log('Live markup initialization, templates and labels passed');
+            }catch(e){console.error(e.message,errors);process.exitCode=1}
             dom.window.close();
           },300);
           JS
