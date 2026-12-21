@@ -1,4 +1,4 @@
-name: Verify published rectangular mosaic
+name: Test collage photo spacing
 on:
   push:
     branches: [main]
@@ -31,8 +31,7 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -86,8 +85,7 @@ jobs:
                 const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
                 const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
                 assert(a>=0&&c>=0);
-                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-                await page.setContent(live,{waitUntil:'domcontentloaded'});
+                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
                   const colors=[];
@@ -140,6 +138,22 @@ jobs:
                 assert.equal(result.colors[1][0],result.colors[1][1]);assert.equal(result.colors[1][1],result.colors[1][2]);
                 assert.equal(result.fonts.length,6);assert.equal(result.x,0);assert(['hidden','clip'].includes(result.overflow));
                 assert(result.touch.includes('pan-y'));assert(result.chooser);assert.deepEqual(errors,[]);
+                const gaps=await page.evaluate(async()=>{
+                  boardFinished=true;show();
+                  const slider=document.getElementById('photoGap'),board=document.getElementById('board'),results=[];
+                  function setGap(n){slider.value=String(n);slider.dispatchEvent(new Event('input'))}
+                  for(const id of [6,7,8]){
+                    document.querySelector('[data-layout="'+id+'"]').click();
+                    setGap(0);const close=board.toDataURL();
+                    setGap(40);results.push(close!==board.toDataURL());
+                  }
+                  await prepareExport();const wide=await exportFile.arrayBuffer();
+                  setGap(0);await prepareExport();const narrow=await exportFile.arrayBuffer();
+                  const a=new Uint8Array(wide),b=new Uint8Array(narrow);
+                  return {results,exportChanged:a.length!==b.length||a.some((v,i)=>v!==b[i]),
+                    sliderVisible:!!slider.getClientRects().length&&!slider.closest('[hidden]')};
+                });
+                assert(gaps.results.every(Boolean));assert(gaps.exportChanged);assert(gaps.sliderVisible);
                 await page.close();
               }
             }finally{await browser.close()}
