@@ -25,10 +25,10 @@ th{font-weight:600;color:#587165}td:first-child,th:first-child{text-align:left}t
 <section class="panel"><h2>Новая партнёрская ссылка</h2>
 <form id="create" class="row">
 <label>Имя партнёра<input id="partner-name" maxlength="80" placeholder="Вася — видео о совместимости" required></label>
-<label>Код латиницей<input id="partner-code" maxlength="40" pattern="[a-z][a-z0-9_-]{2,39}" placeholder="vasya" required></label>
+
 <label>Комиссия, %<input id="partner-rate" type="number" min="0" max="50" step="0.5" value="25" required></label>
 <button type="submit">Создать ссылку</button>
-</form><p class="hint">Один код закрепляется за одним партнёром. Ссылка ведёт на основной сайт. Комиссии пока только расчётные — автоматических выплат нет.</p>
+</form><p class="hint">Цифровой идентификатор создаётся автоматически. Ссылка ведёт на основной сайт. Комиссии пока только расчётные — автоматических выплат нет.</p>
 <p id="new-link" class="status" aria-live="polite"></p></section>
 <section class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2>Результаты партнёров</h2>
 <form id="filter" class="row"><label>С<input id="from" type="date" required></label><label>По<input id="to" type="date" required></label><button type="submit" class="secondary">Показать</button></form></div>
@@ -37,4 +37,4 @@ th{font-weight:600;color:#587165}td:first-child,th:first-child{text-align:left}t
 <p class="hint">* «Браузеры» — приблизительное число отдельных ссылочных токенов за период, не людей. Регистрации учитываются только если аккаунт создан после перехода. ** Комиссия рассчитана только по подтверждённой денежной части заказов. При возврате сумма пересчитывается; фактические выплаты подтверждаются отдельно.</p>
 </section>
 <section class="panel"><h2>Как считается</h2><p>Первый подходящий партнёр закрепляется за новым покупателем, если использован тот же браузер. После авторизации источник связывается с аккаунтом. Оплата появляется только после подтверждения платёжной системой. Другая ссылка не перезаписывает предыдущего партнёра.</p><p class="muted">Исторические покупки, сделанные до привязки, не приписываются партнёру. Telegram с другим браузером и отключённые cookie могут нарушить связку. </p></section>
-</main><script src="./partners.js" defer></script></body></html>
+</main><script src="./partners.js?v=3" defer></script></body></html>

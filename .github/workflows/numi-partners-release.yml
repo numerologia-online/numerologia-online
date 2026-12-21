@@ -31,6 +31,7 @@ jobs:
           node --check insights/partners/partners.js
           node --check insights/partners/view.js
           node --check insights/partners/referral-client.js
+          node --test insights/partners/tests/referral-client.test.cjs
           python3 -m py_compile insights/partners/deploy.py
       - env:
           NP_TEST_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=partners_test;charset=utf8mb4'

@@ -52,10 +52,17 @@ def main():
         }
         mkdir(site+"/insights/partners")
         index=read(site+"/index.html")
-        script=b'<script defer src="/assets/numi-partner-referral.js?v=2"></script>'
-        if b"numi-partner-referral.js" not in index:
+        script=b'<script defer src="/assets/numi-partner-referral.js?v=3"></script>'
+        previous=b'/assets/numi-partner-referral.js?v=2'
+        if index.count(previous)==1:
+            desired["index.html"]=index.replace(previous,b'/assets/numi-partner-referral.js?v=3',1)
+        elif index.count(b'/assets/numi-partner-referral.js?v=3')==1:
+            pass
+        elif b"numi-partner-referral.js" not in index:
             if index.lower().count(b"</body>")!=1: raise RuntimeError("Ambiguous home insertion")
             desired["index.html"]=re.sub(b"</body>",lambda m:script+b"\n"+m.group(),index,count=1,flags=re.I)
+        else:
+            raise RuntimeError("Unknown or duplicated partner script hook")
         browser=read(site+"/account-browser.js")
         if b"numi_partner_hint=1" not in browser:
             anchor=b"    return json;\n  }"
@@ -124,6 +131,8 @@ echo json_encode(['ok'=>true,'tables'=>5]);
             if status!=401 or json.loads(body).get("error")!="OWNER_LOGIN_REQUIRED": raise RuntimeError("Owner protection failed")
             status,body=http("api/numi-partners.php?action=visit",b'{"code":"nonexistent-'+secrets.token_hex(12).encode()+b'"}',{"Content-Type":"application/json","Origin":"https://"+DOMAIN})
             if status!=404 or json.loads(body).get("error")!="UNKNOWN_PARTNER": raise RuntimeError("Referral API unavailable")
+            status,body=http("api/numi-partners.php?action=visit",b'{"id":"000001"}',{"Content-Type":"application/json","Origin":"https://"+DOMAIN})
+            if status!=400: raise RuntimeError("Invalid numeric identifier accepted")
             headers={"Content-Type":"application/json","Origin":"https://"+DOMAIN}
             status,body=http("api/numi-partners.php?action=view_link",b'{"code":"nonexistent"}',headers)
             if status!=401: raise RuntimeError("Private link creation not protected")
@@ -133,6 +142,8 @@ echo json_encode(['ok'=>true,'tables'=>5]);
             for p in ["insights/partners/index.html","insights/partners/partners.js","assets/numi-partner-referral.js","insights/partners/view.html","insights/partners/view.js"]:
                 status,body=http(p+"?release="+str(time.time_ns()))
                 if status!=200 or body!=desired[p]: raise RuntimeError("Public asset check failed: "+p)
+            status,body=http("index.html?partners_hook="+str(time.time_ns()))
+            if status!=200 or body.count(b'/assets/numi-partner-referral.js?v=3')!=1: raise RuntimeError("Numeric referral hook not live")
             if read(site+"/.htaccess")!=guard: raise RuntimeError("Security baseline changed")
             print("PARTNERS success=true owner_protected=true api_verified=true",flush=True)
         except BaseException:

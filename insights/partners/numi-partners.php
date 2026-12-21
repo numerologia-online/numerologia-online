@@ -26,6 +26,17 @@ function npCode(mixed $value): ?string {
     $v = strtolower(trim($value));
     return preg_match('/^[a-z][a-z0-9_-]{2,39}$/D', $v) ? $v : null;
 }
+function npPublicNumber(int $id): string {
+    return (string)(720572 + $id * 7919);
+}
+function npPublicUrl(int $id): string {
+    return 'https://нумерология-онлайн.рф/?id='.npPublicNumber($id);
+}
+function npNumberId(mixed $value): ?int {
+    if(!is_string($value)||!preg_match('/^[1-9][0-9]{5,14}$/D',$value))return null;
+    $delta=(int)$value-720572;
+    return $delta>0 && $delta%7919===0 ? intdiv($delta,7919) : null;
+}
 function npSafeOrigin(): bool {
     $host = $_SERVER['HTTP_HOST'] ?? '';
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -71,9 +82,9 @@ function npBind(PDO $db, ?array $account, ?string $token): bool {
     $stmt->execute([$account['id'], $hash, $account['id']]);
     return $stmt->rowCount() === 1;
 }
-function npVisit(PDO $db, string $code, ?array $account): array {
-    $q = $db->prepare('SELECT id FROM numi_partner_codes WHERE code=? AND active=1 LIMIT 1');
-    $q->execute([$code]); $clicked = $q->fetchColumn();
+function npVisit(PDO $db, string $code, ?array $account, ?int $numberId=null): array {
+    $q = $db->prepare('SELECT id FROM numi_partner_codes WHERE '.($numberId===null?'code':'id').'=? AND active=1 LIMIT 1');
+    $q->execute([$numberId??$code]); $clicked = $q->fetchColumn();
     if (!$clicked) return ['ok' => false, 'error' => 'UNKNOWN_PARTNER'];
     $raw = npCookieValue(); $firstTouch = null;
     if ($raw !== null) {
@@ -99,7 +110,7 @@ function npVisit(PDO $db, string $code, ?array $account): array {
     return ['ok' => true, 'recorded' => true];
 }
 function npCreate(PDO $db, array $data): array {
-    $code = npCode($data['code'] ?? null);
+    $code = array_key_exists('code',$data) ? npCode($data['code']) : 'p'.bin2hex(random_bytes(12));
     $label = trim((string)($data['label'] ?? ''));
     $rate = $data['rate_bps'] ?? 2500;
     if (!$code || mb_strlen($label) < 2 || mb_strlen($label) > 80
@@ -113,7 +124,7 @@ function npCreate(PDO $db, array $data): array {
         if ((string)$e->getCode() === '23000') return ['ok' => false, 'error' => 'CODE_EXISTS'];
         throw $e;
     }
-    return ['ok' => true, 'code' => $code, 'url' => 'https://нумерология-онлайн.рф/?ref=' . $code];
+    return ['ok' => true, 'code' => $code, 'url' => npPublicUrl((int)$db->lastInsertId())];
 }
 function npReport(PDO $db, string $from, string $to, ?int $onlyPartner=null): array {
     $zone = new DateTimeZone('Europe/Samara');
@@ -128,6 +139,7 @@ function npReport(PDO $db, string $from, string $to, ?int $onlyPartner=null): ar
         $r['registrations'] = 0; $r['buyers'] = 0; $r['paid_orders'] = 0;
         $r['revenue_kopeks'] = 0; $r['commission_kopeks'] = 0;
         $r['rate_bps'] = (int)$r['rate_bps']; $r['active'] = (bool)$r['active'];
+        $r['url'] = npPublicUrl((int)$r['id']);
         $partners[(int)$r['id']] = $r;
     }
     $q = $db->prepare('SELECT partner_id,COUNT(*) clicks,COUNT(DISTINCT token_hash) unique_links
@@ -204,7 +216,7 @@ function npPublicView(PDO $db, mixed $key): ?array {
     $r=npReport($db,$from,$to,(int)$p['id'])['partners'][0]??null;
     if(!$r)return null;
     // Explicit allowlist: no other partners, private keys, customer IDs or site-wide revenue.
-    return ['ok'=>true,'name'=>$r['label'],'url'=>'https://нумерология-онлайн.рф/?ref='.$r['code'],
+    return ['ok'=>true,'name'=>$r['label'],'url'=>$r['url'],
         'clicks'=>$r['clicks'],'registrations'=>$r['registrations'],'buyers'=>$r['buyers'],
         'paid_orders'=>$r['paid_orders'],'commission_kopeks'=>$r['commission_kopeks']];
 }
@@ -229,9 +241,15 @@ function npMain(): never {
         } else $data = [];
         if (!npTablesReady($db)) npReply(503,['ok'=>false,'error'=>'PARTNERS_NOT_INSTALLED']);
         if ($method==='POST' && $action==='visit') {
-            $code = npCode($data['code'] ?? null);
-            if (!$code) npReply(400,['ok'=>false,'error'=>'INVALID_CODE']);
-            $res = npVisit($db,$code,$account);
+            if (array_key_exists('id',$data)) {
+                $id=npNumberId($data['id']);
+                if ($id===null) npReply(400,['ok'=>false,'error'=>'INVALID_CODE']);
+                $res=npVisit($db,'',$account,$id);
+            } else {
+                $code=npCode($data['code']??null);
+                if(!$code) npReply(400,['ok'=>false,'error'=>'INVALID_CODE']);
+                $res=npVisit($db,$code,$account);
+            }
             npReply($res['ok']?200:404,$res);
         }
         if ($method==='POST' && $action==='bind') {

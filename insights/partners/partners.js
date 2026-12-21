@@ -22,7 +22,7 @@
         ({OWNER_LOGIN_REQUIRED: 'Сначала войдите в основную аналитику под аккаунтом владельца.',
           PARTNERS_NOT_INSTALLED: 'Партнёрская база ещё не установлена на сервере.',
           CODE_EXISTS: 'Такой код уже существует. Придумайте другой.',
-          BAD_RANGE: 'Проверьте даты.', INVALID_PARTNER: 'Проверьте имя, код и процент.'})[data?.error] ||
+          BAD_RANGE: 'Проверьте даты.', INVALID_PARTNER: 'Проверьте имя и процент.'})[data?.error] ||
           'Нет ответа сервера: ' + response.status
       );
       return data;
@@ -39,7 +39,7 @@
       const tr = document.createElement('tr'), td = document.createElement('td');
       const name = document.createElement('div');
       name.className = 'name'; name.textContent = p.label + (p.active ? '' : ' (отключён)');
-      const link = 'https://нумерология-онлайн.рф/?ref=' + p.code;
+      const link = p.url;
       const anchor = document.createElement('a');
       anchor.className = 'link'; anchor.href = link; anchor.textContent = link;
       anchor.rel = 'noreferrer'; anchor.target = '_blank';
@@ -87,14 +87,13 @@
   $('filter').addEventListener('submit', event => { event.preventDefault(); load(); });
   $('create').addEventListener('submit', async event => {
     event.preventDefault(); const button = event.submitter; button.disabled = true;
-    const code = $('partner-code').value.toLowerCase().trim();
     const rate = Number($('partner-rate').value);
     $('new-link').textContent = '';
     try {
       if (!Number.isFinite(rate) || rate < 0 || rate > 50) throw new Error('Неверная комиссия.');
       const data = await request('?action=create', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({code, label: $('partner-name').value.trim(), rate_bps: Math.round(rate * 100)})
+        body: JSON.stringify({label: $('partner-name').value.trim(), rate_bps: Math.round(rate * 100)})
       });
       const link = document.createElement('a'); link.href = data.url; link.textContent = data.url;
       link.target = '_blank'; link.rel = 'noreferrer';
