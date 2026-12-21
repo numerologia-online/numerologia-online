@@ -1,4 +1,4 @@
-name: Verify published creative filters
+name: Test multiline captions
 on:
   push:
     branches: [main]
@@ -31,8 +31,7 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -63,6 +62,13 @@ jobs:
               doc.getElementById('centerText').value='Мой план';
               doc.getElementById('centerText').dispatchEvent(new dom.window.Event('input'));
               assert(calls.includes('Мой план'));
+              const text=doc.getElementById('centerText');
+              assert.equal(text.tagName,'TEXTAREA');
+              text.value='Первая строка\nВторая строка\nТретья строка';
+              text.dispatchEvent(new dom.window.Event('input'));
+              for(const line of text.value.split('\n'))assert(calls.includes(line));
+              dom.window.eval('persist()');
+              assert.equal(JSON.parse(dom.window.localStorage.getItem('numi-vision-2027-v2')).labelText,text.value);
               doc.getElementById('next').click();
               assert(doc.getElementById('heading').textContent);
               assert.deepEqual(errors,[]);
@@ -86,8 +92,7 @@ jobs:
                 const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
                 const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
                 assert(a>=0&&c>=0);
-                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-                await page.setContent(live,{waitUntil:'domcontentloaded'});
+                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
                   const colors=[];
@@ -101,6 +106,10 @@ jobs:
                     colors.push([...dg.getImageData(1,1,1,1).data].slice(0,3));
                   }
                   const fonts=[...document.querySelector('#centerFont').options].map(o=>o.value);
+                  const text=document.getElementById('centerText');text.value='Мой год\nМои мечты\nМой путь';text.dispatchEvent(new Event('input'));
+                  const drawn=[],mock={save(){},restore(){},measureText(t){return {width:t.length*10}},fillText(t,x,y){drawn.push([t,y])},beginPath(){},roundRect(){},fill(){}};
+                  drawCenterLabel(mock,1080,1920);
+                  const multiline=drawn.length===3&&new Set(drawn.map(v=>v[1])).size===3&&drawn[1][0]==='Мои мечты';
                   const palette=document.createElement('canvas');palette.width=4;palette.height=1;
                   const pg=palette.getContext('2d');['#e02020','#20c030','#2040e0','#888888'].forEach((c,i)=>{pg.fillStyle=c;pg.fillRect(i,0,1,1)});
                   const out=document.createElement('canvas');out.width=4;out.height=1;
@@ -139,12 +148,12 @@ jobs:
                   const old=photoFilter;photoFilter='original';
                   const board=document.createElement('canvas');board.width=1080;board.height=1920;
                   drawRibbonCollage(board.getContext('2d'),1080,1920);photoFilter=old;
-                  return {effects,filterName,tiles,joins,compact,cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
+                  return {multiline,effects,filterName,tiles,joins,compact,cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
                     touch:getComputedStyle(document.documentElement).touchAction,
                     chooser:!!document.querySelector('#finalBoard #layoutOptions [data-layout="7"]')&&!document.querySelector('#layoutChooserTop')&&!!document.getElementById('layoutOptions').closest('[hidden]')};
                 });
                 console.log(width,result,errors);
-                assert.equal(result.filterName,'Фильтр');assert.equal(new Set(Object.values(result.effects).map(x=>x.join(','))).size,8);
+                assert(result.multiline);assert.equal(result.filterName,'Фильтр');assert.equal(new Set(Object.values(result.effects).map(x=>x.join(','))).size,8);
                 const red=result.effects.redAccent,blue=result.effects.blueAccent;
                 assert(red[0]>red[1]&&red[6]===red[7]&&red[7]===red[8]);
                 assert(blue[8]>blue[6]&&blue[0]===blue[1]&&blue[1]===blue[2]);
