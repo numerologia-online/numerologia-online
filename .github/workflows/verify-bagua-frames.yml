@@ -1,4 +1,4 @@
-name: Verify published wish board access
+name: Test owner wish board access
 on:
   push:
     branches: [main]
@@ -22,6 +22,7 @@ jobs:
           $end=strpos($source,'$allowed = false;',$start);
           if($start===false||$end===false) throw new Exception('Missing access guard');
           eval(substr($source,$start,$end-$start));
+          function naTestOwner($account){return ($account['owner']??false)===true;}
           function naCatalogHasAccess($db,$account,$code,$resource){return $account['active'];}
           function naLiveWalletModeSelected(){return true;}
           class TestDB {
@@ -44,6 +45,8 @@ jobs:
           $account=['id'=>42,'active'=>true];
           $cases=[
               ['guest',null,$good,false],
+              ['owner without subscription',['id'=>42,'active'=>false,'owner'=>true],$good,true],
+              ['other without subscription',['id'=>42,'active'=>false,'owner'=>false],$good,false],
               ['no subscription',['id'=>42,'active'=>false],$good,false],
               ['day',$account,array_merge($good,['amount'=>100]),false],
               ['club',$account,$good,true],
