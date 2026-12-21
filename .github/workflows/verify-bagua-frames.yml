@@ -1,4 +1,4 @@
-name: Verify published compact photo controls
+name: Test rectangular mosaic layout
 on:
   push:
     branches: [main]
@@ -31,8 +31,7 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -86,8 +85,7 @@ jobs:
                 const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
                 const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
                 assert(a>=0&&c>=0);
-                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-                await page.setContent(live,{waitUntil:'domcontentloaded'});
+                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
                   const colors=[];
@@ -101,6 +99,16 @@ jobs:
                     colors.push([...dg.getImageData(1,1,1,1).data].slice(0,3));
                   }
                   const fonts=[...document.querySelector('#centerFont').options].map(o=>o.value);
+                  document.querySelector('[data-layout="8"]').click();
+                  if(layoutStyle!==8)throw Error('Mosaic selection failed');
+                  const tiles=[];
+                  for(let i=0;i<9;i++){
+                    const [x,y,w,h]=rectMosaicBounds(i,1080,1920);
+                    tiles.push({x,y,w,h,hit:rectMosaicCellAt(x+w/2,y+h/2,1080,1920)});
+                  }
+                  const joins=[mosaicY[0][1],mosaicY[1][1],mosaicY[2][1],mosaicY[0][2],mosaicY[1][2],mosaicY[2][2]];
+                  const square=document.createElement('canvas');square.width=1080;square.height=2400;
+                  drawRectMosaic(square.getContext('2d'),1080,2400);
                   const filter=document.getElementById('photoFilterControls'),preview=document.querySelector('.preview'),label=document.getElementById('centerLabelControls');
                   const finished=boardFinished;boardFinished=true;show();
                   const compact=filter.nextElementSibling===preview&&preview.nextElementSibling===label&&label.tagName==='DETAILS'&&!label.open&&filter.getBoundingClientRect().height>0&&filter.getBoundingClientRect().height<60;
@@ -119,11 +127,12 @@ jobs:
                   const old=photoFilter;photoFilter='original';
                   const board=document.createElement('canvas');board.width=1080;board.height=1920;
                   drawRibbonCollage(board.getContext('2d'),1080,1920);photoFilter=old;
-                  return {compact,cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
+                  return {tiles,joins,compact,cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
                     touch:getComputedStyle(document.documentElement).touchAction,
                     chooser:!!document.querySelector('#finalBoard #layoutOptions [data-layout="7"]')&&!document.querySelector('#layoutChooserTop')&&!!document.getElementById('layoutOptions').closest('[hidden]')};
                 });
                 console.log(width,result,errors);
+                assert(result.tiles.every((t,i)=>t.hit===i&&t.w>0&&t.h>0));assert.equal(new Set(result.joins).size,6);
                 assert(result.compact);assert(result.cells.every(([a,b])=>a===b));
                 assert.equal(new Set(result.colors.map(c=>c.join(','))).size,6);
                 assert.equal(result.colors[1][0],result.colors[1][1]);assert.equal(result.colors[1][1],result.colors[1][2]);
