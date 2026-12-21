@@ -1,4 +1,4 @@
-name: Restore wish board
+name: Publish compatible wish board
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ced877c1605043d27a1ecab0108e6257dc6955a9
+          ref: d422f93901d4daaa06120e58aab31068b21df3dd
           fetch-depth: 2
           persist-credentials: false
       - name: Patch only the verified canvas script
