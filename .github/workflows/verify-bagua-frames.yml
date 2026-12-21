@@ -1,4 +1,4 @@
-name: Verify public center labels
+name: Verify restored wish board
 on:
   push:
     branches: [main]
@@ -16,11 +16,12 @@ jobs:
         run: |
           python3 - <<'PY'
           import urllib.request,pathlib
-          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?check=center-labels-20261221'
+          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?check=restore-20261221'
           req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
           with urllib.request.urlopen(req,timeout=40) as r:
               page=r.read()
               print('HTTP',r.status,'CACHE',r.headers.get('Cache-Control'))
+          pathlib.Path('/tmp/vision-live.html').write_bytes(page)
           marker=b"<script>\n'use strict';"
           def script(data):
               start=data.index(marker)
@@ -28,7 +29,28 @@ jobs:
           same=script(page)==script(pathlib.Path('vision-board/index.php').read_bytes())
           print('PUBLIC SCRIPT MATCH',same)
           assert same
-          for marker in [b'function sectorFrame(',b'data[i][4][1]',b'function drawCenterLabel(']:
+          for marker in [b'function sectorFrame(',b'data[i][4][1]',b'function drawSoftCollage(']:
               assert marker in page
-          print('All center label markers present')
+          print('All restored board markers present')
           PY
+      - name: Test restored board initialization
+        run: |
+          npm install --prefix /tmp/vision-test --no-save jsdom@26
+          NODE_PATH=/tmp/vision-test/node_modules node <<'JS'
+          const {JSDOM,VirtualConsole}=require('jsdom');
+          const fs=require('fs');
+          const errors=[],vc=new VirtualConsole();
+          vc.on('jsdomError',e=>errors.push(String(e)));
+          const gradient={addColorStop(){}};
+          const ctx=new Proxy({measureText(t){return {width:String(t).length*20}},createLinearGradient(){return gradient},createRadialGradient(){return gradient}}, {get(t,k){return k in t?t[k]:(()=>{})}});
+          const dom=new JSDOM(fs.readFileSync('/tmp/vision-live.html','utf8'),{
+            url:'https://нумерология-онлайн.рф/vision-board/',runScripts:'dangerously',virtualConsole:vc,
+            beforeParse(w){w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.HTMLElement.prototype.scrollIntoView=()=>{}}
+          });
+          setTimeout(()=>{
+            const d=dom.window.document;
+            console.log('Initial heading',d.getElementById('heading').textContent,'step',d.getElementById('step').textContent,'errors',errors);
+            if(errors.length||!d.getElementById('heading').textContent||!d.getElementById('lessonQuestion').textContent)process.exitCode=1;
+            dom.window.close();
+          },300);
+          JS
