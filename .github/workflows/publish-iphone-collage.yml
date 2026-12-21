@@ -1,0 +1,60 @@
+name: Publish iPhone collage proportions
+on:
+  push:
+    paths:
+      - '.github/workflows/publish-iphone-collage.yml'
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish iPhone collage proportions
+        env:
+          HOST: ${{ secrets.REG_FTP_HOST }}
+          USER: ${{ secrets.REG_FTP_USER }}
+          PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,os,socket,re,io,time,pathlib,subprocess,tempfile
+          host=os.environ['HOST'].strip()
+          socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          def read(f,p):
+              b=io.BytesIO()
+              f.retrbinary('RETR '+p,b.write)
+              return b.getvalue()
+          def put(f,p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data))
+              if read(f,p)!=data: raise RuntimeError('Verification failed')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
+              f.connect(ptr,21);f.auth();f.login(os.environ['USER'],os.environ['PASSWORD']);f.prot_p()
+              home=f.pwd()
+              site='www/xn--c1adkkdfjbp1a4l.online'
+              f.cwd(site)
+              path='vision-board/index.php'
+              original=read(f,path)
+              old=b'ratio=sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9;'
+              new=b'ratio=[6,7,8].includes(layoutStyle)?19.5/9:(sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9);'
+              if original.count(old)==1: updated=original.replace(old,new,1)
+              elif original.count(new)==1: updated=original
+              else: raise RuntimeError('Unexpected live export code')
+              with tempfile.NamedTemporaryFile(suffix='.php') as tmp:
+                  tmp.write(updated);tmp.flush()
+                  subprocess.run(['php','-l',tmp.name],check=True)
+              f.cwd(home)
+              try: f.mkd('site-safeguard-backups')
+              except ftplib.error_perm: pass
+              f.cwd('site-safeguard-backups')
+              stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())
+              put(f,stamp+'-vision-board-index.php',original)
+              f.cwd(home);f.cwd(site)
+              try: put(f,path,updated)
+              except Exception:
+                  put(f,path,original)
+                  raise
+              print('Verified iPhone collage proportions')
+          PY
