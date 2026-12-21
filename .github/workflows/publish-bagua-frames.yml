@@ -1,4 +1,4 @@
-name: Publish interactive public vision board preview
+name: Publish public photo library preview
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 04561cd020379f88ffd87d4993a66ae6f3b8b61c
+          ref: c004274a41ad040b650b61c007c9ffa1de1fbdae
           fetch-depth: 0
           persist-credentials: false
       - name: Publish verified vision board access page
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','9313a6de902a74e893c817c058f74cac02cb511d:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','04561cd020379f88ffd87d4993a66ae6f3b8b61c:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -40,7 +40,7 @@ jobs:
           before,after=script(old),script(new)
           oldgate=access(old,b'// Vision board access')
           newgate=access(new,b'// Vision board access')
-          assert before==after and oldgate!=newgate and b'naTestOwner($account)' in newgate and '490 бонусов'.encode() in newgate and '2 000 бонусов'.encode() in newgate and '−50%'.encode() in newgate and b'Public demonstration' in newgate and b'id="offer"' in newgate
+          assert before==after and oldgate!=newgate and b'naTestOwner($account)' in newgate and '490 бонусов'.encode() in newgate and '2 000 бонусов'.encode() in newgate and '−50%'.encode() in newgate and b'Public demonstration' in newgate and b'id="offer"' in newgate and b'id="gallery"' in newgate
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
