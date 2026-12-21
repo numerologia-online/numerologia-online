@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: reg-ru-manual-publication
+  group: numi-android-date-publication
   cancel-in-progress: false
 jobs:
   publish:
