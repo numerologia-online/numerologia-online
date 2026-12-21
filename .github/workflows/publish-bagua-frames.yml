@@ -1,4 +1,4 @@
-name: Publish creative photo filters
+name: Publish multiline captions
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e3cb762612489fdb92e10a9d26c4e7a892d9eadc
+          ref: ee12b217f9e25a37f60f76b9f652b01df0bb8f14
           fetch-depth: 0
           persist-credentials: false
       - name: Patch only the verified canvas script
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','b4e5f651a616b9ab3472b71022bf45df04a576c5:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','e3cb762612489fdb92e10a9d26c4e7a892d9eadc:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -34,7 +34,7 @@ jobs:
               end=data.index(b'</script>',start)+len(b'</script>')
               return data[start:end]
           before,after=script(old),script(new)
-          assert before!=after and b'function drawSoftCollage(' in after and b'function creativePixels(' in after
+          assert before!=after and b'function drawSoftCollage(' in after and b'<textarea id="centerText"' in after
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -75,5 +75,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified creative photo filters on REG.RU; backup saved')
+              print('Verified multiline captions on REG.RU; backup saved')
           PY
