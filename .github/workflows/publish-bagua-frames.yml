@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9a13f65cb866f5771aa3dd010dc00bafa9acef5
+          ref: main
           fetch-depth: 0
           persist-credentials: false
       - name: Publish verified vision board access page
