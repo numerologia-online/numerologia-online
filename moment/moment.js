@@ -718,6 +718,59 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     };
     void readiness();
   }
+  // Keep date-selection questions in the catalogue, using the same inline accordion.
+  const dateSelectionDraft={birth:'',partner:'',event:''};
+  function toggleDateSelectionOwner(q,item,body,trigger){
+    if(!ownerMode||q.category!=='dates'||q.mode!=='event')return;
+    const wasOpen=!body.hidden;
+    closeLovePanels();openLoveId=null;
+    const version=++loveRequestVersion;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;
+    body.replaceChildren();
+    const form=elem('form','moment-pair-dates moment-money-form');
+    const fields=[];
+    function field(caption,key){
+      const label=elem('label','moment-money-field',caption);
+      const input=elem('input','moment-money-date');
+      input.type='text';input.inputMode='numeric';input.autocomplete='off';
+      input.placeholder='ДД.ММ.ГГГГ';input.maxLength=10;input.value=dateSelectionDraft[key];
+      input.addEventListener('input',()=>{
+        input.value=formatDate(input.value);dateSelectionDraft[key]=input.value;
+        result.replaceChildren();note.textContent='';
+      });
+      label.append(input);form.append(label);fields.push(input);return input;
+    }
+    const result=elem('div',''),note=elem('p','moment-answer-loading');
+    note.setAttribute('role','status');
+    const birth=field('Ваша дата рождения','birth');
+    const partner=q.id==='dates-001'?field('Дата рождения второго человека','partner'):null;
+    const date=field('Дата события','event');
+    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='submit';
+    form.append(submit,note,result);body.append(form);
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      if(!ownerMode||submit.disabled||version!==loveRequestVersion)return;
+      for(const input of fields){
+        if(!validDate(input.value)){note.textContent='Введи корректную дату ДД.ММ.ГГГГ.';input.focus();return;}
+      }
+      if(isoDate(birth.value)>moscowDate()){note.textContent='Проверь дату рождения.';birth.focus();return;}
+      submit.disabled=true;fields.forEach(input=>input.disabled=true);
+      note.textContent='Идёт расчёт…';result.replaceChildren();
+      try{
+        const response=await fetch('./owner-ai.php',{method:'POST',credentials:'same-origin',cache:'no-store',
+          headers:{'Content-Type':'application/json','Accept':'application/json'},
+          body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),
+            other_date:partner?isoDate(partner.value):null,moment:isoDate(date.value)+'T12:00'})});
+        const data=await response.json();
+        if(version!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||typeof data.answer!=='string'||!data.answer.trim())throw Error('ANSWER');
+        note.textContent='Только для владельца';
+        renderMomentAnswer(result,q,data.answer,birth.value,date.value);
+      }catch(_){if(version===loveRequestVersion&&body.isConnected)note.textContent='Не удалось получить ответ. Попробуй ещё раз.';}
+      finally{submit.disabled=false;fields.forEach(input=>input.disabled=false);}
+    });
+  }
   function renderQuestions(){
     const found=filtered(),cat=catalog.categories.find(c=>c.id===active);
     resultsTitle.textContent=cat?cat.title:"Все вопросы";
@@ -753,7 +806,20 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         const status=b.querySelector('.moment-question-chevron');
         if(status){status.textContent='В разработке';status.classList.add('men-question-development');}
       }
-      if((ownerMode||work25Sales)&&q.category==='work'){
+      if(q.category==='dates'&&q.mode==='event'){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        b.addEventListener('click',()=>{
+          if(ownerMode){toggleDateSelectionOwner(q,item,body,b);return;}
+          const wasOpen=!body.hidden;
+          closeLovePanels();openLoveId=null;loveRequestVersion++;
+          if(wasOpen)return;
+          item.classList.add('is-open');b.setAttribute('aria-expanded','true');body.hidden=false;
+          body.replaceChildren(elem('p','moment-answer-loading','Вопрос готовится к запуску.'));
+        });
+        item.append(b,body);list.append(item);
+      }else if((ownerMode||work25Sales)&&q.category==='work'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
