@@ -37,33 +37,33 @@ if (!$allowed) {
     http_response_code($accessError ? 503 : 403);
     header('Content-Type: text/html; charset=utf-8');
     echo <<<'HTML'
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карта желаний</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Карта желаний</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:16px;background:#f6f1e8;color:#23483a;font:16px/1.5 system-ui,sans-serif}
-main{max-width:480px;margin:20px auto;background:#fffdf9;border:1px solid #d9c9ad;border-radius:20px;padding:20px}
-h1{font:36px/1.1 Georgia,serif;margin:0 0 10px}h2{font-size:20px;margin:16px 0 8px}p{margin:10px 0}
-.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
-.plan{border:1px solid #d9c9ad;border-radius:12px;padding:12px;background:#faf5eb}
-.plan strong,.bonus{display:block}.plan strong{font-size:22px}.bonus{font-weight:700;color:#79541d;margin-top:8px}
-ul{padding-left:22px;margin:8px 0 14px}li{margin:5px 0}.note{font-size:13px;color:#526357}
-.action{display:block;text-align:center;background:#23483a;color:white;padding:13px;border-radius:12px;text-decoration:none;font-weight:650}
-.back{display:block;text-align:center;color:#456656;margin-top:12px}
+*{box-sizing:border-box}html{background:#fff5ef}body{margin:0;padding:clamp(8px,2.4vw,16px);color:#322526;font:15px/1.3 system-ui,-apple-system,sans-serif;background:radial-gradient(ellipse at top left,#ffd9d8,transparent 55%),#fff6ee}
+main{max-width:480px;margin:auto;padding:clamp(12px,4vw,22px);border:1px solid #efc8b9;border-radius:22px;background:#fffaf6;box-shadow:0 6px 24px #a7422812;display:grid;gap:clamp(8px,1.5vh,14px)}
+h1,h2,p{margin:0}h1{font:500 clamp(29px,8vw,40px)/1.05 Georgia,serif;letter-spacing:-1px}h2{font-size:clamp(16px,4.4vw,20px);line-height:1.2}.sub{color:#694945;font-size:clamp(13px,3.8vw,16px);margin-top:4px}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.plan{min-width:0;border:1px solid #edb5aa;border-radius:15px;padding:clamp(9px,2.8vw,15px);background:linear-gradient(145deg,#ffe1dd,#fff3ea)}.premium{background:linear-gradient(145deg,#ffe8b9,#fff4df);border-color:#e4b46d}
+.name{font-weight:700;font-size:clamp(13px,3.7vw,17px)}.price{font:700 clamp(24px,6.8vw,34px)/1.12 Georgia,serif;margin:3px 0}.period{font-size:12px;color:#684844}.bonus{display:block;background:linear-gradient(110deg,#c50c42,#e43d50);color:white;border-radius:9px;padding:6px 4px;margin-top:8px;font-size:clamp(13px,4vw,19px);font-weight:800;text-align:center;white-space:nowrap}.premium .bonus{background:linear-gradient(110deg,#d31b38,#eb493a)}.note{font-size:11px;color:#714d46;text-align:center;margin-top:4px}
+.benefits{background:#ffe9e5;border-radius:15px;padding:clamp(9px,2.5vw,14px)}.benefits h2{color:#8e2141;margin-bottom:6px}.benefit{display:flex;align-items:center;gap:8px;font-size:clamp(13px,3.7vw,16px);font-weight:550;margin:5px 0}.icon{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#ffd0c9;color:#b9153d;font-weight:800}
+.prices{display:grid;gap:5px}.row{display:flex;align-items:center;justify-content:space-between;gap:5px;border:1px solid #efc7b9;background:#fff0e8;padding:7px 9px;border-radius:11px;font-size:clamp(12px,3.4vw,15px);font-weight:650}.numbers{white-space:nowrap}del{color:#765d57;font-weight:400}.new{color:#bc103e;font-size:1.13em;font-weight:800}.action{display:block;text-align:center;background:linear-gradient(105deg,#be1043,#e7334b);color:white;padding:12px 8px;border-radius:13px;text-decoration:none;font-size:17px;font-weight:750;box-shadow:0 4px 10px #c31b4030}.action:focus-visible,.back:focus-visible{outline:2px solid #8e2141;outline-offset:3px}.back{display:block;text-align:center;color:#8e2141;font-size:13px}
+@media(max-height:720px){body{padding:7px}main{padding:11px;gap:7px;border-radius:17px}.plan{padding:8px}.benefits{padding:8px 10px}.benefit{margin:3px 0}.bonus{margin-top:5px}.row{padding:5px 8px}.action{padding:9px 6px}}
+@media(max-width:320px){main{padding:9px}.row{flex-wrap:wrap}.name{font-size:12px}}
 </style></head><body><main>
-<h1>Карта желаний</h1>
-<p>Создавай карты желаний бесплатно и без ограничений с активной подпиской Клуб или Клуб Премиум.</p>
+<div><h1>Карта желаний</h1><p class="sub">Создавай карты бесплатно с Клубом</p></div>
 <div class="plans">
-<div class="plan">Клуб<strong>490 ₽</strong>в месяц<span class="bonus">490 бонусов</span>на бонусный счёт</div>
-<div class="plan">Клуб Премиум<strong>990 ₽</strong>в месяц<span class="bonus">2 000 бонусов</span>на бонусный счёт</div>
+<div class="plan"><div class="name">Клуб</div><div class="price">490 ₽</div><div class="period">в месяц</div><span class="bonus">490 бонусов</span><p class="note">После подтверждения оплаты</p></div>
+<div class="plan premium"><div class="name">Клуб Премиум</div><div class="price">990 ₽</div><div class="period">в месяц</div><span class="bonus">2 000 бонусов</span><p class="note">После подтверждения оплаты</p></div>
 </div>
-<h2>Что входит в Клуб</h2>
-<ul>
-<li>Карты желаний без ограничений.</li>
-<li>Безлимитные ответы «Да или нет?».</li>
-<li>Сниженные цены на вопросы и большие разборы.</li>
-<li>Календарь важных чисел и денежные ритуалы.</li>
-</ul>
-<p><strong>Бонусы начисляются сразу после подтверждения оплаты.</strong> Ими можно оплатить до 100% стоимости вопросов и больших разборов. 1 бонус = 1 ₽.</p>
-<p class="note">При оплаченном продлении бонусы начисляются снова. Подписку бонусами оплатить нельзя.</p>
+<section class="benefits"><h2>Преимущества Клуба</h2>
+<div class="benefit"><span class="icon" aria-hidden="true">✓</span>Карты желаний без ограничений</div>
+<div class="benefit"><span class="icon" aria-hidden="true">✓</span>Безлимитные ответы «Да или нет?»</div>
+<div class="benefit"><span class="icon" aria-hidden="true">%</span>Скидки на вопросы и большие разборы</div>
+<div class="benefit"><span class="icon" aria-hidden="true">✓</span>Календарь важных чисел без ограничений</div>
+</section>
+<div class="prices">
+<div class="row"><span>300 вопросов</span><span class="numbers"><del>100 ₽</del> → <span class="new">49 ₽</span></span></div>
+<div class="row"><span>Большие разборы</span><span class="numbers"><del>990 ₽</del> → <span class="new">490 ₽</span></span></div>
+</div>
 <a class="action" href="/?account=1&amp;club_plans=1">Подключить подписку</a>
 <a class="back" href="/?account=1&amp;club_plans=1">Войти в кабинет</a>
 </main></body></html>
