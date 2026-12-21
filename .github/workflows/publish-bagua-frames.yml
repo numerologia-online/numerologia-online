@@ -1,4 +1,4 @@
-name: Publish compatible wish board
+name: Publish verified center labels
 on:
   push:
     branches: [main]
@@ -14,8 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d422f93901d4daaa06120e58aab31068b21df3dd
-          fetch-depth: 2
+          ref: 2c1b72b242364c999fea02e62d7e5fcd119d2a53
+          fetch-depth: 0
           persist-credentials: false
       - name: Patch only the verified canvas script
         env:
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','HEAD^:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','d422f93901d4daaa06120e58aab31068b21df3dd:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -34,7 +34,7 @@ jobs:
               end=data.index(b'</script>',start)+len(b'</script>')
               return data[start:end]
           before,after=script(old),script(new)
-          assert before!=after and b'function drawSoftCollage(' in after and b'function drawCenterLabel(' not in after
+          assert before!=after and b'function drawSoftCollage(' in after and b'function drawCenterLabel(' in after
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -75,5 +75,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified restored wish board on REG.RU; backup saved')
+              print('Verified centered labels on REG.RU; backup saved')
           PY
