@@ -1,4 +1,4 @@
-name: Test owner wish board access
+name: Verify published owner wish board access
 on:
   push:
     branches: [main]
