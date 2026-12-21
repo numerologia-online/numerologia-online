@@ -1,8 +1,15 @@
 {
   "mode": "publish",
   "files": [
-    "app.js",
-    "personal-day-feature.js"
+    "moment/moment.js",
+    "moment/index.html"
   ],
-  "note": "Refresh calendar script cache keys"
+  "patches": {
+    "moment/index.html": {
+      "before": "moment.js?v=friends-sales-refresh-20261220b",
+      "after": "moment.js?v=date-accordion-20261221",
+      "expected_sha256": "2d5f665e5e0ec2511c0b07b14a8a775ffd0681212ee5580e34d7311066c17c16"
+    }
+  },
+  "note": "Publish inline date selection and refresh catalog script cache key"
 }
