@@ -1,4 +1,4 @@
-name: Inspect restored board markup
+name: Verify compatible board initialization
 on:
   push:
     branches: [main]
@@ -16,7 +16,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import urllib.request,pathlib
-          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?check=restore-20261221'
+          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?check=compatible-20261221'
           req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
           with urllib.request.urlopen(req,timeout=40) as r:
               page=r.read()
