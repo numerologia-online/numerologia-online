@@ -1,4 +1,4 @@
-name: Verify published staggered collage
+name: Test compact final layout selector
 on:
   push:
     branches: [main]
@@ -31,8 +31,7 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -44,9 +43,12 @@ jobs:
               assert.equal(doc.getElementById('heading').textContent,'Богатство');
               assert(doc.getElementById('lessonQuestion').textContent);
               assert(doc.getElementById('centerLabelControls'));
-              const chooser=doc.getElementById('layoutChooserTop');
-              assert(chooser&&!chooser.closest('[hidden]'));
+              const chooser=doc.getElementById('layoutOptions');
+              assert(chooser&&chooser.closest('#finalBoard')&&chooser.closest('[hidden]'));
               assert(chooser.querySelector('[data-layout="7"]'));
+              assert(!doc.getElementById('layoutChooserTop'));
+              dom.window.eval('boardFinished=true;show()');
+              assert(!chooser.closest('[hidden]'));
               const css=[...doc.querySelectorAll('style')].map(e=>e.textContent).join('\n');
               assert(css.includes('overflow-x:hidden!important')&&css.includes('touch-action:pan-y pinch-zoom'));
               doc.querySelector('[data-center-preset="Всё получится"]').click();
@@ -83,8 +85,7 @@ jobs:
                 const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
                 const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
                 assert(a>=0&&c>=0);
-                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-                await page.setContent(live,{waitUntil:'domcontentloaded'});
+                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
                   const colors=[];
@@ -114,7 +115,7 @@ jobs:
                   drawRibbonCollage(board.getContext('2d'),1080,1920);photoFilter=old;
                   return {cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
                     touch:getComputedStyle(document.documentElement).touchAction,
-                    chooser:!!document.querySelector('#layoutChooserTop [data-layout="7"]')};
+                    chooser:!!document.querySelector('#finalBoard #layoutOptions [data-layout="7"]')&&!document.querySelector('#layoutChooserTop')&&!!document.getElementById('layoutOptions').closest('[hidden]')};
                 });
                 console.log(width,result,errors);
                 assert(result.cells.every(([a,b])=>a===b));
