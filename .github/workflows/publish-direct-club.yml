@@ -39,8 +39,13 @@ jobs:
               f.cwd(site)
               js=read(f,'club-checkout.js')
               index=read(f,'index.html')
-              newjs=pathlib.Path('club-checkout.js').read_bytes()
-              if blob(js)!='21d4d63fdf4cb9b9ac18ab6532c8388172c8be1a' and js!=newjs: raise RuntimeError('Live checkout differs from baseline')
+              oldfn=b'export async function openClubCheckout(){\n  ensureModal();if(modal.open)return;\n  const token=++version;modal.showModal();await load(token);\n}'
+              newfn=b"export async function openClubCheckout(){\n  location.assign('/?account=1&club_plans=1');\n}"
+              if js.count(oldfn)==1: newjs=js.replace(oldfn,newfn,1)
+              elif js.count(newfn)==1: newjs=js
+              else:
+                  i=js.find(b'export async function openClubCheckout')
+                  raise RuntimeError('Unexpected live function '+repr(js[i:i+250]))
               old=b'/club-checkout.js?v=club-remaining-20261214'
               new=b'/club-checkout.js?v=direct-plans-20261221'
               if index.count(old)==1: newindex=index.replace(old,new,1)
