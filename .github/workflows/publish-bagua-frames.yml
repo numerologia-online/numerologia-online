@@ -1,4 +1,4 @@
-name: Publish vision board Club benefits
+name: Publish compact light vision board offer
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 621b2ddafc926329e7d9f24f9d049e62fd12210b
+          ref: 89ffa67d04093bd6e238c2997d8d54c1477766b3
           fetch-depth: 0
           persist-credentials: false
       - name: Publish verified vision board access page
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','a404784c8af410b8c5d92bb648d6aeffe4723592:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','621b2ddafc926329e7d9f24f9d049e62fd12210b:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
