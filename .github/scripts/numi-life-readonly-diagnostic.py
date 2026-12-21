@@ -3,11 +3,18 @@ f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
 f.connect("server172.hosting.reg.ru");f.login(os.environ["REG_FTP_USER"],os.environ["REG_FTP_PASSWORD"]);f.prot_p()
 root=f.pwd().rstrip("/")+"/private/numi-account-20261031/"
 def read(path):
- b=io.BytesIO()
- try:f.retrbinary("RETR "+root+path,b.write);return b.getvalue()
- except ftplib.error_perm as e:
-  if str(e).startswith("550"):return None
-  raise
+ global f
+ for attempt in range(4):
+  b=io.BytesIO()
+  try:f.retrbinary("RETR "+root+path,b.write);return b.getvalue()
+  except ftplib.error_perm as e:
+   if str(e).startswith("550"):return None
+   raise
+  except (OSError,EOFError):
+   f.close()
+   f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+   f.connect("server172.hosting.reg.ru");f.login(os.environ["REG_FTP_USER"],os.environ["REG_FTP_PASSWORD"]);f.prot_p()
+ raise RuntimeError("FTP_RETRY_EXHAUSTED")
 try:
  raw=read("store-assets.json")
  if raw is None:raise RuntimeError("MANIFEST_MISSING")
