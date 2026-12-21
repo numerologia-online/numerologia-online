@@ -1,4 +1,4 @@
-name: Publish soft full-screen collage
+name: Publish staggered photo collage
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2a256c3c6dade334e2a0d5e61b09c85ca5a2a0bb
+          ref: 95bf173cfa8e998c1bade6821c5d0a9373389f31
           fetch-depth: 2
           persist-credentials: false
       - name: Patch only the verified canvas script
@@ -34,7 +34,7 @@ jobs:
               end=data.index(b'</script>',start)+len(b'</script>')
               return data[start:end]
           before,after=script(old),script(new)
-          assert before!=after and b'function drawSoftCollage(' in after
+          assert before!=after and b'data-layout="7"' in after
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -75,5 +75,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified full-screen collage on REG.RU; backup saved')
+              print('Verified staggered collage on REG.RU; backup saved')
           PY
