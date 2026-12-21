@@ -30,5 +30,26 @@ try:
    absent=[k for k in keys if k not in obj.get("sections",{})]
    print("SECTIONS_MISSING",n,absent) if absent else print("OK",n)
   except Exception:print("INVALID_JSON",n)
+ import tempfile,pathlib,subprocess
+ with tempfile.TemporaryDirectory() as td:
+  base=pathlib.Path(td)
+  (base/"fulfillment.php").write_bytes(read("fulfillment.php"))
+  (base/"store-assets.json").write_bytes(raw)
+  for n in range(1,23):
+   path=f"knowledge/full-report/sections/energy-{n}.json"
+   out=base/"store-content"/path;out.parent.mkdir(parents=True,exist_ok=True)
+   out.write_bytes(read("store-content/"+path))
+  code="""function naCatalogDate($s){if(!is_string($s)||!preg_match('/^(19|20)\\\\d\\\\d-\\\\d\\\\d-\\\\d\\\\d$/D',$s))return null;[$y,$m,$d]=array_map('intval',explode('-',$s));return checkdate($m,$d,$y)?$s:null;}
+require $argv[1].'/fulfillment.php';
+$ok=0;$bad=0;
+for($m=1;$m<=12;$m++)for($d=1;$d<=31;$d++)for($y=1980;$y<=1981;$y++){
+ if(!checkdate($m,$d,$y))continue;
+ $date=sprintf('%04d-%02d-%02d',$y,$m,$d);
+ try{$doc=naMaterialBuild('life_full','life:'.$date,$argv[1].'/store-content');if(count($doc['sections'])!==14)throw new Exception('SECTION_COUNT');$ok++;}
+ catch(Throwable $e){$bad++;if($bad<=10)echo 'BUILD_FAIL '.$date.' '.get_class($e).' '.$e->getMessage()."\\n";}
+}
+echo "BUILD_OK $ok BUILD_FAILED $bad\\n";if($bad)exit(1);"""
+  (base/"test.php").write_text("<?php "+code)
+  subprocess.run(["php",str(base/"test.php"),td],check=True)
  print("READONLY_COMPLETE")
 finally:f.quit()

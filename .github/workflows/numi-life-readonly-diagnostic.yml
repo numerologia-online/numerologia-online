@@ -18,3 +18,5 @@ jobs:
         run: python3 .github/scripts/numi-life-readonly-diagnostic.py
 
 # Retry interrupted FTP reads.
+
+# Exercise report assembly using isolated synthetic dates.
