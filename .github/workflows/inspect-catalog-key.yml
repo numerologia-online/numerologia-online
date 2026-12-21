@@ -34,3 +34,5 @@ jobs:
               print('INDEX SHA256',hashlib.sha256(data).hexdigest())
               print('SCRIPT',re.findall(rb'moment[.]js[?][^" ]+',data))
           PY
+
+# Recheck live index after automatic publication.
