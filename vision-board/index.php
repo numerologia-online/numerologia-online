@@ -237,16 +237,9 @@ function mountCenterControls(){
       const button=document.createElement('button');button.type='button';button.dataset.layout=String(id);button.textContent=title;layouts.append(button);
     }
   }
-  if(layouts){
-    const container=document.querySelector('.layout');
-    if(container&&!$('layoutChooserTop')){
-      const section=document.createElement('section');section.id='layoutChooserTop';section.className='paper design-picker';section.style.marginBottom='16px';
-      const heading=document.createElement('div');heading.className='eyebrow';heading.textContent='Раскладка карты';
-      const hint=document.createElement('p');hint.className='small';hint.textContent='Выбери композицию заранее. Готовая карта появится после девяти шагов.';
-      const oldHeading=layouts.previousElementSibling;
-      if(oldHeading&&oldHeading.textContent.trim()==='Шаблон композиции')oldHeading.hidden=true;
-      section.append(heading,hint,layouts);container.before(section);
-    }
+  if(layouts&&$('finalBoard')&&!$('finalBoard').contains(layouts)){
+    const picker=$('finalBoard').querySelector('.design-picker');
+    if(picker){const title=document.createElement('div');title.className='eyebrow';title.textContent='Шаблон композиции';picker.append(title,layouts)}
   }
   const style=document.createElement('style');
   style.textContent=`
@@ -255,6 +248,9 @@ function mountCenterControls(){
     main,.layout,.layout>*,.paper,.design-picker,.design-options,.preview,.controls,.gallery,.grid{min-width:0;max-width:100%;box-sizing:border-box}
     img,canvas,video,svg{max-width:100%}
     input,select,textarea,button{box-sizing:border-box;max-width:100%}
+    #finalBoard #layoutOptions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0 8px}
+    #finalBoard #layoutOptions button{min-height:32px;padding:5px 6px;font-size:12px;line-height:1.2;border-radius:8px;white-space:normal;overflow-wrap:anywhere}
+    @media(max-width:560px){#finalBoard #layoutOptions{grid-template-columns:repeat(3,minmax(0,1fr))}}
     #photoFilterControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
     #photoFilterControls .center-heading{font-size:1.08rem;font-weight:700}
     #photoFilterControls .filter-buttons{display:flex;flex-wrap:wrap;gap:8px}
