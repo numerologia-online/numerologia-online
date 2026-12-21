@@ -1,4 +1,4 @@
-name: Verify restored wish board
+name: Inspect restored board markup
 on:
   push:
     branches: [main]
@@ -40,13 +40,15 @@ jobs:
           const {JSDOM,VirtualConsole}=require('jsdom');
           const fs=require('fs');
           const errors=[],vc=new VirtualConsole();
-          vc.on('jsdomError',e=>errors.push(String(e)));
+          vc.on('jsdomError',e=>errors.push(e.detail?.stack?.split('\n').slice(0,5).join('\n')||e.message));
           const gradient={addColorStop(){}};
           const ctx=new Proxy({measureText(t){return {width:String(t).length*20}},createLinearGradient(){return gradient},createRadialGradient(){return gradient}}, {get(t,k){return k in t?t[k]:(()=>{})}});
           const dom=new JSDOM(fs.readFileSync('/tmp/vision-live.html','utf8'),{
             url:'https://нумерология-онлайн.рф/vision-board/',runScripts:'dangerously',virtualConsole:vc,
             beforeParse(w){w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.HTMLElement.prototype.scrollIntoView=()=>{}}
           });
+          const refs=[...fs.readFileSync('vision-board/index.php','utf8').matchAll(/\$\('([^']+)'\)/g)].map(x=>x[1]);
+          console.log('Missing IDs', [...new Set(refs)].filter(id=>!dom.window.document.getElementById(id)));
           setTimeout(()=>{
             const d=dom.window.document;
             console.log('Initial heading',d.getElementById('heading').textContent,'step',d.getElementById('step').textContent,'errors',errors);
