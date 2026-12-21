@@ -1,4 +1,4 @@
-name: Test wish board subscription access
+name: Verify published wish board access
 on:
   push:
     branches: [main]
@@ -67,3 +67,22 @@ jobs:
           pathlib.Path('/tmp/vision.js').write_text(s[a:b])
           PY
           node --check /tmp/vision.js
+      - name: Verify anonymous access is denied
+        run: |
+          python3 - <<'PY'
+          import urllib.request,urllib.error,json
+          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/index.php'
+          def denied(url):
+              try:
+                  urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=40)
+                  raise RuntimeError('Anonymous request unexpectedly allowed')
+              except urllib.error.HTTPError as e:
+                  assert e.code==403,e.code
+                  return e.read()
+          page=denied(base)
+          assert 'Клуб Премиум'.encode() in page and 'Подключить подписку'.encode() in page
+          assert b"function drawRectMosaic(" not in page
+          result=json.loads(denied(base+'?access_check=1'))
+          assert result=={'allowed':False},result
+          print('Anonymous page and export access denied; subscription offer present')
+          PY
