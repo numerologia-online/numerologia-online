@@ -428,7 +428,8 @@ function naRealWalletQuote(PDO $db,array $account,array $input,callable $materia
         fn($code,$resource)=>naRealWalletHasAccess($db,$account,$code,$resource),[],
         $materialReady);
     $item=$quote['items'][0];
-    return ['bonus_available_kopeks'=>$item['kind']==='subscription'?0:nrAvailable($db,(string)$account['id']),
+    $bonus=nbBonusState($db,(string)$account['id']);
+    return ['bonus_state'=>$bonus,'bonus_available_kopeks'=>$item['kind']==='subscription'?0:$bonus['available_kopeks'],
         'price_kopeks'=>$item['price_kopeks'],
         'regular_price_kopeks'=>naCatalogResolve($input,false)['price_kopeks'],
         'club_price_kopeks'=>naCatalogResolve($input,true)['price_kopeks'],
@@ -567,7 +568,11 @@ function naRealWalletBuy(PDO $db,array $account,array $config,array $input,strin
                 $starts=new DateTimeImmutable($expiry,new DateTimeZone('UTC'));
         }
         $expiry=$item['product_code']==='club_month'?naClubPlanExpiry($gross,$starts):naStoreExpiry($item['product_code'],$starts);
-        if($item['product_code']==='club_month')naClubEndPreviousPeriods($db,(string)$account['id'],$orderId,$starts->format('Y-m-d H:i:s'));
+        if($item['product_code']==='club_month'){
+            $bonusState=nbBonusState($db,(string)$account['id']);
+            if($bonusState['payment_pending'])throw new RuntimeException('BONUS_PAYMENT_RECONCILIATION_REQUIRED');
+        }
+        if($item['product_code']==='club_month' && $gross!==100)naClubEndPreviousPeriods($db,(string)$account['id'],$orderId,$starts->format('Y-m-d H:i:s'));
         $db->prepare("INSERT INTO numi_entitlements(id,account_id,order_id,product_code,resource_id,status,expires_at)
             VALUES(?,?,?,?,?,'active',?)")
             ->execute([$entitlementId,$account['id'],$orderId,$item['product_code'],$item['resource_id'],$expiry]);

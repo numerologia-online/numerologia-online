@@ -1,0 +1,43 @@
+name: Publish bonus lifecycle to REG.RU
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/numi-bonus-lifecycle-20261221.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_bonus_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_bonus_test;charset=utf8mb4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate code and isolated bonus scenarios
+        run: |
+          set -euo pipefail
+          for f in account-service/private/{bonus-lifecycle,referral-redemptions,referrals,wallet-real,subscriptions,wallet-real-payment,core}.php account-service/tests/bonus-lifecycle-test.php; do php -l "$f"; done
+          for f in bonus-ui.js wallet-client.js club-checkout.js club-plans.js account-browser.js; do node --input-type=module --check < "$f"; done
+          python3 -m py_compile scripts/publish-bonus-lifecycle-20261221.py
+          php account-service/tests/bonus-lifecycle-test.php
+      - name: Back up and publish verified changes
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: python3 -u scripts/publish-bonus-lifecycle-20261221.py

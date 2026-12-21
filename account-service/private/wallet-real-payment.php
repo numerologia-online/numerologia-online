@@ -737,7 +737,8 @@ function naRealWalletServe(PDO $db,string $action,array $body,array $account,arr
             $resolved=naCatalogResolve($input,naRealWalletHasAccess($db,$account,'club_month','club'));
             $confirmed=$body['expected_price_kopeks']??(naRepeatProduct($resolved['product_code'])?null:$resolved['price_kopeks']);
             if(!is_int($confirmed)||$confirmed<1)throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-            $split=nrCheckoutSplit($db,(string)$account['id'],$input,(int)$resolved['price_kopeks']);
+            $previewInput=$input;unset($previewInput['use_bonus'],$previewInput['expected_bonus_kopeks']);
+            $split=nrCheckoutSplit($db,(string)$account['id'],$previewInput,(int)$resolved['price_kopeks']);
             $cashRequired=$split['cash_kopeks'];
             $isRedFlag=($resolved['product_code']??null)==='redflag_question';
             $already=$isRedFlag&&naRealWalletHasAccess($db,$account,'redflag_question',(string)$resolved['resource_id']);

@@ -1,5 +1,5 @@
 /* One Club checkout for every section. Uses the existing verified account and wallet API. */
-import {walletRequest} from "/wallet-client.js?v=reports-bonus-20261130";
+import {walletRequest} from "/wallet-client.js?v=bonus-lifecycle-20261221";
 import "/club-remaining.js?v=20261214-1";
 const PRODUCT=Object.freeze({product_code:"club_month"});
 const RETURN_KEY="numi-club-topup-return-v1";
@@ -223,4 +223,5 @@ if(new URLSearchParams(location.search).get("club_offer")==="1"){
   history.replaceState(null,"",url.pathname+url.search+url.hash);
   void openClubCheckout();
 }
+
 

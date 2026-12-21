@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 require_once __DIR__.'/referrals.php';
 require_once __DIR__.'/club-plans.php';
+require_once __DIR__.'/bonus-lifecycle.php';
 
 /** Bonus discounts are only for questions and reports, never subscriptions. */
 const NR_BONUS_PRODUCTS=['year_full','life_full','compatibility_full','child_full_v1','redflag_question','moment_question','ariel_question'];
@@ -39,7 +40,7 @@ function nrRedemptionSplit(int $gross,int $available,bool $useBonus): array {
 
 /** Re-evaluate confirmed, non-refunded source orders. Negative balance is
  * intentionally preserved when a previously spent award is later reversed. */
-function nrRedemptionBalance(PDO $db,string $account): int {
+function nrRawRedemptionBalance(PDO $db,string $account): int {
     $q=$db->prepare("SELECT COALESCE(SUM(r.reward_kopeks),0)
        FROM numi_referral_rewards r
        JOIN numi_referral_bindings b ON b.invitee_id=r.invitee_id
@@ -64,6 +65,10 @@ function nrRedemptionBalance(PDO $db,string $account): int {
         FROM numi_referral_redemptions d JOIN numi_orders o ON o.id=d.order_id AND o.account_id=d.account_id
         WHERE d.account_id=? AND o.status IN ('pending','paid')");
     $q->execute([$account]);return $earned-(int)$q->fetchColumn();
+}
+
+function nrRedemptionBalance(PDO $db,string $account): int {
+    return nbBonusState($db,$account)['balance_kopeks'];
 }
 
 /** Internal only. Do not expose a route or call this in live checkout until
@@ -93,7 +98,7 @@ function nrReserveRedemption(PDO $db,string $account,string $order,int $gross,in
             throw new RuntimeException('REF_ORDER_ALREADY_RESERVED');
         return ['already_reserved'=>true,'gross_kopeks'=>$gross,'cash_kopeks'=>$cash,'bonus_kopeks'=>$bonus];
     }
-    if(!nrQualified($db,$account)||nrRedemptionBalance($db,$account)<$bonus)
+    if(!nrQualified($db,$account)||nbBonusState($db,$account)['available_kopeks']<$bonus)
         throw new RuntimeException('REF_INSUFFICIENT_BONUS_BALANCE');
     $q=$db->prepare('INSERT INTO numi_referral_redemptions(order_id,account_id,gross_kopeks,cash_kopeks,bonus_kopeks,club_price,created_at) VALUES(?,?,?,?,?,?,UTC_TIMESTAMP())');
     $q->execute([$order,$account,$gross,$cash,$bonus,(int)$clubPrice]);
@@ -211,16 +216,18 @@ function nrDiscountsEnabled(): bool {
     return nrEnabled()&&is_file(__DIR__.'/referrals-discounts.enabled');
 }
 function nrAvailable(PDO $db,string $account): int {
-    if(!nrDiscountsEnabled()||!nrQualified($db,$account))return 0;
-    return max(0,nrRedemptionBalance($db,$account));
+    if(!nrQualified($db,$account))return 0;
+    return nbBonusState($db,$account)['available_kopeks'];
 }
 /** Browser confirms the exact discount. Never silently increase the cash debit. */
 function nrCheckoutSplit(PDO $db,string $account,array $input,int $gross): array {
-    if(($input['use_bonus']??false)!==true)return nrRedemptionSplit($gross,0,false);
-    if(!nrDiscountsEnabled())throw new RuntimeException('REAL_PRICE_CHANGED');
-    $bonus=$input['expected_bonus_kopeks']??null;
-    if(!is_int($bonus)||$bonus<=0||$bonus>$gross)throw new InvalidArgumentException('REF_BAD_SPLIT');
-    if(!in_array($input['product_code']??'',NR_BONUS_PRODUCTS,true)||nrAvailable($db,$account)<$bonus)
-        throw new RuntimeException('REAL_PRICE_CHANGED');
+    if($gross<=0)throw new InvalidArgumentException('REF_BAD_PRICE');
+    $eligible=in_array($input['product_code']??'',NR_BONUS_PRODUCTS,true);
+    $available=$eligible?nrAvailable($db,$account):0;
+    $bonus=min($gross,$available);
+    if(($input['use_bonus']??false)===true){
+        $expected=$input['expected_bonus_kopeks']??null;
+        if(!is_int($expected)||$expected!==$bonus)throw new RuntimeException('REAL_PRICE_CHANGED');
+    }
     return ['gross_kopeks'=>$gross,'cash_kopeks'=>$gross-$bonus,'bonus_kopeks'=>$bonus];
 }

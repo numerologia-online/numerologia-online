@@ -107,7 +107,7 @@ function clubOffer(container,quote,item,onMaterial,onLoadError){
   const join=action(container,yesNoIncluded?"Подключить Клуб":"Вступить в клуб",async()=>{
     join.disabled=true;
     try{
-      const {openClubCheckout}=await import("/club-checkout.js?v=club-terms-20261213");
+      const {openClubCheckout}=await import("/club-checkout.js?v=bonus-lifecycle-20261221");
       await openClubCheckout();
     }catch(_){
       hint.textContent="Не удалось открыть подписку. Попробуйте ещё раз.";
@@ -138,7 +138,7 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   // Compatibility guard for cached clients: Yes/No has NO individual sales.
   if(item?.product_code==="yesno_question"){
     note(container,"Один ответ в день бесплатно. Все остальные доступны только в Клубе, без доплаты.");
-    action(container,"Подключить Клуб · 490 ₽/мес.",()=>import("/club-checkout.js?v=club-terms-20261213").then(m=>m.openClubCheckout()));
+    action(container,"Подключить Клуб · 490 ₽/мес.",()=>import("/club-checkout.js?v=bonus-lifecycle-20261221").then(m=>m.openClubCheckout()));
     return;
   }
   const repeatable=["redflag_question","moment_question"].includes(item?.product_code);
@@ -174,7 +174,7 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   const amount=Number(quote.price_kopeks);
   if(!Number.isSafeInteger(amount)||amount<=0){unavailable("Не удалось проверить стоимость.");return;}
   const availableBonus=quote.test===false&&quote.kind!=="subscription"?Math.min(amount,Math.max(0,Number(quote.bonus_available_kopeks)||0)):0;
-  let selectedBonus=0;
+  let selectedBonus=availableBonus;
   const regular=Number(quote.regular_price_kopeks);
   const isClubDeal=quote.club_active===true&&regular>amount;
   container.replaceChildren(el("p",isClubDeal
@@ -226,17 +226,13 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
     }
   });
   if(availableBonus>0){
-    const label=el("label","");
-    const checkbox=document.createElement("input");checkbox.type="checkbox";
-    label.append(checkbox,document.createTextNode(" Использовать "+rub(availableBonus)+" бонусов как скидку"));
-    container.insertBefore(label,buyButton);
-    const update=()=>{
-      selectedBonus=checkbox.checked?availableBonus:0;
-      const cash=amount-selectedBonus;
-      buyButton.textContent=cash===0?"Получить за бонусы":(quote.kind==="subscription"?"Подключить за ":"Списать ")+rub(cash)+(selectedBonus?" с учётом бонусов":"");
-    };
-    checkbox.addEventListener("change",update);
-    container.append(el("p","Бонусы не выводятся. Автопродление ими не оплачивается."));
+    container.insertBefore(el("p","Бонусами оплачивается "+rub(availableBonus)+", остаток с денежного баланса "+rub(amount-availableBonus)+"."),buyButton);
+    buyButton.textContent=availableBonus===amount?"Получить за бонусы":"Списать "+rub(amount-availableBonus)+" и открыть ответ";
+  }else if(quote.kind!=="subscription"&&quote.bonus_state?.balance_kopeks>0&&!quote.bonus_state.active){
+    const button=action(container,"Использовать бонусы",async()=>{
+      const {frozenBonusDialog}=await import("/bonus-ui.js?v=20261221");
+      frozenBonusDialog(quote.bonus_state);
+    });
   }
   clubOffer(container,quote,item,onMaterial,onLoadError);
 }

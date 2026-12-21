@@ -604,9 +604,15 @@ function naLiveSubscriptionSync(PDO $db,array $config,string $checkoutId,string 
                 new DateTimeImmutable($oldUntil,new DateTimeZone('UTC'))>$start)
                 $start=new DateTimeImmutable($oldUntil,new DateTimeZone('UTC'));
             $expires=$code==='club_month'?naClubPlanExpiry((int)$fresh['amount_kopeks'],$start):naStoreExpiry($code,$start);
+            if($code==='club_month'){
+                // Provider capture time is authoritative when reconciliation is delayed.
+                $captured=$payment['captured_at']??null;
+                $at=is_string($captured)?(new DateTimeImmutable($captured))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'):null;
+                nbBonusState($db,$accountId,$at,(string)$fresh['order_id']);
+            }
             $db->prepare("UPDATE numi_orders SET status='paid',verified_at=UTC_TIMESTAMP()
                 WHERE id=? AND status='pending'")->execute([$fresh['order_id']]);
-            if($code==='club_month')naClubEndPreviousPeriods($db,$accountId,$fresh['order_id'],$start->format('Y-m-d H:i:s'));
+            if($code==='club_month' && (int)$fresh['amount_kopeks']!==100)naClubEndPreviousPeriods($db,$accountId,$fresh['order_id'],$start->format('Y-m-d H:i:s'));
             $db->prepare("INSERT IGNORE INTO numi_entitlements
                 (id,account_id,order_id,product_code,resource_id,status,expires_at)
                 VALUES(?,?,?,?,?,'active',?)")

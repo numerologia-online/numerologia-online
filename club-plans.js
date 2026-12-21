@@ -99,8 +99,8 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
   arrow.setAttribute('viewBox','0 0 28 24');arrow.setAttribute('class','ncp-arrow');arrow.setAttribute('aria-hidden','true');
   const stroke=document.createElementNS('http://www.w3.org/2000/svg','path');
   stroke.setAttribute('d','M4 22 Q19 21 17 2 M10 9 L17 2 L24 9');stroke.setAttribute('stroke','currentColor');stroke.setAttribute('stroke-width','2.5');stroke.setAttribute('fill','none');stroke.setAttribute('stroke-linecap','round');stroke.setAttribute('stroke-linejoin','round');arrow.append(stroke);
-  warning.append(arrow,el('strong','Экспериментальный тариф'),el('span','Предложение временное и может завершиться в любой момент. Даже если тариф станет недоступен, начисленные бонусы сохранятся.'));
-  const trust=el('p','','ncp-trust');trust.append(el('strong','1 бонус = 1 ₽. '),document.createTextNode('Бонусами можно оплатить до 100% стоимости вопросов и разборов на сайте. Подписку бонусами оплатить нельзя.'));
+  warning.append(arrow,el('strong','Экспериментальный тариф'),el('span','Предложение временное и может завершиться в любой момент. Условия сохранения бонусов указаны ниже.'));
+  const trust=el('p','','ncp-trust');trust.append(el('strong','1 бонус = 1 ₽. '),document.createTextNode('Бонусами можно оплатить до 100% стоимости вопросов и разборов на сайте. Подписку бонусами оплатить нельзя. Бонусы доступны при тарифе 490 или 990 ₽. После окончания такого тарифа есть 72 часа на продление, затем бонусы сгорают.'));
   const forms=el('div');
   host.append(style,grid,warning,trust,forms);
   const balance=Number(response.balance_kopeks);
@@ -179,7 +179,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
       void perform('wallet');
     });
     form.append(el('strong',names[id]+' · '+money(plan.price_kopeks)));
-    if(active)form.append(el('p','После оплаты начнётся новый срок выбранного тарифа. Оставшиеся дни прежнего не переносятся. Денежный баланс и бонусы сохраняются.','ncp-payment-note'));
+    if(active)form.append(el('p','После оплаты начнётся новый срок выбранного тарифа. Оставшиеся дни прежнего не переносятся. Денежный баланс сохраняется. Бонусы доступны только при тарифе 490 или 990 ₽.','ncp-payment-note'));
     form.append(email,pay,yoo);
     if(plan.recurring){form.append(label,el('p','ЮMoney: разовая оплата без автопродления.','ncp-payment-note'));}
     form.append(wallet);

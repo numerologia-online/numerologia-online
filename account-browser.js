@@ -805,7 +805,7 @@ const html = [
     const plans=Array.isArray(response?.club_plans)&&response.club_plans.length===3;
     const planAccount=current?.id;
     if(plans||document.getElementById('numi-club-plan-list')?.dataset.initialized){
-      void import('/club-plans.js?v=20261218-vpn-notice').then(m=>{
+      void import('/club-plans.js?v=bonus-lifecycle-20261221').then(m=>{
         if(current?.id!==planAccount)return;
         m.renderClubPlans(response?{...response,linked_receipt_email:current?.email_verified===true?current.email:null,saved_receipt_email:savedReceipt(planAccount)}:response,{request,accountId:planAccount,onPaid:async()=>{
           await refreshWalletBadge();void refreshReferral(true);window.dispatchEvent(new Event('numi:club-activated'));
@@ -914,7 +914,7 @@ const html = [
       }
       subscriptionBusy=true;subscriptionMessage("Проверяем цену и баланс…");
       try{
-        const module=await import("/wallet-client.js?v=reports-bonus-20261130");
+        const module=await import("/wallet-client.js?v=bonus-lifecycle-20261221");
         const host=document.createElement("div");
         subscriptionFeedback.replaceChildren(host);
         await module.showInlinePurchase({product_code:entry.code},host,async()=>{
@@ -1244,18 +1244,22 @@ const html = [
     walletBonus.hidden=true;walletBonus.textContent="";
     referralLoaded=id;const generation=++refGeneration;referralPanel.hidden=true;bonusPanel.hidden=true;bonusBalance.textContent="";
     try{
+      const response=await fetch("/api/numi-account.php",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"bonus_status"})});
+      const data=await response.json();
+      if(generation!==refGeneration||current?.id!==id)return;
+      if(data.ok&&data.bonus_state){
+        const {renderBonusBalance}=await import("/bonus-ui.js?v=20261221");
+        if(generation!==refGeneration||current?.id!==id)return;
+        renderBonusBalance(walletBonus,data.bonus_state);
+      }
+    }catch(_){}
+    try{
       const data=await request("referral_status");
       if(generation!==refGeneration||current?.id!==id||!data.enabled)return;
       if(!data.eligible){
         refInput.value="";refInput.hidden=true;refLabel.hidden=true;refCopy.hidden=true;
         refSummary.textContent="Не удалось получить ссылку. Нажмите «Обновить».";
         referralPanel.hidden=false;return;
-      }
-      const points=Number(data.spendable_kopeks);
-      if(Number.isSafeInteger(points)&&points>=0){
-        walletBonus.textContent="Бонусные баллы: "+(points/100).toLocaleString("ru-RU",{maximumFractionDigits:2});
-        walletBonus.title="Для скидок на покупки. Учитываются отдельно от денежного баланса.";
-        walletBonus.hidden=false;
       }
       if(!/^[a-f0-9]{24}$/.test(data.code))return;
       refInput.hidden=false;refLabel.hidden=false;refCopy.hidden=false;

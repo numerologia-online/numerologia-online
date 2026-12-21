@@ -56,6 +56,10 @@ function nrBindNew(PDO $db,string $invitee,mixed $code): void {
 function nrMerge(PDO $db,string $from,string $to): void {
     if($from===$to)return;
     if(!$db->inTransaction())throw new RuntimeException('REF_MERGE_TRANSACTION_REQUIRED');
+    $db->prepare('INSERT INTO numi_bonus_burn_totals(account_id,burned_kopeks)
+        SELECT ?,burned_kopeks FROM numi_bonus_burn_totals WHERE account_id=?
+        ON DUPLICATE KEY UPDATE burned_kopeks=burned_kopeks+VALUES(burned_kopeks)')->execute([$to,$from]);
+    $db->prepare('DELETE FROM numi_bonus_burn_totals WHERE account_id=?')->execute([$from]);
     $db->prepare('UPDATE numi_referral_codes SET owner_id=? WHERE owner_id=?')->execute([$to,$from]);
     $db->prepare('UPDATE numi_referral_pilot_grants SET account_id=? WHERE account_id=?')->execute([$to,$from]);
     $db->prepare('UPDATE numi_referral_redemptions SET account_id=? WHERE account_id=?')->execute([$to,$from]);
@@ -122,7 +126,7 @@ function nrMine(PDO $db,string $owner): array {
     $q->execute([$owner]);$row=$q->fetch(PDO::FETCH_ASSOC);
     return ['enabled'=>true,'preview'=>!nrDiscountsEnabled(),'eligible'=>true,'code'=>$code,'invited'=>$invited,
         'buyers'=>(int)$row['buyers'],'pending_kopeks'=>(int)$row['pending'],
-        'calculated_kopeks'=>(int)$row['calculated'],'spendable_kopeks'=>nrDiscountsEnabled()?max(0,nrRedemptionBalance($db,$owner)):0];
+        'calculated_kopeks'=>(int)$row['calculated'],'spendable_kopeks'=>nbBonusState($db,$owner)['available_kopeks']];
 }
 function nrWorkerPreview(PDO $db): array {
     if(!nrEnabled())return ['enabled'=>false];

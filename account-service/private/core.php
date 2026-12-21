@@ -865,13 +865,19 @@ function naServe(): never {
         if ($action==='health') {
             require_once __DIR__.'/wallet-real.php';
             $clubConfig=naRealWalletConfig();
+            $db->query('SELECT burned_kopeks FROM numi_bonus_burn_totals LIMIT 0');
             naReply(200,['ok'=>true,'service'=>'numi-account','database'=>true,
-                'club_plans_ready'=>naLiveRecurringAllowed($clubConfig),
+                'bonus_lifecycle_ready'=>true,'club_plans_ready'=>naLiveRecurringAllowed($clubConfig),
                 'club_plans_enabled'=>naClubPlansEnabled($clubConfig)]);
         }
         if ($action==='session') {
             $current=naCurrent($db);
             naReply(200,['ok'=>true,'authenticated'=>(bool)$current,'account'=>$current?array_merge(naPublicAccount($current),['telegram_linked'=>naHasLinkedTelegram($db,(string)$current['id'])]):null]);
+        }
+        if ($action==='bonus_status') {
+            $account=naCurrent($db);
+            if(!$account)naReply(401,['ok'=>false,'error'=>'LOGIN_REQUIRED']);
+            naReply(200,['ok'=>true,'bonus_state'=>nbBonusState($db,(string)$account['id'])]);
         }
         if ($action==='referral_status') {
             $account=naCurrent($db);
