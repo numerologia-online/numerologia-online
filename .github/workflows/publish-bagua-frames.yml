@@ -1,4 +1,4 @@
-name: Publish original canvas sector navigation
+name: Publish centered Club offer
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f7f35c5dfc844ccf0c1de2174256606061412967
+          ref: 9a13f65cb866f5771aa3dd010dc00bafa9acef5
           fetch-depth: 0
           persist-credentials: false
       - name: Publish verified vision board access page
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','f224ca8bb0ace361332b02f908bf079c2538ed64:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','f7f35c5dfc844ccf0c1de2174256606061412967:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -40,7 +40,7 @@ jobs:
           before,after=script(old),script(new)
           oldgate=access(old,b'// Vision board access')
           newgate=access(new,b'// Vision board access')
-          assert before!=after and b'naTestOwner($account)' in newgate and b'boardAccess' in after and b'Public demonstration' not in newgate
+          assert before!=after and b'naTestOwner($account)' in newgate and b'boardAccess' in after and b'position:fixed;inset:0;margin:auto' in after and b'offer-benefits' in after and b'Public demonstration' not in newgate
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
