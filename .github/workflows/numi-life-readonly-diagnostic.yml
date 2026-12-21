@@ -24,3 +24,5 @@ jobs:
 # Include non-repeat report helper in isolated test.
 
 # Inspect live helper dependencies.
+
+# Inspect public date mask.
