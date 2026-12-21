@@ -204,8 +204,7 @@ async function load(token){
   }
 }
 export async function openClubCheckout(){
-  ensureModal();if(modal.open)return;
-  const token=++version;modal.showModal();await load(token);
+  location.assign('/?account=1&club_plans=1');
 }
 // Keep old links and cached buttons working without a navigation away from the product.
 document.addEventListener("click",event=>{
