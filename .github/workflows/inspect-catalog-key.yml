@@ -9,6 +9,28 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify public catalog script
+        run: |
+          python3 - <<'PY'
+          import urllib.request,pathlib,re,hashlib
+          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/moment/'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
+              with urllib.request.urlopen(req,timeout=30) as r: return r.read()
+          page=get('').decode()
+          ref=re.search(r'moment[.]js[?][^" ]+',page).group()
+          print('PUBLIC SCRIPT',ref)
+          assert 'date-accordion-20261221' in ref
+          data=get(ref)
+          print('MATCH',data==pathlib.Path('moment/moment.js').read_bytes())
+          assert data==pathlib.Path('moment/moment.js').read_bytes()
+          for marker in ['toggleDateSelectionOwner','Дата события','dates-001']:
+              print('MARKER',marker,marker in data.decode())
+              assert marker in data.decode()
+          PY
       - name: Read catalog index checksum
         env:
           HOST: ${{ secrets.REG_FTP_HOST }}
