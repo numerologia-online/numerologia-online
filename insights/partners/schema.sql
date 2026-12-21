@@ -44,3 +44,11 @@ CREATE TABLE IF NOT EXISTS numi_partner_accounts (
   CONSTRAINT fk_partner_accounts_partner FOREIGN KEY (partner_id)
     REFERENCES numi_partner_codes(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Private read-only dashboard capability; never expose keys in public reports.
+CREATE TABLE IF NOT EXISTS numi_partner_view_keys (
+  partner_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  view_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  UNIQUE KEY uq_partner_view_key (view_key),
+  CONSTRAINT fk_partner_view_key FOREIGN KEY (partner_id) REFERENCES numi_partner_codes(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

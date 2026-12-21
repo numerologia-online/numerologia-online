@@ -85,4 +85,15 @@ $db->prepare("UPDATE numi_partner_accounts SET bound_at=DATE_SUB(UTC_TIMESTAMP()
 check(array_column(npReport($db,$day,$day)['partners'],null,'code')['anna']['revenue_kopeks']===12800,'month two purchases count even after original token expired');
 $db->prepare("UPDATE numi_accounts SET created_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MONTH) WHERE id=?")->execute([$account]);
 check(array_column(npReport($db,$day,$day)['partners'],null,'code')['anna']['revenue_kopeks']===0,'three calendar month boundary excludes further payments');
+$link=npViewLink($db,'anna');
+$key=substr($link,strrpos($link,'#')+1);
+check(strlen($key)===64 && npViewLink($db,'anna')===$link,'stable private link');
+$view=npPublicView($db,$key);
+check($view['name']==='Anna' && $view['clicks']===1 && $view['commission_kopeks']===0,'private dashboard matches owner statistics');
+check(array_keys($view)===['ok','name','url','clicks','registrations','buyers','paid_orders','commission_kopeks'],'only allowed partner statistics returned');
+$otherLink=npViewLink($db,'vasya');
+check(npPublicView($db,substr($otherLink,-64))['name']==='Vasya','partner keys isolated');
+check(npPublicView($db,'anna')===null && npPublicView($db,str_repeat('0',64))===null,'guessable codes and invalid keys refused');
+$new=npViewLink($db,'anna',true);
+check($new!==$link && npPublicView($db,$key)===null && npPublicView($db,substr($new,-64))['name']==='Anna','rotation revokes previous link');
 echo "All partner integration tests passed\n";

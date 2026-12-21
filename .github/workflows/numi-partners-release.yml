@@ -29,6 +29,7 @@ jobs:
           php -l insights/partners/numi-partners.php
           php -l insights/partners/tests/partners.mysql.php
           node --check insights/partners/partners.js
+          node --check insights/partners/view.js
           node --check insights/partners/referral-client.js
           python3 -m py_compile insights/partners/deploy.py
       - env:

@@ -47,7 +47,23 @@
       button.type = 'button'; button.className = 'secondary small-button';
       button.textContent = 'Копировать'; button.addEventListener('click', () => copy(link, button));
       const info = document.createElement('div'); info.className = 'hint'; info.textContent = 'Комиссия ' + p.rate_bps / 100 + '%';
-      td.append(name, anchor, info, button); tr.append(td);
+      const view=document.createElement('button');
+      view.type='button'; view.className='secondary small-button'; view.textContent='Ссылка для блогера';
+      const share=document.createElement('div'); share.className='hint';
+      const getView=async rotate=>{
+        view.disabled=true;
+        try {
+          const result=await request('?action=view_link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:p.code,rotate})});
+          const field=document.createElement('input'); field.readOnly=true; field.value=result.url;
+          field.addEventListener('focus',()=>field.select());
+          const cp=document.createElement('button'); cp.type='button';cp.className='secondary small-button';cp.textContent='Копировать личную ссылку';cp.onclick=()=>copy(result.url,cp);
+          const reset=document.createElement('button');reset.type='button';reset.className='secondary small-button';reset.textContent='Заменить ссылку';
+          reset.onclick=()=>{if(window.confirm('Старая ссылка перестанет работать. Заменить?'))getView(true);};
+          share.replaceChildren(field,cp,reset);
+        }catch(e){status(e.message,true);}finally{view.disabled=false;}
+      };
+      view.onclick=()=>getView(false);
+      td.append(name, anchor, info, button, view, share); tr.append(td);
       for (const value of [p.clicks, p.unique_links, p.registrations, p.accounts, p.buyers, p.paid_orders])
         cell(tr, number.format(Number(value)));
       cell(tr, money(p.revenue_kopeks));

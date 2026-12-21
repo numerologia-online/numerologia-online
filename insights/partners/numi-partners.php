@@ -46,7 +46,7 @@ function npSetCookies(string $token): void {
 }
 function npTablesReady(PDO $db): bool {
     try {
-        foreach (['numi_partner_codes','numi_partner_tokens','numi_partner_clicks','numi_partner_accounts'] as $table) {
+        foreach (['numi_partner_codes','numi_partner_tokens','numi_partner_clicks','numi_partner_accounts','numi_partner_view_keys'] as $table) {
             $db->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
         }
         return true;
@@ -115,12 +115,13 @@ function npCreate(PDO $db, array $data): array {
     }
     return ['ok' => true, 'code' => $code, 'url' => 'https://нумерология-онлайн.рф/?ref=' . $code];
 }
-function npReport(PDO $db, string $from, string $to): array {
+function npReport(PDO $db, string $from, string $to, ?int $onlyPartner=null): array {
     $zone = new DateTimeZone('Europe/Samara');
     $utc = new DateTimeZone('UTC');
     $start = (new DateTimeImmutable($from . ' 00:00:00', $zone))->setTimezone($utc)->format('Y-m-d H:i:s');
     $end = (new DateTimeImmutable($to . ' 00:00:00', $zone))->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');
-    $q = $db->query('SELECT id,code,label,rate_bps,active,created_at FROM numi_partner_codes ORDER BY created_at DESC,id DESC LIMIT 1000');
+    $q = $db->prepare('SELECT id,code,label,rate_bps,active,created_at FROM numi_partner_codes'.($onlyPartner===null?'':' WHERE id=?').' ORDER BY created_at DESC,id DESC LIMIT 1000');
+    $q->execute($onlyPartner===null?[]:[$onlyPartner]);
     $partners = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $r['clicks'] = 0; $r['unique_links'] = 0; $r['accounts'] = 0;
@@ -130,8 +131,8 @@ function npReport(PDO $db, string $from, string $to): array {
         $partners[(int)$r['id']] = $r;
     }
     $q = $db->prepare('SELECT partner_id,COUNT(*) clicks,COUNT(DISTINCT token_hash) unique_links
-        FROM numi_partner_clicks WHERE clicked_at>=? AND clicked_at<? GROUP BY partner_id');
-    $q->execute([$start,$end]);
+        FROM numi_partner_clicks WHERE clicked_at>=? AND clicked_at<?'.($onlyPartner===null?'':' AND partner_id=?').' GROUP BY partner_id');
+    $q->execute($onlyPartner===null?[$start,$end]:[$start,$end,$onlyPartner]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $id = (int)$row['partner_id'];
         if (isset($partners[$id])) {
@@ -144,8 +145,8 @@ function npReport(PDO $db, string $from, string $to): array {
         FROM numi_partner_accounts b
         JOIN numi_accounts a ON a.id=b.account_id
         JOIN numi_partner_tokens t ON t.token_hash=b.token_hash
-        WHERE b.bound_at>=? AND b.bound_at<? GROUP BY b.partner_id');
-    $q->execute([$start,$end]);
+        WHERE b.bound_at>=? AND b.bound_at<?'.($onlyPartner===null?'':' AND b.partner_id=?').' GROUP BY b.partner_id');
+    $q->execute($onlyPartner===null?[$start,$end]:[$start,$end,$onlyPartner]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $id = (int)$row['partner_id'];
         if (isset($partners[$id])) {
@@ -168,9 +169,9 @@ function npReport(PDO $db, string $from, string $to): array {
           AND o.created_at>=b.bound_at
           AND o.verified_at>=b.bound_at
           AND o.verified_at<DATE_ADD(a.created_at,INTERVAL 3 MONTH)
-          AND o.verified_at>=? AND o.verified_at<?
+          AND o.verified_at>=? AND o.verified_at<?".($onlyPartner===null?"":" AND b.partner_id=?")."
         GROUP BY b.partner_id");
-    $q->execute([$start,$end]);
+    $q->execute($onlyPartner===null?[$start,$end]:[$start,$end,$onlyPartner]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $id = (int)$row['partner_id'];
         if (isset($partners[$id])) foreach (['buyers','paid_orders','revenue_kopeks','commission_kopeks'] as $key)
@@ -179,6 +180,33 @@ function npReport(PDO $db, string $from, string $to): array {
     return ['ok'=>true,'from'=>$from,'to'=>$to,'timezone'=>'Europe/Samara',
         'method'=>'first_touch_verified_cash_orders',
         'payouts_automated'=>false,'partners'=>array_values($partners)];
+}
+/** Only owner can issue or rotate a private read-only dashboard link. */
+function npViewLink(PDO $db, string $code, bool $rotate=false): ?string {
+    $q=$db->prepare('SELECT id FROM numi_partner_codes WHERE code=?');
+    $q->execute([$code]); $id=$q->fetchColumn();
+    if(!$id)return null;
+    $key=bin2hex(random_bytes(32));
+    $sql='INSERT INTO numi_partner_view_keys(partner_id,view_key) VALUES(?,?) ON DUPLICATE KEY UPDATE view_key='.($rotate?'VALUES(view_key)':'view_key');
+    $db->prepare($sql)->execute([$id,$key]);
+    $q=$db->prepare('SELECT view_key FROM numi_partner_view_keys WHERE partner_id=?');
+    $q->execute([$id]);
+    return 'https://нумерология-онлайн.рф/insights/partners/view.html#'.$q->fetchColumn();
+}
+function npPublicView(PDO $db, mixed $key): ?array {
+    if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key))return null;
+    $q=$db->prepare('SELECT p.id,p.created_at FROM numi_partner_view_keys k JOIN numi_partner_codes p ON p.id=k.partner_id WHERE k.view_key=?');
+    $q->execute([$key]); $p=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$p)return null;
+    $zone=new DateTimeZone('Europe/Samara');
+    $from=(new DateTimeImmutable($p['created_at'],new DateTimeZone('UTC')))->setTimezone($zone)->format('Y-m-d');
+    $to=(new DateTimeImmutable('now',$zone))->format('Y-m-d');
+    $r=npReport($db,$from,$to,(int)$p['id'])['partners'][0]??null;
+    if(!$r)return null;
+    // Explicit allowlist: no other partners, private keys, customer IDs or site-wide revenue.
+    return ['ok'=>true,'name'=>$r['label'],'url'=>'https://нумерология-онлайн.рф/?ref='.$r['code'],
+        'clicks'=>$r['clicks'],'registrations'=>$r['registrations'],'buyers'=>$r['buyers'],
+        'paid_orders'=>$r['paid_orders'],'commission_kopeks'=>$r['commission_kopeks']];
 }
 function npMain(): never {
     header('Cache-Control: no-store, private, max-age=0');
@@ -209,7 +237,16 @@ function npMain(): never {
         if ($method==='POST' && $action==='bind') {
             npReply(200,['ok'=>true,'bound'=>npBind($db,$account,npCookieValue())]);
         }
+        if ($method==='POST' && $action==='partner_view') {
+            $r=npPublicView($db,$data['key']??null);
+            npReply($r===null?404:200,$r??['ok'=>false,'error'=>'LINK_NOT_FOUND']);
+        }
         if (!npOwner($account)) npReply(401,['ok'=>false,'error'=>'OWNER_LOGIN_REQUIRED']);
+        if ($method==='POST' && $action==='view_link') {
+            $code=npCode($data['code']??null);
+            $url=$code?npViewLink($db,$code,($data['rotate']??false)===true):null;
+            npReply($url?200:404,$url?['ok'=>true,'url'=>$url]:['ok'=>false,'error'=>'UNKNOWN_PARTNER']);
+        }
         if ($method==='POST' && $action==='create') {
             $res = npCreate($db,$data);
             npReply($res['ok']?201:400,$res);
