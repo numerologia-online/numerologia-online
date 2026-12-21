@@ -1,15 +1,7 @@
 {
   "mode": "publish",
   "files": [
-    "moment/moment.js",
-    "moment/index.html"
+    "moment/moment.js"
   ],
-  "patches": {
-    "moment/index.html": {
-      "before": "moment.js?v=friends-sales-refresh-20261220b",
-      "after": "moment.js?v=date-accordion-20261221",
-      "expected_sha256": "2d5f665e5e0ec2511c0b07b14a8a775ffd0681212ee5580e34d7311066c17c16"
-    }
-  },
-  "note": "Publish inline date selection and refresh catalog script cache key"
+  "note": "Publish inline date selection script"
 }
