@@ -119,11 +119,55 @@ const lessons=[
 ['Как выглядит твой рабочий день?','Не обязательно мечтать о кабинете с панорамными окнами. Возможно, тебе нужна работа из дома, спокойный график или своё дело. Представь обычный вторник в этой будущей жизни.','Подбери фотографию работы или проекта, который хочешь видеть в своей реальности.',['Я работаю в своём ритме','Моё дело развивается','Я люблю свою работу']],
 ['Куда ведёт тебя мечта?','Есть места, которые хочется увидеть своими глазами. И люди, встреча с которыми способна открыть новые возможности. В этой части карты могут жить и путешествия, и наставники.','Выбери конкретное место или образ нужной поддержки.',['Я путешествую к морю','Я посещаю страну мечты','Я встречаю своих людей']]
 ];
-const order=[0,1,2,3,4,5,6,7,8], blank=()=>data.map(d=>({pics:[],wish:'',tone:d[4][0],active:0}));let labelEnabled=false,labelText='2027 год',labelFont='serif',labelTone='light',labelShade=35;let state=blank(),step=0,format='phone',design=0,layoutStyle=0,moneyCode='',titles=true,showWishes=true,photoGap=20,boardFinished=false,busy=false,exportURL=null,exportFile=null,saveTimer=null,version=0;const key='numi-vision-2027-v2';const $=id=>document.getElementById(id),canvas=$('board'),ctx=canvas.getContext('2d');const current=()=>order[step];const font=(size,bold=false)=>(bold?'600 ':'')+size+'px system-ui, sans-serif';
+const order=[0,1,2,3,4,5,6,7,8], blank=()=>data.map(d=>({pics:[],wish:'',tone:d[4][0],active:0}));const labelTypes={
+  serif:{family:'Georgia, serif',prefix:''},
+  sans:{family:'system-ui, sans-serif',prefix:''},
+  italic:{family:'Georgia, serif',prefix:'italic '},
+  editorial:{family:'"Times New Roman", Georgia, serif',prefix:'700 '},
+  modern:{family:'"Trebuchet MS", Arial, sans-serif',prefix:'700 '},
+  typewriter:{family:'"Courier New", monospace',prefix:''}
+};
+const photoFilters={
+  original:{name:'Оригинал',css:'none'},
+  mono:{name:'Чёрно-белый',css:'grayscale(1)'},
+  sepia:{name:'Сепия',css:'sepia(1)'},
+  warm:{name:'Тёплый',css:'sepia(0.35) saturate(1.15) brightness(1.04)'},
+  cool:{name:'Холодный',css:'grayscale(0.25) sepia(0.2) hue-rotate(155deg) saturate(0.8)'},
+  faded:{name:'Мягкая плёнка',css:'saturate(0.7) contrast(0.85) brightness(1.08)'}
+};
+const filteredPhotos=new WeakMap();
+function filteredPhoto(img,id){
+  const cached=filteredPhotos.get(img);if(cached&&cached.id===id)return cached.canvas;
+  const c=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(img.width,img.height));
+  c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,c.width,c.height);
+  try{
+    const pixels=g.getImageData(0,0,c.width,c.height),v=pixels.data;
+    const clamp=n=>Math.max(0,Math.min(255,n));
+    for(let i=0;i<v.length;i+=4){
+      const r=v[i],b=v[i+2],h=v[i+1],l=.2126*r+.7152*h+.0722*b;
+      if(id==='mono'){v[i]=v[i+1]=v[i+2]=l}
+      else if(id==='sepia'){v[i]=clamp(.393*r+.769*h+.189*b);v[i+1]=clamp(.349*r+.686*h+.168*b);v[i+2]=clamp(.272*r+.534*h+.131*b)}
+      else if(id==='warm'){v[i]=clamp((r*1.07+5)*1.04);v[i+1]=clamp((h*1.01+2)*1.04);v[i+2]=clamp(b*.91*1.04)}
+      else if(id==='cool'){v[i]=clamp(r*.9+9);v[i+1]=clamp(h*.97+5);v[i+2]=clamp(b*1.07+8)}
+      else if(id==='faded'){v[i]=clamp(((r*.7+l*.3-128)*.85+128)*1.08);v[i+1]=clamp(((h*.7+l*.3-128)*.85+128)*1.08);v[i+2]=clamp(((b*.7+l*.3-128)*.85+128)*1.08)}
+    }
+    g.putImageData(pixels,0,0);
+  }catch(e){return img}
+  filteredPhotos.set(img,{id,canvas:c});return c;
+}
+function drawFilteredPhoto(target,img,x,y,w,h){
+  const f=photoFilters[photoFilter];
+  if(!f||photoFilter==='original'){target.drawImage(img,x,y,w,h);return}
+  if(typeof target.filter==='string'){
+    target.save();target.filter=f.css;target.drawImage(img,x,y,w,h);target.restore();
+  }else target.drawImage(filteredPhoto(img,photoFilter),x,y,w,h);
+}
+let photoFilter='original';let labelEnabled=false,labelText='2027 год',labelFont='serif',labelTone='light',labelShade=35;let state=blank(),step=0,format='phone',design=0,layoutStyle=0,moneyCode='',titles=true,showWishes=true,photoGap=20,boardFinished=false,busy=false,exportURL=null,exportFile=null,saveTimer=null,version=0;const key='numi-vision-2027-v2';const $=id=>document.getElementById(id),canvas=$('board'),ctx=canvas.getContext('2d');const current=()=>order[step];const font=(size,bold=false)=>(bold?'600 ':'')+size+'px system-ui, sans-serif';
 function message(t){$('status').textContent=t}
 function decode(src){return new Promise((ok,bad)=>{const a=new Image();if(/^https?:\/\//.test(src))a.crossOrigin='anonymous';a.onload=()=>ok(a);a.onerror=bad;a.src=src})}
 function schedule(){clearTimeout(saveTimer);saveTimer=setTimeout(persist,250)}
-function persist(){try{const payload={state:state.map(a=>({...a,pics:a.pics.slice(0,1).map(({img,...p})=>p)})),step,format,design,layoutStyle,moneyCode,titles,showWishes,photoGap,boardFinished,labelEnabled,labelText,labelFont,labelTone,labelShade};localStorage.setItem(key,JSON.stringify(payload));$('draftStatus').textContent='Черновик сохранён на этом устройстве.'}catch(e){$('draftStatus').textContent='Не удалось сохранить черновик. Скачайте готовую карту перед выходом.'}}
+function persist(){try{const payload={state:state.map(a=>({...a,pics:a.pics.slice(0,1).map(({img,...p})=>p)})),step,format,design,layoutStyle,moneyCode,titles,showWishes,photoGap,boardFinished,labelEnabled,labelText,labelFont,labelTone,labelShade,photoFilter};localStorage.setItem(key,JSON.stringify(payload));$('draftStatus').textContent='Черновик сохранён на этом устройстве.'}catch(e){$('draftStatus').textContent='Не удалось сохранить черновик. Скачайте готовую карту перед выходом.'}}
 function clearExport(){version++;$('export').hidden=true;if(exportURL)URL.revokeObjectURL(exportURL);exportURL=null;exportFile=null;$('output').removeAttribute('src');$('download').removeAttribute('href')}
 function changed(){clearExport();render();schedule()}
 function originalBounds(i){if(layoutStyle===5)return versaillesBounds(i);if(layoutStyle===4)return magazineBounds(i);const phone=format==='phone',m=32,g=9,w=(1080-2*m-2*g)/3,h=phone?438:285,t=phone?380:128;return [m+i%3*(w+g),t+Math.floor(i/3)*(h+g),w,h]}
@@ -139,15 +183,15 @@ function sectorFrame(i,x,y,w,h,shape='rect',radius=0){
   ctx.globalAlpha=.78;ctx.strokeStyle=color;ctx.lineWidth=7;ctx.shadowColor=color;ctx.shadowBlur=9;
   path(x+inset,y+inset,w-2*inset,h-2*inset,radius-inset);ctx.stroke();ctx.restore();
 }
-function imageIn(p,x,y,w,h,i,shape='rect',radius=0){if(!p.img)return;ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();const sc=Math.max(w/p.img.width,h/p.img.height)*(p.zoom||1),dw=p.img.width*sc,dh=p.img.height*sc;ctx.drawImage(p.img,x+(w-dw)*(1+p.x)/2,y+(h-dh)*(1+p.y)/2,dw,dh);ctx.restore();sectorFrame(i,x,y,w,h,shape,radius)}
+function imageIn(p,x,y,w,h,i,shape='rect',radius=0){if(!p.img)return;ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();const sc=Math.max(w/p.img.width,h/p.img.height)*(p.zoom||1),dw=p.img.width*sc,dh=p.img.height*sc;drawFilteredPhoto(ctx,p.img,x+(w-dw)*(1+p.x)/2,y+(h-dh)*(1+p.y)/2,dw,dh);ctx.restore();sectorFrame(i,x,y,w,h,shape,radius)}
 function drawMoneyCode(x,y,w,baseline){ctx.save();const left=ctx.textAlign==='left';ctx.textAlign=left?'left':'center';ctx.textBaseline='alphabetic';ctx.font='700 30px system-ui';ctx.fillText(moneyCode,left?x:x+w/2,baseline,w-20);ctx.restore()}
 function renderBase(){if(layoutStyle===6||layoutStyle===7){canvas.height=1920;return drawSoftCollage(ctx,canvas.width,canvas.height,layoutStyle===7)}if(!showWishes&&photoGap!==0){const oldTitles=titles,oldCode=moneyCode,oldWishes=state.map(a=>a.wish),oldFill=ctx.fillText;try{titles=false;moneyCode='';state.forEach(a=>a.wish='');ctx.fillText=function(t,...args){if(t==='+')oldFill.call(ctx,t,...args)};renderStyled();drawPhotoMotto(oldFill)}finally{titles=oldTitles;moneyCode=oldCode;state.forEach((a,i)=>a.wish=oldWishes[i]);ctx.fillText=oldFill}}return renderStyled()}
 
 function drawCenterLabel(target,width,height){
   const value=labelText.trim();
   if(!labelEnabled||!value)return;
-  const scale=width/1080, family=labelFont==='sans'?'system-ui, sans-serif':'Georgia, serif';
-  const prefix=labelFont==='italic'?'italic ':'';
+  const scale=width/1080, type=labelTypes[labelFont]||labelTypes.serif, family=type.family;
+  const prefix=type.prefix;
   target.save();target.textAlign='center';target.textBaseline='middle';
   let size=(value.length<=9?112:78)*scale,lines=[],maxWidth=width*.84;
   function splitLabel(){
@@ -179,6 +223,7 @@ function drawCenterLabel(target,width,height){
 }
 function syncCenterControls(){
   if(!$('centerLabelControls'))return;
+  document.querySelectorAll('[data-photo-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.photoFilter===photoFilter)));
   $('centerEnabled').checked=labelEnabled;
   if($('centerText').value!==labelText)$('centerText').value=labelText;
   $('centerFont').value=labelFont;$('centerTone').value=labelTone;$('centerShade').value=labelShade;
@@ -210,6 +255,11 @@ function mountCenterControls(){
     main,.layout,.layout>*,.paper,.design-picker,.design-options,.preview,.controls,.gallery,.grid{min-width:0;max-width:100%;box-sizing:border-box}
     img,canvas,video,svg{max-width:100%}
     input,select,textarea,button{box-sizing:border-box;max-width:100%}
+    #photoFilterControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
+    #photoFilterControls .center-heading{font-size:1.08rem;font-weight:700}
+    #photoFilterControls .filter-buttons{display:flex;flex-wrap:wrap;gap:8px}
+    #photoFilterControls button{border:1px solid #c9b9a5;border-radius:20px;padding:7px 12px;background:white;color:#392d25;cursor:pointer}
+    #photoFilterControls button[aria-pressed=true]{background:#594536;color:white}
     #centerLabelControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
     #centerLabelControls .center-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
     #centerLabelControls label{display:block;font-weight:600;margin:8px 0}
@@ -233,13 +283,19 @@ function mountCenterControls(){
       <button type="button" data-center-preset="Мечтай">Мечтай</button>
     </div>
     <label for="centerFont">Шрифт</label>
-    <select id="centerFont"><option value="serif" style="font-family:Georgia,serif">Классический</option><option value="sans" style="font-family:system-ui,sans-serif">Современный</option><option value="italic" style="font-family:Georgia,serif;font-style:italic">Курсив</option></select>
+    <select id="centerFont"><option value="serif" style="font-family:Georgia,serif">Классический</option><option value="sans" style="font-family:system-ui,sans-serif">Современный</option><option value="italic" style="font-family:Georgia,serif;font-style:italic">Курсив</option><option value="editorial" style="font-family:Times New Roman,serif;font-weight:700">Журнальный</option><option value="modern" style="font-family:Trebuchet MS,sans-serif;font-weight:700">Современный жирный</option><option value="typewriter" style="font-family:Courier New,monospace">Печатная машинка</option></select>
     <label for="centerTone">Цвет надписи</label>
     <select id="centerTone"><option value="light">Светлый</option><option value="dark">Тёмный</option></select>
     <label for="centerShade">Выделение под текстом <span id="centerShadeValue"></span></label>
     <input id="centerShade" type="range" min="0" max="100" step="5">
   `;
-  canvas.closest('.preview').before(el);
+  const filterPanel=document.createElement('section');filterPanel.id='photoFilterControls';
+  filterPanel.innerHTML='<div class="center-heading">Цвет фотографий</div><p class="small">Один фильтр для всей карты.</p><div class="filter-buttons"></div>';
+  for(const [id,f] of Object.entries(photoFilters)){
+    const b=document.createElement('button');b.type='button';b.dataset.photoFilter=id;b.textContent=f.name;
+    b.onclick=()=>{photoFilter=id;syncCenterControls();changed()};filterPanel.querySelector('.filter-buttons').append(b);
+  }
+  canvas.closest('.preview').before(filterPanel,el);
   $('centerEnabled').onchange=e=>{labelEnabled=e.target.checked;syncCenterControls();changed()};
   $('centerText').oninput=e=>{labelText=e.target.value;labelEnabled=true;syncCenterControls();changed()};
   $('centerFont').onchange=e=>{labelFont=e.target.value;changed()};
@@ -275,7 +331,7 @@ function drawSoftCollage(target,width,height,staggered=false){
     const p=a.pics[0];
     if(p&&p.img){
       const sc=Math.max(w/p.img.width,h/p.img.height)*(p.zoom||1),dw=p.img.width*sc,dh=p.img.height*sc;
-      target.drawImage(p.img,x+(w-dw)*(1+p.x)/2,y+(h-dh)*(1+p.y)/2,dw,dh);
+      drawFilteredPhoto(target,p.img,x+(w-dw)*(1+p.x)/2,y+(h-dh)*(1+p.y)/2,dw,dh);
     }
     const color=data[i][4][1],inset=4*scale;
     target.globalAlpha=.72;target.strokeStyle=color;target.shadowColor=color;target.shadowBlur=8*scale;target.lineWidth=7*scale;
@@ -319,6 +375,6 @@ $('upload').onchange=async e=>{if(busy)return;const files=Array.from(e.target.fi
 $('wish').oninput=e=>{state[current()].wish=e.target.value;changed();updateGrid()};$('code').oninput=e=>{moneyCode=e.target.value.replace(/[^0-9]/g,'').slice(0,4);e.target.value=moneyCode;changed()};for(const [id,k] of [['zoom','zoom'],['panX','x'],['panY','y']])$(id).oninput=e=>{const a=state[current()],p=a.pics[a.active];if(p){p[k]=Number(e.target.value);changed()}};$('remove').onclick=()=>{if(busy)return;const a=state[current()];a.pics.splice(a.active,1);a.active=Math.max(0,a.pics.length-1);changed();show()};$('prev').onclick=()=>{if(step>0)goto(order[step-1])};$('next').onclick=()=>{if(current()===4&&!state[4].pics.length){message('Для центрального сектора сначала добавь свою фотографию.');return}if(step<8)goto(order[step+1]);else{boardFinished=true;changed();show();$('finalBoard').scrollIntoView({behavior:'smooth',block:'start'})}};$('editJump').onclick=()=>$('editor').scrollIntoView({behavior:'smooth'});
 $('titles').onchange=e=>{titles=e.target.checked;changed()};$('showWishes').onchange=e=>{showWishes=e.target.checked;$('titles').disabled=!showWishes;changed()};$('photoGap').oninput=e=>{photoGap=Number(e.target.value);changed()};canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;for(let i=0;i<9;i++){const [l,t,w,h]=bounds(i);if(x>=l&&x<=l+w&&y>=t&&y<=t+h){goto(i,false);$('photoLibrary').scrollIntoView({behavior:'smooth',block:'start'});break}}};
 async function prepareExport(){if(!boardFinished){message('Сначала заверши девятый шаг.');return}if(busy){message('Дождитесь загрузки фотографий.');return}clearExport();const v=version;try{const out=document.createElement('canvas'),sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height),ratio=sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9;out.width=1080;out.height=Math.round(out.width*ratio);const g=out.getContext('2d');if(layoutStyle===6||layoutStyle===7){drawSoftCollage(g,out.width,out.height,layoutStyle===7);drawCenterLabel(g,out.width,out.height)}else{const theme=boardTheme(),bg=g.createLinearGradient(0,0,0,out.height);bg.addColorStop(0,layoutStyle===5?'#fffaf0':theme.bg);bg.addColorStop(1,layoutStyle===5?'#e5d4b8':theme.surface);g.fillStyle=bg;g.fillRect(0,0,out.width,out.height);const scale=Math.min(out.width/canvas.width,out.height/canvas.height)*0.92,dw=canvas.width*scale,dh=canvas.height*scale;g.drawImage(canvas,(out.width-dw)/2,(out.height-dh)/2,dw,dh);}const b=await new Promise((ok,bad)=>out.toBlob(x=>x?ok(x):bad(Error('PNG')),'image/png'));if(v!==version)return;exportURL=URL.createObjectURL(b);exportFile=new File([b],'karta-zhelaniy-2027.png',{type:'image/png'});$('output').src=exportURL;$('download').href=exportURL;try{$('share').hidden=!(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){$('share').hidden=true}$('exportStatus').textContent='';$('export').hidden=false;$('export').scrollIntoView({behavior:'smooth',block:'start'});persist()}catch(e){message('Не удалось создать PNG. Попробуйте ещё раз.')}}$('save').onclick=()=>{if(!boardFinished){message('Сначала заверши девятый шаг.');return}prepareExport()};$('share').onclick=async()=>{if(!exportFile)return;try{await navigator.share({files:[exportFile]})}catch(e){if(e.name!=='AbortError')$('exportStatus').textContent='Не удалось открыть меню. Сохраните через изображение или скачайте PNG.'}};
-$('designOptions').onclick=e=>{const b=e.target.closest('[data-design]');if(!b)return;design=Number(b.dataset.design);changed();show()};$('layoutOptions').onclick=e=>{const b=e.target.closest('[data-layout]');if(!b)return;layoutStyle=+b.dataset.layout;changed();show()};$('reset').onclick=()=>{if(busy||!confirm('Удалить все фотографии и желания из черновика?'))return;state=blank();step=0;format='phone';design=0;layoutStyle=0;moneyCode='';titles=true;showWishes=true;photoGap=20;boardFinished=false;labelEnabled=false;labelText='2027 год';labelFont='serif';labelTone='light';labelShade=35;changed();show();persist()};$('codeLink').addEventListener('click',()=>{clearTimeout(saveTimer);persist()});window.addEventListener('pagehide',persist);
-const shortWishes={"Я свободно выражаю свои мысли и не боюсь высказывать своё мнение":"Я свободно выражаю свои мысли","Моё дело невероятно успешно и с каждым днём всё больше процветает":"Моё дело невероятно успешно","Я радую себя и близких своими блюдами":"Я вкусно готовлю","У меня получается создавать красоту своими руками":"Я создаю красоту своими руками","В моей жизни есть любимое занятие, которое приносит мне удовольствие":"У меня есть любимое занятие","Я обнаруживаю в себе новые таланты":"Я раскрываю новые таланты","Я смело проявляю свои способности":"Я не боюсь проявляться","Я занимаюсь любимым делом и получаю удовольствие от работы":"Я занимаюсь любимым делом","Я получаю заслуженное повышение и успешно развиваю свою карьеру":"Я получила повышение","Моё любимое увлечение приносит мне стабильный и растущий доход":"Моё хобби приносит доход","Я самостоятельно распоряжаюсь своим рабочим временем":"Я сама управляю своим временем","У меня надёжная работа, и я уверена в завтрашнем дне":"У меня надёжная работа","Я путешествую с палаткой, наслаждаюсь природой и свободой":"Я наслаждаюсь отдыхом на природе","Я свободно путешествую, открываю новые страны и культуры":"Я открываю новые страны","Я путешествую по самым интересным городам мира":"Я путешествую по городам мира","Я регулярно читаю книги и расширяю свой кругозор":"Я читаю и расширяю кругозор","В моих отношениях есть романтика и страсть":"В моих отношениях есть страсть","Я получила награду за свои достижения":"Я получила заслуженную награду","Я открываю удивительные уголки нашей планеты":"Я открываю мир"};async function init(){busy=true;try{const raw=localStorage.getItem(key);if(raw){const p=JSON.parse(raw);if(Array.isArray(p.state)&&p.state.length===9){for(let i=0;i<9;i++){const a=p.state[i],d=state[i];d.wish=shortWishes[String(a.wish||'')]||String(a.wish||'').slice(0,75);d.tone=data[i][4][0];for(const q of (Array.isArray(a.pics)?a.pics:[]).slice(0,1)){if(typeof q.src!=='string'||!(/^(data:image\/(jpeg|png|webp);base64,|photos\/[0-9]+\.jpg$|https:\/\/images\.pexels\.com\/photos\/)/.test(q.src)))continue;try{d.pics.push({src:q.src,img:await decode(q.src),zoom:Math.min(3,Math.max(1,+q.zoom||1)),x:Math.min(1,Math.max(-1,+q.x||0)),y:Math.min(1,Math.max(-1,+q.y||0))})}catch(e){}}d.active=Math.min(d.pics.length-1,Math.max(0,+a.active||0));if(d.active<0)d.active=0}step=Math.min(8,Math.max(0,Math.floor(+p.step||0)));format='phone';design=Number.isInteger(+p.design)&&+p.design>=0&&+p.design<11?+p.design:0;layoutStyle=Number.isInteger(+p.layoutStyle)&&+p.layoutStyle>=0&&+p.layoutStyle<8?+p.layoutStyle:0;moneyCode=String(p.moneyCode||'').replace(/[^0-9]/g,'').slice(0,4);titles=p.titles!==false;showWishes=p.showWishes!==false;photoGap=Number.isFinite(p.photoGap)?Math.max(0,Math.min(40,p.photoGap)):20;boardFinished=p.boardFinished===true;labelEnabled=p.labelEnabled===true;labelText=typeof p.labelText==='string'?p.labelText.slice(0,60):'2027 год';labelFont=['serif','sans','italic'].includes(p.labelFont)?p.labelFont:'serif';labelTone=p.labelTone==='dark'?'dark':'light';labelShade=Number.isFinite(p.labelShade)?Math.max(0,Math.min(100,p.labelShade)):35}}}catch(e){$('draftStatus').textContent='Черновик недоступен. Сохраните готовую карту отдельно.'}busy=false;show()}mountCenterControls();init();
+$('designOptions').onclick=e=>{const b=e.target.closest('[data-design]');if(!b)return;design=Number(b.dataset.design);changed();show()};$('layoutOptions').onclick=e=>{const b=e.target.closest('[data-layout]');if(!b)return;layoutStyle=+b.dataset.layout;changed();show()};$('reset').onclick=()=>{if(busy||!confirm('Удалить все фотографии и желания из черновика?'))return;state=blank();step=0;format='phone';design=0;layoutStyle=0;moneyCode='';titles=true;showWishes=true;photoGap=20;boardFinished=false;photoFilter='original';labelEnabled=false;labelText='2027 год';labelFont='serif';labelTone='light';labelShade=35;changed();show();persist()};$('codeLink').addEventListener('click',()=>{clearTimeout(saveTimer);persist()});window.addEventListener('pagehide',persist);
+const shortWishes={"Я свободно выражаю свои мысли и не боюсь высказывать своё мнение":"Я свободно выражаю свои мысли","Моё дело невероятно успешно и с каждым днём всё больше процветает":"Моё дело невероятно успешно","Я радую себя и близких своими блюдами":"Я вкусно готовлю","У меня получается создавать красоту своими руками":"Я создаю красоту своими руками","В моей жизни есть любимое занятие, которое приносит мне удовольствие":"У меня есть любимое занятие","Я обнаруживаю в себе новые таланты":"Я раскрываю новые таланты","Я смело проявляю свои способности":"Я не боюсь проявляться","Я занимаюсь любимым делом и получаю удовольствие от работы":"Я занимаюсь любимым делом","Я получаю заслуженное повышение и успешно развиваю свою карьеру":"Я получила повышение","Моё любимое увлечение приносит мне стабильный и растущий доход":"Моё хобби приносит доход","Я самостоятельно распоряжаюсь своим рабочим временем":"Я сама управляю своим временем","У меня надёжная работа, и я уверена в завтрашнем дне":"У меня надёжная работа","Я путешествую с палаткой, наслаждаюсь природой и свободой":"Я наслаждаюсь отдыхом на природе","Я свободно путешествую, открываю новые страны и культуры":"Я открываю новые страны","Я путешествую по самым интересным городам мира":"Я путешествую по городам мира","Я регулярно читаю книги и расширяю свой кругозор":"Я читаю и расширяю кругозор","В моих отношениях есть романтика и страсть":"В моих отношениях есть страсть","Я получила награду за свои достижения":"Я получила заслуженную награду","Я открываю удивительные уголки нашей планеты":"Я открываю мир"};async function init(){busy=true;try{const raw=localStorage.getItem(key);if(raw){const p=JSON.parse(raw);if(Array.isArray(p.state)&&p.state.length===9){for(let i=0;i<9;i++){const a=p.state[i],d=state[i];d.wish=shortWishes[String(a.wish||'')]||String(a.wish||'').slice(0,75);d.tone=data[i][4][0];for(const q of (Array.isArray(a.pics)?a.pics:[]).slice(0,1)){if(typeof q.src!=='string'||!(/^(data:image\/(jpeg|png|webp);base64,|photos\/[0-9]+\.jpg$|https:\/\/images\.pexels\.com\/photos\/)/.test(q.src)))continue;try{d.pics.push({src:q.src,img:await decode(q.src),zoom:Math.min(3,Math.max(1,+q.zoom||1)),x:Math.min(1,Math.max(-1,+q.x||0)),y:Math.min(1,Math.max(-1,+q.y||0))})}catch(e){}}d.active=Math.min(d.pics.length-1,Math.max(0,+a.active||0));if(d.active<0)d.active=0}step=Math.min(8,Math.max(0,Math.floor(+p.step||0)));format='phone';design=Number.isInteger(+p.design)&&+p.design>=0&&+p.design<11?+p.design:0;layoutStyle=Number.isInteger(+p.layoutStyle)&&+p.layoutStyle>=0&&+p.layoutStyle<8?+p.layoutStyle:0;moneyCode=String(p.moneyCode||'').replace(/[^0-9]/g,'').slice(0,4);titles=p.titles!==false;showWishes=p.showWishes!==false;photoGap=Number.isFinite(p.photoGap)?Math.max(0,Math.min(40,p.photoGap)):20;boardFinished=p.boardFinished===true;photoFilter=Object.prototype.hasOwnProperty.call(photoFilters,p.photoFilter)?p.photoFilter:'original';labelEnabled=p.labelEnabled===true;labelText=typeof p.labelText==='string'?p.labelText.slice(0,60):'2027 год';labelFont=['serif','sans','italic','editorial','modern','typewriter'].includes(p.labelFont)?p.labelFont:'serif';labelTone=p.labelTone==='dark'?'dark':'light';labelShade=Number.isFinite(p.labelShade)?Math.max(0,Math.min(100,p.labelShade)):35}}}catch(e){$('draftStatus').textContent='Черновик недоступен. Сохраните готовую карту отдельно.'}busy=false;show()}mountCenterControls();init();
 </script></body></html>
