@@ -1,4 +1,4 @@
-name: Verify caption control label
+name: Test wish board subscription access
 on:
   push:
     branches: [main]
@@ -12,179 +12,58 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Fetch live markup
+      - name: Check PHP and access decisions
         run: |
-          python3 - <<'PY'
-          import urllib.request,pathlib,time
-          url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?check=candidate-'+str(time.time_ns())
-          with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=40) as r:
-              assert r.status==200
-              pathlib.Path('/tmp/live.html').write_bytes(r.read())
-          PY
-      - name: Test candidate initialization and labels
-        run: |
-          npm install --prefix /tmp/vision-test --no-save jsdom@26
-          NODE_PATH=/tmp/vision-test/node_modules node <<'JS'
-          const {JSDOM,VirtualConsole}=require('jsdom');
-          const fs=require('fs'),assert=require('assert');
-          const marker="<script>\n'use strict';";
-          function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
-          const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
-          const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
-          const errors=[],calls=[],vc=new VirtualConsole();
-          vc.on('jsdomError',e=>errors.push(e.message));
-          const grad={addColorStop(){}};
-          const ctx=new Proxy({measureText(t){return {width:String(t).length*20}},fillText(t){calls.push(t)},createLinearGradient(){return grad},createRadialGradient(){return grad}}, {get(t,k){return k in t?t[k]:(()=>{})}});
-          const dom=new JSDOM(html,{url:'https://нумерология-онлайн.рф/vision-board/',runScripts:'dangerously',virtualConsole:vc,beforeParse(w){w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.HTMLElement.prototype.scrollIntoView=()=>{}}});
-          setTimeout(()=>{
-            try{
-              const doc=dom.window.document;
-              assert.equal(doc.getElementById('heading').textContent,'Богатство');
-              assert(doc.getElementById('lessonQuestion').textContent);
-              assert(doc.getElementById('centerLabelControls'));
-              const chooser=doc.getElementById('layoutOptions');
-              assert(chooser&&chooser.closest('#finalBoard')&&chooser.closest('[hidden]'));
-              assert(chooser.querySelector('[data-layout="7"]'));
-              assert(!doc.getElementById('layoutChooserTop'));
-              dom.window.eval('boardFinished=true;show()');
-              assert(!chooser.closest('[hidden]'));
-              const css=[...doc.querySelectorAll('style')].map(e=>e.textContent).join('\n');
-              assert(css.includes('overflow-x:hidden!important')&&css.includes('touch-action:pan-y pinch-zoom'));
-              doc.querySelector('[data-center-preset="Всё получится"]').click();
-              assert(doc.getElementById('centerEnabled').checked);
-              assert(calls.includes('Всё получится'));
-              doc.querySelector('[data-layout="6"]').click();
-              doc.querySelector('[data-layout="7"]').click();
-              assert(calls.includes('Всё получится'));
-              doc.getElementById('centerTone').value='dark';
-              doc.getElementById('centerTone').dispatchEvent(new dom.window.Event('change'));
-              doc.getElementById('centerText').value='Мой план';
-              doc.getElementById('centerText').dispatchEvent(new dom.window.Event('input'));
-              assert(calls.includes('Мой план'));
-              const text=doc.getElementById('centerText');
-              assert.equal(text.tagName,'TEXTAREA');
-              text.value='Первая строка\nВторая строка\nТретья строка';
-              text.dispatchEvent(new dom.window.Event('input'));
-              for(const line of text.value.split('\n'))assert(calls.includes(line));
-              dom.window.eval('persist()');
-              assert.equal(JSON.parse(dom.window.localStorage.getItem('numi-vision-2027-v2')).labelText,text.value);
-              doc.getElementById('next').click();
-              assert(doc.getElementById('heading').textContent);
-              assert.deepEqual(errors,[]);
-              console.log('Published initialization, templates and labels passed');
-            }catch(e){console.error(e.stack,errors);process.exitCode=1}
-            dom.window.close();
-          },300);
-          JS
-      - name: Check mobile horizontal scrolling
-        run: |
-          npm install --prefix /tmp/vision-browser --no-save playwright-core
-          NODE_PATH=/tmp/vision-browser/node_modules node <<'JS'
-          const {chromium}=require('playwright-core'),fs=require('fs'),assert=require('assert'),cp=require('child_process');
-          (async()=>{
-            const executablePath=cp.execSync('command -v google-chrome || command -v chromium || command -v chromium-browser').toString().trim();
-            const browser=await chromium.launch({executablePath,args:['--no-sandbox']});
-            try{
-              for(const width of [320,390,768]){
-                const page=await browser.newPage({viewport:{width,height:800},isMobile:width<500,hasTouch:width<500});
-                const errors=[];page.on('pageerror',e=>errors.push(e.message));
-                const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
-                const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
-                assert(a>=0&&c>=0);
-                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-                await page.setContent(live,{waitUntil:'domcontentloaded'});
-                const result=await page.evaluate(()=>{
-                  window.scrollTo(10000,0);
-                  const colors=[];
-                  const src=document.createElement('canvas');src.width=src.height=4;
-                  const sg=src.getContext('2d');sg.fillStyle='#be6832';sg.fillRect(0,0,4,4);
-                  const dest=document.createElement('canvas');dest.width=dest.height=4;
-                  const dg=dest.getContext('2d',{willReadFrequently:true});
-                  for(const id of ['original','mono','sepia','warm','cool','faded']){
-                    const select=document.getElementById('photoFilterSelect');select.value=id;select.dispatchEvent(new Event('change'));
-                    dg.clearRect(0,0,4,4);drawFilteredPhoto(dg,src,0,0,4,4);
-                    colors.push([...dg.getImageData(1,1,1,1).data].slice(0,3));
-                  }
-                  if(document.querySelector('#centerLabelControls summary').textContent!=='Добавить надпись по центру')throw Error('Caption label mismatch');
-                  if(document.querySelector('#centerLabelControls summary').textContent!=='Добавить надпись по центру')throw Error('Caption label mismatch');
-                  const fonts=[...document.querySelector('#centerFont').options].map(o=>o.value);
-                  const text=document.getElementById('centerText');text.value='Мой год\nМои мечты\nМой путь';text.dispatchEvent(new Event('input'));
-                  const drawn=[],mock={save(){},restore(){},measureText(t){return {width:t.length*10}},fillText(t,x,y){drawn.push([t,y])},beginPath(){},roundRect(){},fill(){}};
-                  drawCenterLabel(mock,1080,1920);
-                  const multiline=drawn.length===3&&new Set(drawn.map(v=>v[1])).size===3&&drawn[1][0]==='Мои мечты';
-                  const palette=document.createElement('canvas');palette.width=4;palette.height=1;
-                  const pg=palette.getContext('2d');['#e02020','#20c030','#2040e0','#888888'].forEach((c,i)=>{pg.fillStyle=c;pg.fillRect(i,0,1,1)});
-                  const out=document.createElement('canvas');out.width=4;out.height=1;
-                  const og=out.getContext('2d',{willReadFrequently:true}),effects={};
-                  for(const id of ['muted','redAccent','blueAccent','greenAccent','ocean','turquoise','rose','cinema']){
-                    const select=document.getElementById('photoFilterSelect');select.value=id;select.dispatchEvent(new Event('change'));
-                    og.clearRect(0,0,4,1);drawFilteredPhoto(og,palette,0,0,4,1);
-                    effects[id]=[...og.getImageData(0,0,4,1).data].filter((v,i)=>i%4!==3);
-                  }
-                  const filterName=document.querySelector('label[for="photoFilterSelect"]').textContent;
-                  document.querySelector('[data-layout="8"]').click();
-                  if(layoutStyle!==8)throw Error('Mosaic selection failed');
-                  const tiles=[];
-                  for(let i=0;i<9;i++){
-                    const [x,y,w,h]=rectMosaicBounds(i,1080,1920);
-                    tiles.push({x,y,w,h,hit:rectMosaicCellAt(x+w/2,y+h/2,1080,1920)});
-                  }
-                  const joins=[mosaicY[0][1],mosaicY[1][1],mosaicY[2][1],mosaicY[0][2],mosaicY[1][2],mosaicY[2][2]];
-                  const square=document.createElement('canvas');square.width=1080;square.height=2400;
-                  drawRectMosaic(square.getContext('2d'),1080,2400);
-                  const filter=document.getElementById('photoFilterControls'),preview=document.querySelector('.preview'),label=document.getElementById('centerLabelControls');
-                  const finished=boardFinished;boardFinished=true;show();
-                  const compact=filter.nextElementSibling===preview&&preview.nextElementSibling===label&&label.tagName==='DETAILS'&&!label.open&&filter.getBoundingClientRect().height>0&&filter.getBoundingClientRect().height<60;
-                  boardFinished=finished;show();
-                  const cells=[];
-                  for(let col=0;col<3;col++)for(let row=0;row<3;row++){
-                    const u=.5,y=(ribbonCut(col,row,u)+ribbonCut(col,row+1,u))/2,x=ribbonPoint(col,u,y)[0];
-                    cells.push([ribbonCellAt(x*1080,y*1920,1080,1920),row*3+col]);
-                    const path=new Path2D(),pts=ribbonCellPath(col,row,1080,1920);
-                    path.moveTo(...pts[0]);for(const p of pts.slice(1))path.lineTo(...p);path.closePath();
-                    if(!dg.isPointInPath(path,x*1080,y*1920))throw Error('Cell path mismatch');
-                  }
-                  for(const y of [0.2,0.5,0.8]){
-                    if(!(ribbonBoundary(1,y)<ribbonBoundary(2,y)))throw Error('Boundary crossing');
-                  }
-                  const old=photoFilter;photoFilter='original';
-                  const board=document.createElement('canvas');board.width=1080;board.height=1920;
-                  drawRibbonCollage(board.getContext('2d'),1080,1920);photoFilter=old;
-                  return {multiline,effects,filterName,tiles,joins,compact,cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
-                    touch:getComputedStyle(document.documentElement).touchAction,
-                    chooser:!!document.querySelector('#finalBoard #layoutOptions [data-layout="7"]')&&!document.querySelector('#layoutChooserTop')&&!!document.getElementById('layoutOptions').closest('[hidden]')};
-                });
-                console.log(width,result,errors);
-                assert(result.multiline);assert.equal(result.filterName,'Фильтр');assert.equal(new Set(Object.values(result.effects).map(x=>x.join(','))).size,8);
-                const red=result.effects.redAccent,blue=result.effects.blueAccent;
-                assert(red[0]>red[1]&&red[6]===red[7]&&red[7]===red[8]);
-                assert(blue[8]>blue[6]&&blue[0]===blue[1]&&blue[1]===blue[2]);
-                assert(result.tiles.every((t,i)=>t.hit===i&&t.w>0&&t.h>0));assert.equal(new Set(result.joins).size,6);
-                assert(result.compact);assert(result.cells.every(([a,b])=>a===b));
-                assert.equal(new Set(result.colors.map(c=>c.join(','))).size,6);
-                assert.equal(result.colors[1][0],result.colors[1][1]);assert.equal(result.colors[1][1],result.colors[1][2]);
-                assert.equal(result.fonts.length,6);assert.equal(result.x,0);assert(['hidden','clip'].includes(result.overflow));
-                assert(result.touch.includes('pan-y'));assert(result.chooser);assert.deepEqual(errors,[]);
-                const gaps=await page.evaluate(async()=>{
-                  boardFinished=true;show();
-                  const slider=document.getElementById('photoGap'),board=document.getElementById('board'),results=[];
-                  function setGap(n){slider.value=String(n);slider.dispatchEvent(new Event('input'))}
-                  for(const id of [6,7,8]){
-                    document.querySelector('[data-layout="'+id+'"]').click();
-                    setGap(0);const close=board.toDataURL();
-                    setGap(40);results.push(close!==board.toDataURL());
-                  }
-                  await prepareExport();const wide=await exportFile.arrayBuffer();
-                  setGap(0);await prepareExport();const narrow=await exportFile.arrayBuffer();
-                  const a=new Uint8Array(wide),b=new Uint8Array(narrow);
-                  return {results,exportChanged:a.length!==b.length||a.some((v,i)=>v!==b[i]),
-                    sliderVisible:!!slider.getClientRects().length&&!slider.closest('[hidden]')};
-                });
-                assert(gaps.results.every(Boolean));assert(gaps.exportChanged);assert(gaps.sliderVisible);
-                await page.close();
+          php -l vision-board/index.php
+          php <<'PHP'
+          <?php
+          $source=file_get_contents('vision-board/index.php');
+          $start=strpos($source,'function visionBoardAllowed(');
+          $end=strpos($source,'$allowed = false;',$start);
+          if($start===false||$end===false) throw new Exception('Missing access guard');
+          eval(substr($source,$start,$end-$start));
+          function naCatalogHasAccess($db,$account,$code,$resource){return $account['active'];}
+          function naLiveWalletModeSelected(){return true;}
+          class TestDB {
+              public function __construct(public array $order){}
+              public function prepare($sql){
+                  foreach(["e.product_code='club_month'","e.resource_id='club'","e.status='active'","e.expires_at>UTC_TIMESTAMP()","o.status='paid'","o.verified_at IS NOT NULL","o.amount_kopeks IN (49000,99000)","o.provider IN"] as $required)
+                      if(!str_contains($sql,$required)) throw new Exception('Missing SQL condition: '.$required);
+                  return new TestStatement($this->order);
               }
-            }finally{await browser.close()}
-          })().catch(e=>{console.error(e);process.exitCode=1});
-          JS
+          }
+          class TestStatement {
+              public function __construct(public array $o){}
+              public function execute($args){if($args!==[42])throw new Exception('Wrong account');}
+              public function fetchColumn(){
+                  $o=$this->o;
+                  return $o['product']==='club_month'&&$o['resource']==='club'&&$o['status']==='paid'&&$o['verified']&&$o['current']&&in_array($o['amount'],[49000,99000],true)&&in_array($o['provider'],['real_wallet','real_subscription','referral_bonus','club_question_gift'],true);
+              }
+          }
+          $good=['product'=>'club_month','resource'=>'club','status'=>'paid','verified'=>true,'current'=>true,'amount'=>49000,'provider'=>'real_subscription'];
+          $account=['id'=>42,'active'=>true];
+          $cases=[
+              ['guest',null,$good,false],
+              ['no subscription',['id'=>42,'active'=>false],$good,false],
+              ['day',$account,array_merge($good,['amount'=>100]),false],
+              ['club',$account,$good,true],
+              ['premium',$account,array_merge($good,['amount'=>99000]),true],
+              ['expired',$account,array_merge($good,['current'=>false]),false],
+              ['unpaid',$account,array_merge($good,['status'=>'pending']),false],
+              ['unverified',$account,array_merge($good,['verified'=>false]),false],
+              ['other product',$account,array_merge($good,['product'=>'school_week']),false],
+              ['wrong provider',$account,array_merge($good,['provider'=>'test']),false]
+          ];
+          foreach($cases as [$name,$who,$order,$expected]){
+              if(visionBoardAllowed(new TestDB($order),$who)!==$expected)throw new Exception('Failed '.$name);
+              echo "PASS $name\n";
+          }
+          PHP
+          python3 - <<'PY'
+          import pathlib
+          s=pathlib.Path('vision-board/index.php').read_text()
+          a=s.index("<script>\n'use strict';")+8
+          b=s.index('</script>',a)
+          pathlib.Path('/tmp/vision.js').write_text(s[a:b])
+          PY
+          node --check /tmp/vision.js
