@@ -283,7 +283,23 @@ const html = [
   walletText.append(walletCaption,walletAmount,walletBonus);
   const topupToggle=document.createElement("button");topupToggle.type="button";
   topupToggle.className="numi-wallet-main-button";topupToggle.textContent="Пополнить";
-  walletMain.append(walletText,topupToggle);
+  const foreignPaymentLink=document.createElement("a");
+  foreignPaymentLink.className="numi-wallet-foreign-payment-link";
+  foreignPaymentLink.href="/foreign-card-payment.html";
+  foreignPaymentLink.target="_blank";
+  foreignPaymentLink.rel="noopener noreferrer";
+  foreignPaymentLink.textContent="Как оплатить иностранной картой?";
+  foreignPaymentLink.style.cssText="color:#24533f;font:600 12px/1.3 system-ui;text-decoration:underline;text-underline-offset:3px;max-width:175px;flex:0 1 155px;text-align:right;overflow-wrap:normal";
+  foreignPaymentLink.addEventListener("click",event=>{
+    const mini=window.Telegram?.WebApp;
+    if(mini?.openLink&&mini.platform&&mini.platform!=="unknown"){
+      try{mini.openLink(foreignPaymentLink.href);event.preventDefault();}catch(_){}
+    }
+  });
+  const walletActions=document.createElement("div");
+  walletActions.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;flex-wrap:nowrap";
+  walletActions.append(topupToggle,foreignPaymentLink);
+  walletMain.append(walletText,walletActions);
   const walletForm=document.createElement("form");walletForm.className="numi-wallet-topup-form";
   const amountLabel=document.createElement("label");amountLabel.textContent="Сумма, ₽";
   const amountInput=document.createElement("input");amountInput.type="number";amountInput.min="1";amountInput.max="100000";
