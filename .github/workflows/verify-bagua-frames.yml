@@ -1,4 +1,4 @@
-name: Verify published multiline captions
+name: Verify caption control label
 on:
   push:
     branches: [main]
@@ -107,6 +107,7 @@ jobs:
                     dg.clearRect(0,0,4,4);drawFilteredPhoto(dg,src,0,0,4,4);
                     colors.push([...dg.getImageData(1,1,1,1).data].slice(0,3));
                   }
+                  if(document.querySelector('#centerLabelControls summary').textContent!=='Добавить надпись по центру')throw Error('Caption label mismatch');
                   const fonts=[...document.querySelector('#centerFont').options].map(o=>o.value);
                   const text=document.getElementById('centerText');text.value='Мой год\nМои мечты\nМой путь';text.dispatchEvent(new Event('input'));
                   const drawn=[],mock={save(){},restore(){},measureText(t){return {width:t.length*10}},fillText(t,x,y){drawn.push([t,y])},beginPath(){},roundRect(){},fill(){}};
