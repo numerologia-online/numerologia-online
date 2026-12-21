@@ -1,4 +1,4 @@
-name: Publish owner access exception
+name: Publish vision board Club benefits
 on:
   push:
     branches: [main]
@@ -14,10 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a404784c8af410b8c5d92bb648d6aeffe4723592
+          ref: 621b2ddafc926329e7d9f24f9d049e62fd12210b
           fetch-depth: 0
           persist-credentials: false
-      - name: Patch only the verified canvas script
+      - name: Publish verified vision board access page
         env:
           HOST: ${{ secrets.REG_FTP_HOST }}
           USER: ${{ secrets.REG_FTP_USER }}
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','deff3f82cc7992a09ff39558986f9f9d3be79d61:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','a404784c8af410b8c5d92bb648d6aeffe4723592:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -40,7 +40,7 @@ jobs:
           before,after=script(old),script(new)
           oldgate=access(old,b'// Vision board access')
           newgate=access(new,b'// Vision board access')
-          assert before==after and oldgate!=newgate and b'naTestOwner($account)' in newgate
+          assert before==after and oldgate!=newgate and b'naTestOwner($account)' in newgate and '490 бонусов'.encode() in newgate and '2 000 бонусов'.encode() in newgate
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -83,5 +83,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified owner exception on REG.RU; backup saved')
+              print('Verified Club benefits on REG.RU; backup saved')
           PY
