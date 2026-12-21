@@ -1,0 +1,79 @@
+name: Publish Bagua photo frames
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-bagua-frames.yml]
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 283877d4c7fea334da9edcc10870b0f5bee43e99
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Patch only the verified canvas script
+        env:
+          HOST: ${{ secrets.REG_FTP_HOST }}
+          USER: ${{ secrets.REG_FTP_USER }}
+          PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
+          old=subprocess.check_output(['git','show','HEAD^:vision-board/index.php'])
+          new=pathlib.Path('vision-board/index.php').read_bytes()
+          marker=b"<script>\n'use strict';"
+          def script(data):
+              if data.count(marker)!=1: raise RuntimeError('Unexpected script marker')
+              start=data.index(marker)
+              end=data.index(b'</script>',start)+len(b'</script>')
+              return data[start:end]
+          before,after=script(old),script(new)
+          assert before!=after and b'function sectorFrame(' in after
+          host=os.environ['HOST'].strip()
+          socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          def read(ftp,path):
+              b=io.BytesIO()
+              ftp.retrbinary('RETR '+path,b.write)
+              return b.getvalue()
+          def put(ftp,path,data):
+              ftp.storbinary('STOR '+path,io.BytesIO(data))
+              if read(ftp,path)!=data: raise RuntimeError('Verification failed')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as ftp:
+              ftp.connect(ptr,21);ftp.auth()
+              ftp.login(os.environ['USER'],os.environ['PASSWORD']);ftp.prot_p()
+              home=ftp.pwd()
+              site='www/xn--c1adkkdfjbp1a4l.online'
+              ftp.cwd(site)
+              path='vision-board/index.php'
+              original=read(ftp,path)
+              if script(original)!=before:
+                  print('LIVE SCRIPT SHA256',hashlib.sha256(script(original)).hexdigest())
+                  print('EXPECTED SCRIPT SHA256',hashlib.sha256(before).hexdigest())
+                  raise RuntimeError('Live script differs from baseline; nothing changed')
+              updated=original.replace(before,after,1)
+              with tempfile.NamedTemporaryFile(suffix='.php') as f:
+                  f.write(updated);f.flush()
+                  subprocess.run(['php','-l',f.name],check=True)
+              ftp.cwd(home)
+              try: ftp.mkd('site-safeguard-backups')
+              except ftplib.error_perm: pass
+              ftp.cwd('site-safeguard-backups')
+              backup=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())+'-vision-board-index.php'
+              put(ftp,backup,original)
+              ftp.cwd(home);ftp.cwd(site)
+              try:
+                  put(ftp,path,updated)
+              except Exception:
+                  put(ftp,path,original)
+                  raise
+              print('Verified Bagua photo frames on REG.RU; backup saved')
+          PY
