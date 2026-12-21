@@ -154,11 +154,14 @@ if (!boardAccess) {
     #clubOffer .offer-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:3px}
     #clubOffer .offer-plan{background:linear-gradient(150deg,#f8d2cb,#ffece3);border:1.5px solid #eaa197;border-radius:16px;padding:11px 9px;min-width:0}
     #clubOffer .offer-plan.premium{position:relative;background:linear-gradient(145deg,#ffe4a0,#fff3d4 60%,#ffdfa1);border:2px solid #d5a33d;box-shadow:0 0 12px #e8b94466}
-    #clubOffer .offer-ribbon{display:inline-block;background:linear-gradient(100deg,#a90038,#e52b50);color:white;border-radius:20px;padding:3px 8px;font-size:11px;font-weight:800;margin-bottom:5px}
+    #clubOffer .offer-ribbon{position:absolute;top:-9px;right:5px;display:inline-block;background:linear-gradient(100deg,#a90038,#e52b50);color:white;border-radius:20px;padding:3px 8px;font-size:11px;font-weight:800;margin-bottom:5px}
     #clubOffer .offer-name{font-weight:800;font-size:clamp(13px,3.8vw,17px);color:#44172a}
     #clubOffer .offer-price{font:700 clamp(27px,8vw,39px)/1.08 Georgia,serif;margin:5px 0 2px;color:#44172a}
     #clubOffer .offer-period{font-size:13px}
     #clubOffer .offer-bonus{display:block;background:linear-gradient(110deg,#b60043,#e60847);color:white;border:1px solid #d70041;border-radius:10px;padding:6px 2px;font-size:clamp(13px,4vw,19px);font-weight:850;text-align:center;white-space:nowrap;margin:8px 0 5px}
+    #clubOffer .offer-plans .offer-plan{padding-top:17px}
+    #clubOffer .premium .offer-note{background:#ffdf91;border-radius:8px;padding:4px;color:#762035;font-weight:750}
+    #clubOffer .premium .offer-note::before{content:'🎁';margin-right:3px}
     #clubOffer .offer-note{font-size:12px;text-align:center;line-height:1.25}
     #clubOffer .offer-benefits{background:#f9deda;border-radius:14px;padding:10px 11px;display:grid;gap:5px;color:#392a2d}
     #clubOffer .offer-benefits strong{color:#861c3c;font:700 19px/1.2 Georgia,serif}
