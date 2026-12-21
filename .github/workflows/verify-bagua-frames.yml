@@ -58,7 +58,7 @@ jobs:
               assert(doc.getElementById('heading').textContent);
               assert.deepEqual(errors,[]);
               console.log('Live markup initialization, templates and labels passed');
-            }catch(e){console.error(e.message,errors);process.exitCode=1}
+            }catch(e){console.error(e.stack,errors);process.exitCode=1}
             dom.window.close();
           },300);
           JS
