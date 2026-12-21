@@ -4,25 +4,55 @@ require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
 naHeaders();
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
-// Temporary public preview until 24 December, Moscow time.
-if(time() >= (new DateTimeImmutable('2026-12-24 00:00:00',new DateTimeZone('Europe/Moscow')))->getTimestamp()) {
+// Vision board access
+function visionBoardAllowed($db, $account): bool {
+    if ($account === null || !naCatalogHasAccess($db, $account, 'club_month', 'club')) return false;
+    $providerOnly = naLiveWalletModeSelected()
+        ? " AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')" : "";
+    $stmt = $db->prepare("SELECT 1 FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id
+        WHERE e.account_id=? AND e.product_code='club_month' AND e.resource_id='club'
+        AND e.status='active' AND e.expires_at>UTC_TIMESTAMP()
+        AND o.status='paid' AND o.verified_at IS NOT NULL
+        AND o.amount_kopeks IN (49000,99000) $providerOnly LIMIT 1");
+    $stmt->execute([$account['id']]);
+    return (bool)$stmt->fetchColumn();
+}
+$allowed = false;
+$accessError = false;
 try {
-    $db=naDB();
-    $account=naCurrent($db);
-    $allowed=$account!==null && naTestOwner($account);
-    if(!$allowed && $account!==null && naCatalogHasAccess($db,$account,'club_month','club')){
-        $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
-        $stmt=$db->prepare("SELECT 1 FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id WHERE e.account_id=? AND e.product_code='club_month' AND e.resource_id='club' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.status='paid' AND o.verified_at IS NOT NULL AND o.amount_kopeks IN (100,49000,99000) $providerOnly LIMIT 1");
-        $stmt->execute([$account['id']]);
-        $allowed=(bool)$stmt->fetchColumn();
-    }
-    if(!$allowed){
-        http_response_code(403);
-        header('Content-Type: text/html; charset=utf-8');
-        echo '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карта желаний 2027</title><body style="background:#f6f1e8;color:#23483a;font:17px/1.5 system-ui;margin:0;padding:24px"><main style="max-width:480px;margin:40px auto;background:#fffdf9;border:1px solid #d9c9ad;border-radius:20px;padding:24px;text-align:center"><h1 style="font:32px Georgia">Карта желаний 2027</h1><p>Создание карты доступно с любой активной подпиской, включая пробную за 1 ₽ без дополнительной оплаты.</p><p>Оформи подписку или войди в личный кабинет, если она уже есть.</p><a href="/" style="display:block;background:#23483a;color:white;padding:14px;border-radius:12px;text-decoration:none">На главную · Личный кабинет</a></main></body></html>';
-        exit;
-    }
-} catch (Throwable $e) {http_response_code(403);exit('Доступ закрыт.');}
+    $db = naDB();
+    $allowed = visionBoardAllowed($db, naCurrent($db));
+} catch (Throwable $e) {
+    $accessError = true;
+}
+if (isset($_GET['access_check'])) {
+    http_response_code($allowed ? 200 : ($accessError ? 503 : 403));
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['allowed' => $allowed]);
+    exit;
+}
+if (!$allowed) {
+    http_response_code($accessError ? 503 : 403);
+    header('Content-Type: text/html; charset=utf-8');
+    echo <<<'HTML'
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карта желаний</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#f6f1e8;color:#23483a;font:16px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:32px auto;background:#fffdf9;border:1px solid #d9c9ad;border-radius:20px;padding:24px}
+h1{font:36px/1.1 Georgia,serif;margin:0 0 12px}p{margin:10px 0 16px}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.plan{border:1px solid #d9c9ad;border-radius:12px;padding:12px;background:#faf5eb}
+.plan strong{display:block;font-size:19px}.action{display:block;text-align:center;background:#23483a;color:white;padding:13px;border-radius:12px;text-decoration:none;font-weight:650}
+.back{display:block;text-align:center;color:#456656;margin-top:12px}
+</style></head><body><main>
+<h1>Карта желаний</h1>
+<p>Создавай карты желаний бесплатно и без ограничений с активной подпиской Клуб или Клуб Премиум.</p>
+<div class="plans"><div class="plan">Клуб<strong>490 ₽</strong>в месяц</div><div class="plan">Клуб Премиум<strong>990 ₽</strong>в месяц</div></div>
+<a class="action" href="/?account=1&amp;club_plans=1">Подключить подписку</a>
+<a class="back" href="/?account=1&amp;club_plans=1">Войти в кабинет</a>
+</main></body></html>
+HTML;
+    exit;
 }
 header('Content-Type: text/html; charset=utf-8');
 ?>
@@ -506,7 +536,18 @@ async function addStock(i,id){if(busy)return;const a=state[i],src=typeof id==='s
 $('upload').onchange=async e=>{if(busy)return;const files=Array.from(e.target.files).slice(0,1),i=current(),a=state[i];e.target.value='';busy=true;let count=0;try{for(const f of files){if(f.size>25*1024*1024)continue;const url=URL.createObjectURL(f);try{const img=await decode(url),sc=Math.min(1,850/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);const src=c.toDataURL('image/jpeg',.78);a.pics=[{src,img:c,zoom:1,x:0,y:0}];a.active=0;count++}catch(e){}finally{URL.revokeObjectURL(url)}}changed();show();message(count?'Фото выбрано. Новое фото заменит предыдущее.':'Не удалось добавить фото: проверьте формат и размер.')}finally{busy=false}};
 $('wish').oninput=e=>{state[current()].wish=e.target.value;changed();updateGrid()};$('code').oninput=e=>{moneyCode=e.target.value.replace(/[^0-9]/g,'').slice(0,4);e.target.value=moneyCode;changed()};for(const [id,k] of [['zoom','zoom'],['panX','x'],['panY','y']])$(id).oninput=e=>{const a=state[current()],p=a.pics[a.active];if(p){p[k]=Number(e.target.value);changed()}};$('remove').onclick=()=>{if(busy)return;const a=state[current()];a.pics.splice(a.active,1);a.active=Math.max(0,a.pics.length-1);changed();show()};$('prev').onclick=()=>{if(step>0)goto(order[step-1])};$('next').onclick=()=>{if(current()===4&&!state[4].pics.length){message('Для центрального сектора сначала добавь свою фотографию.');return}if(step<8)goto(order[step+1]);else{boardFinished=true;changed();show();$('finalBoard').scrollIntoView({behavior:'smooth',block:'start'})}};$('editJump').onclick=()=>$('editor').scrollIntoView({behavior:'smooth'});
 $('titles').onchange=e=>{titles=e.target.checked;changed()};$('showWishes').onchange=e=>{showWishes=e.target.checked;$('titles').disabled=!showWishes;changed()};$('photoGap').oninput=e=>{photoGap=Number(e.target.value);changed()};canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;if(layoutStyle===8){const i=rectMosaicCellAt(x,y,canvas.width,canvas.height);if(i>=0){goto(i,false);$('photoLibrary').scrollIntoView({behavior:'smooth',block:'start'})}return}if(layoutStyle===7){goto(ribbonCellAt(x,y,canvas.width,canvas.height),false);$('photoLibrary').scrollIntoView({behavior:'smooth',block:'start'});return}for(let i=0;i<9;i++){const [l,t,w,h]=bounds(i);if(x>=l&&x<=l+w&&y>=t&&y<=t+h){goto(i,false);$('photoLibrary').scrollIntoView({behavior:'smooth',block:'start'});break}}};
-async function prepareExport(){if(!boardFinished){message('Сначала заверши девятый шаг.');return}if(busy){message('Дождитесь загрузки фотографий.');return}clearExport();const v=version;try{const out=document.createElement('canvas'),sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height),ratio=sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9;out.width=1080;out.height=Math.round(out.width*ratio);const g=out.getContext('2d');if(layoutStyle===8){drawRectMosaic(g,out.width,out.height);drawCenterLabel(g,out.width,out.height)}else if(layoutStyle===6||layoutStyle===7){drawSoftCollage(g,out.width,out.height,layoutStyle===7);drawCenterLabel(g,out.width,out.height)}else{const theme=boardTheme(),bg=g.createLinearGradient(0,0,0,out.height);bg.addColorStop(0,layoutStyle===5?'#fffaf0':theme.bg);bg.addColorStop(1,layoutStyle===5?'#e5d4b8':theme.surface);g.fillStyle=bg;g.fillRect(0,0,out.width,out.height);const scale=Math.min(out.width/canvas.width,out.height/canvas.height)*0.92,dw=canvas.width*scale,dh=canvas.height*scale;g.drawImage(canvas,(out.width-dw)/2,(out.height-dh)/2,dw,dh);}const b=await new Promise((ok,bad)=>out.toBlob(x=>x?ok(x):bad(Error('PNG')),'image/png'));if(v!==version)return;exportURL=URL.createObjectURL(b);exportFile=new File([b],'karta-zhelaniy-2027.png',{type:'image/png'});$('output').src=exportURL;$('download').href=exportURL;try{$('share').hidden=!(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){$('share').hidden=true}$('exportStatus').textContent='';$('export').hidden=false;$('export').scrollIntoView({behavior:'smooth',block:'start'});persist()}catch(e){message('Не удалось создать PNG. Попробуйте ещё раз.')}}$('save').onclick=()=>{if(!boardFinished){message('Сначала заверши девятый шаг.');return}prepareExport()};$('share').onclick=async()=>{if(!exportFile)return;try{await navigator.share({files:[exportFile]})}catch(e){if(e.name!=='AbortError')$('exportStatus').textContent='Не удалось открыть меню. Сохраните через изображение или скачайте PNG.'}};
+async function checkBoardAccess(){
+  try{
+    const response=await fetch(location.pathname+'?access_check=1',{credentials:'same-origin',cache:'no-store'});
+    const result=await response.json();
+    if(response.ok&&result.allowed===true)return true;
+    if(response.status===403){persist();location.replace(location.pathname);return false}
+  }catch(e){}
+  message('Не удалось проверить подписку. Проверьте соединение и попробуйте ещё раз.');
+  return false;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkBoardAccess()});
+async function prepareExport(){if(!await checkBoardAccess())return;if(!boardFinished){message('Сначала заверши девятый шаг.');return}if(busy){message('Дождитесь загрузки фотографий.');return}clearExport();const v=version;try{const out=document.createElement('canvas'),sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height),ratio=sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9;out.width=1080;out.height=Math.round(out.width*ratio);const g=out.getContext('2d');if(layoutStyle===8){drawRectMosaic(g,out.width,out.height);drawCenterLabel(g,out.width,out.height)}else if(layoutStyle===6||layoutStyle===7){drawSoftCollage(g,out.width,out.height,layoutStyle===7);drawCenterLabel(g,out.width,out.height)}else{const theme=boardTheme(),bg=g.createLinearGradient(0,0,0,out.height);bg.addColorStop(0,layoutStyle===5?'#fffaf0':theme.bg);bg.addColorStop(1,layoutStyle===5?'#e5d4b8':theme.surface);g.fillStyle=bg;g.fillRect(0,0,out.width,out.height);const scale=Math.min(out.width/canvas.width,out.height/canvas.height)*0.92,dw=canvas.width*scale,dh=canvas.height*scale;g.drawImage(canvas,(out.width-dw)/2,(out.height-dh)/2,dw,dh);}const b=await new Promise((ok,bad)=>out.toBlob(x=>x?ok(x):bad(Error('PNG')),'image/png'));if(v!==version)return;exportURL=URL.createObjectURL(b);exportFile=new File([b],'karta-zhelaniy-2027.png',{type:'image/png'});$('output').src=exportURL;$('download').href=exportURL;try{$('share').hidden=!(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){$('share').hidden=true}$('exportStatus').textContent='';$('export').hidden=false;$('export').scrollIntoView({behavior:'smooth',block:'start'});persist()}catch(e){message('Не удалось создать PNG. Попробуйте ещё раз.')}}$('save').onclick=()=>{if(!boardFinished){message('Сначала заверши девятый шаг.');return}prepareExport()};$('share').onclick=async()=>{if(!exportFile)return;try{await navigator.share({files:[exportFile]})}catch(e){if(e.name!=='AbortError')$('exportStatus').textContent='Не удалось открыть меню. Сохраните через изображение или скачайте PNG.'}};
 $('designOptions').onclick=e=>{const b=e.target.closest('[data-design]');if(!b)return;design=Number(b.dataset.design);changed();show()};$('layoutOptions').onclick=e=>{const b=e.target.closest('[data-layout]');if(!b)return;layoutStyle=+b.dataset.layout;changed();show()};$('reset').onclick=()=>{if(busy||!confirm('Удалить все фотографии и желания из черновика?'))return;state=blank();step=0;format='phone';design=0;layoutStyle=0;moneyCode='';titles=true;showWishes=true;photoGap=20;boardFinished=false;photoFilter='original';labelEnabled=false;labelText='2027 год';labelFont='serif';labelTone='light';labelShade=35;changed();show();persist()};$('codeLink').addEventListener('click',()=>{clearTimeout(saveTimer);persist()});window.addEventListener('pagehide',persist);
 const shortWishes={"Я свободно выражаю свои мысли и не боюсь высказывать своё мнение":"Я свободно выражаю свои мысли","Моё дело невероятно успешно и с каждым днём всё больше процветает":"Моё дело невероятно успешно","Я радую себя и близких своими блюдами":"Я вкусно готовлю","У меня получается создавать красоту своими руками":"Я создаю красоту своими руками","В моей жизни есть любимое занятие, которое приносит мне удовольствие":"У меня есть любимое занятие","Я обнаруживаю в себе новые таланты":"Я раскрываю новые таланты","Я смело проявляю свои способности":"Я не боюсь проявляться","Я занимаюсь любимым делом и получаю удовольствие от работы":"Я занимаюсь любимым делом","Я получаю заслуженное повышение и успешно развиваю свою карьеру":"Я получила повышение","Моё любимое увлечение приносит мне стабильный и растущий доход":"Моё хобби приносит доход","Я самостоятельно распоряжаюсь своим рабочим временем":"Я сама управляю своим временем","У меня надёжная работа, и я уверена в завтрашнем дне":"У меня надёжная работа","Я путешествую с палаткой, наслаждаюсь природой и свободой":"Я наслаждаюсь отдыхом на природе","Я свободно путешествую, открываю новые страны и культуры":"Я открываю новые страны","Я путешествую по самым интересным городам мира":"Я путешествую по городам мира","Я регулярно читаю книги и расширяю свой кругозор":"Я читаю и расширяю кругозор","В моих отношениях есть романтика и страсть":"В моих отношениях есть страсть","Я получила награду за свои достижения":"Я получила заслуженную награду","Я открываю удивительные уголки нашей планеты":"Я открываю мир"};async function init(){busy=true;try{const raw=localStorage.getItem(key);if(raw){const p=JSON.parse(raw);if(Array.isArray(p.state)&&p.state.length===9){for(let i=0;i<9;i++){const a=p.state[i],d=state[i];d.wish=shortWishes[String(a.wish||'')]||String(a.wish||'').slice(0,75);d.tone=data[i][4][0];for(const q of (Array.isArray(a.pics)?a.pics:[]).slice(0,1)){if(typeof q.src!=='string'||!(/^(data:image\/(jpeg|png|webp);base64,|photos\/[0-9]+\.jpg$|https:\/\/images\.pexels\.com\/photos\/)/.test(q.src)))continue;try{d.pics.push({src:q.src,img:await decode(q.src),zoom:Math.min(3,Math.max(1,+q.zoom||1)),x:Math.min(1,Math.max(-1,+q.x||0)),y:Math.min(1,Math.max(-1,+q.y||0))})}catch(e){}}d.active=Math.min(d.pics.length-1,Math.max(0,+a.active||0));if(d.active<0)d.active=0}step=Math.min(8,Math.max(0,Math.floor(+p.step||0)));format='phone';design=Number.isInteger(+p.design)&&+p.design>=0&&+p.design<11?+p.design:0;layoutStyle=Number.isInteger(+p.layoutStyle)&&+p.layoutStyle>=0&&+p.layoutStyle<9?+p.layoutStyle:0;moneyCode=String(p.moneyCode||'').replace(/[^0-9]/g,'').slice(0,4);titles=p.titles!==false;showWishes=p.showWishes!==false;photoGap=Number.isFinite(p.photoGap)?Math.max(0,Math.min(40,p.photoGap)):20;boardFinished=p.boardFinished===true;photoFilter=Object.prototype.hasOwnProperty.call(photoFilters,p.photoFilter)?p.photoFilter:'original';labelEnabled=p.labelEnabled===true;labelText=typeof p.labelText==='string'?p.labelText.slice(0,240):'2027 год';labelFont=['serif','sans','italic','editorial','modern','typewriter'].includes(p.labelFont)?p.labelFont:'serif';labelTone=p.labelTone==='dark'?'dark':'light';labelShade=Number.isFinite(p.labelShade)?Math.max(0,Math.min(100,p.labelShade)):35}}}catch(e){$('draftStatus').textContent='Черновик недоступен. Сохраните готовую карту отдельно.'}busy=false;show()}mountCenterControls();init();
 </script></body></html>
