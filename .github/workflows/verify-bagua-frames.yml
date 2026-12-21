@@ -1,4 +1,4 @@
-name: Verify centered Club offer
+name: Verify guest sample captions
 on:
   push:
     branches: [main]
@@ -88,6 +88,8 @@ jobs:
           assert b'Public demonstration' not in page
           assert b'position:fixed;inset:0;margin:auto' in page
           assert b'offer-benefits' in page
+          assert b'function drawGuestCaptions()' in page
+          assert b'a.wish=String(data[i][6][0]||' in page
           assert 'А ты уже устала.'.encode() not in page
           status,body=get(base+'?access_check=1')
           assert status==403 and json.loads(body)=={'allowed':False}
