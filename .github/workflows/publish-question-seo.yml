@@ -1,0 +1,105 @@
+name: Build and publish 300 public question pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-question-seo.yml'
+      - '.github/scripts/build-question-seo.py'
+      - 'moment/questions.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/build-question-seo.py /tmp/question-seo
+      - name: Publish new public pages with backup and verification
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,os,io,pathlib,time,hashlib,json,urllib.request,xml.etree.ElementTree as ET,concurrent.futures
+          base="https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/"
+          out=pathlib.Path("/tmp/question-seo")
+          targets={str(p.relative_to(out)):p.read_bytes() for p in out.rglob("*.html")}
+          assert len(targets)==313
+          targets["questions-sitemap.xml"]=(out/"questions-sitemap.xml").read_bytes()
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          ftp.connect("server172.hosting.reg.ru",21)
+          ftp.login(os.environ["REG_FTP_USER"],os.environ["REG_FTP_PASSWORD"]);ftp.prot_p()
+          home=ftp.pwd().rstrip("/");root=home+"/www/xn--c1adkkdfjbp1a4l.online/"
+          def read(p):
+              b=io.BytesIO()
+              try:ftp.retrbinary("RETR "+p,b.write)
+              except ftplib.error_perm as e:
+                  if str(e).startswith("550"):return None
+                  raise
+              return b.getvalue()
+          def mkdir(p):
+              try:ftp.mkd(p)
+              except ftplib.error_perm:
+                  old=ftp.pwd();ftp.cwd(p);ftp.cwd(old)
+          def write(p,b):
+              ftp.storbinary("STOR "+p,io.BytesIO(b))
+              assert read(p)==b,"FTP_READBACK "+p
+          def verify(p,b):
+              url=base+p.removesuffix("index.html")
+              with urllib.request.urlopen(urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"Mozilla/5.0"}),timeout=30) as r:
+                  assert r.status==200 and r.read()==b,"HTTP_MISMATCH "+p
+                  assert "noindex" not in r.headers.get("X-Robots-Tag","").lower(),p
+          originals={};changed=[]
+          try:
+              assert read(root+"index.html"),"WEBROOT_MISSING"
+              sitemap=read(root+"sitemap.xml");assert sitemap
+              old=ET.fromstring(sitemap)
+              assert old.tag.endswith("urlset")
+              ns="http://www.sitemaps.org/schemas/sitemap/0.9"
+              urls=[x.text for x in old.iter("{"+ns+"}loc")]
+              new=ET.fromstring(targets["questions-sitemap.xml"])
+              additions=[x.text for x in new.iter("{"+ns+"}loc") if x.text not in urls]
+              s=sitemap.decode("utf-8")
+              assert s.count("</urlset>")==1
+              targets["sitemap.xml"]=s.replace("</urlset>","".join("  <url><loc>"+u+"</loc></url>\n" for u in additions)+"</urlset>").encode()
+              ET.fromstring(targets["sitemap.xml"])
+              for p in targets:originals[p]=read(root+p)
+              assert originals["sitemap.xml"]==sitemap
+              # Never overwrite unrelated existing pages.
+              for p in targets:
+                  if p.endswith(".html") and originals[p] not in (None,targets[p]):
+                      raise RuntimeError("EXISTING_DIFFERENT_PAGE "+p)
+              mkdir(home+"/site-safeguard-backups")
+              backup=home+"/site-safeguard-backups/question-seo-"+str(time.time_ns());mkdir(backup)
+              manifest={}
+              for p,b in originals.items():
+                  if b is not None:
+                      name=hashlib.sha256(p.encode()).hexdigest()+".bak"
+                      write(backup+"/"+name,b);manifest[p]=name
+              write(backup+"/manifest.json",json.dumps(manifest).encode())
+              mkdir(root+"questions")
+              for p,b in targets.items():
+                  if originals[p]==b:continue
+                  assert read(root+p)==originals[p],"CONCURRENT_EDIT "+p
+                  if "/" in p:mkdir(root+p.rsplit("/",1)[0])
+                  changed.append(p);write(root+p,b)
+                  print("FTP VERIFIED",p,flush=True)
+              with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                  list(pool.map(lambda x:verify(*x),targets.items()))
+              print("SUCCESS: 313 public HTML pages and both sitemaps verified",flush=True)
+          except BaseException:
+              for p in reversed(changed):
+                  try:
+                      if originals[p] is None:ftp.delete(root+p)
+                      else:write(root+p,originals[p])
+                  except Exception as e:print("ROLLBACK FAILED",p,str(e),flush=True)
+              raise
+          finally:ftp.close()
+          PY
