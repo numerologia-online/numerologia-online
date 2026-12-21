@@ -51,5 +51,12 @@ for($m=1;$m<=12;$m++)for($d=1;$d<=31;$d++)for($y=1980;$y<=1981;$y++){
 echo "BUILD_OK $ok BUILD_FAILED $bad\\n";if($bad)exit(1);"""
   (base/"test.php").write_text("<?php "+code)
   subprocess.run(["php",str(base/"test.php"),td],check=True)
+ for name in ["core.php","fulfillment.php","question-repeat.php"]:
+  data=read(name)
+  if data is None:print("DEPENDENCY_MISSING",name);continue
+  lines=data.decode().splitlines()
+  for i,line in enumerate(lines):
+   if "naRepeatProduct" in line or ("question-repeat.php" in line):
+    print("DEPENDENCY",name,i+1,line.strip()[:220])
  print("READONLY_COMPLETE")
 finally:f.quit()

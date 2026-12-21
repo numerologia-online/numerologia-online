@@ -22,3 +22,5 @@ jobs:
 # Exercise report assembly using isolated synthetic dates.
 
 # Include non-repeat report helper in isolated test.
+
+# Inspect live helper dependencies.
