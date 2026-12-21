@@ -205,6 +205,11 @@ function mountCenterControls(){
   }
   const style=document.createElement('style');
   style.textContent=`
+    html,body{max-width:100%!important;min-width:0!important;overflow-x:hidden!important;overscroll-behavior-x:none!important;touch-action:pan-y pinch-zoom!important}
+    @supports (overflow:clip){html,body{overflow-x:clip!important}}
+    main,.layout,.layout>*,.paper,.design-picker,.design-options,.preview,.controls,.gallery,.grid{min-width:0;max-width:100%;box-sizing:border-box}
+    img,canvas,video,svg{max-width:100%}
+    input,select,textarea,button{box-sizing:border-box;max-width:100%}
     #centerLabelControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
     #centerLabelControls .center-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
     #centerLabelControls label{display:block;font-weight:600;margin:8px 0}
