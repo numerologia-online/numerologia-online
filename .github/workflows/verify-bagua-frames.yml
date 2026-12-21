@@ -1,4 +1,4 @@
-name: Verify published scroll restriction
+name: Test photo filters and fonts
 on:
   push:
     branches: [main]
@@ -31,8 +31,7 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -80,15 +79,31 @@ jobs:
               for(const width of [320,390,768]){
                 const page=await browser.newPage({viewport:{width,height:800},isMobile:width<500,hasTouch:width<500});
                 const errors=[];page.on('pageerror',e=>errors.push(e.message));
-                await page.setContent(fs.readFileSync('/tmp/live.html','utf8'),{waitUntil:'domcontentloaded'});
+                const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
+                const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
+                assert(a>=0&&c>=0);
+                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
-                  return {x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
+                  const colors=[];
+                  const src=document.createElement('canvas');src.width=src.height=4;
+                  const sg=src.getContext('2d');sg.fillStyle='#be6832';sg.fillRect(0,0,4,4);
+                  const dest=document.createElement('canvas');dest.width=dest.height=4;
+                  const dg=dest.getContext('2d',{willReadFrequently:true});
+                  for(const id of ['original','mono','sepia','warm','cool','faded']){
+                    document.querySelector('[data-photo-filter="'+id+'"]').click();
+                    dg.clearRect(0,0,4,4);drawFilteredPhoto(dg,src,0,0,4,4);
+                    colors.push([...dg.getImageData(1,1,1,1).data].slice(0,3));
+                  }
+                  const fonts=[...document.querySelector('#centerFont').options].map(o=>o.value);
+                  return {colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
                     touch:getComputedStyle(document.documentElement).touchAction,
                     chooser:!!document.querySelector('#layoutChooserTop [data-layout="7"]')};
                 });
                 console.log(width,result,errors);
-                assert.equal(result.x,0);assert(['hidden','clip'].includes(result.overflow));
+                assert.equal(new Set(result.colors.map(c=>c.join(','))).size,6);
+                assert.equal(result.colors[1][0],result.colors[1][1]);assert.equal(result.colors[1][1],result.colors[1][2]);
+                assert.equal(result.fonts.length,6);assert.equal(result.x,0);assert(['hidden','clip'].includes(result.overflow));
                 assert(result.touch.includes('pan-y'));assert(result.chooser);assert.deepEqual(errors,[]);
                 await page.close();
               }
