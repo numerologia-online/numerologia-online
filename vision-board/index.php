@@ -145,18 +145,29 @@ const boardAccess = <?= $allowed ? 'true' : 'false' ?>;
 if (!boardAccess) {
   const style=document.createElement('style');
   style.textContent=`
-    #clubOffer{border:0;padding:0;background:transparent;color:#33272a;width:min(100%,440px);max-width:100%;max-height:90svh;overflow:auto;margin:auto auto 0}
+    #clubOffer{position:fixed;inset:0;margin:auto;border:0;padding:0;background:transparent;color:#33272a;width:min(92vw,410px);max-width:92vw;height:fit-content;max-height:88svh;overflow:auto;box-sizing:border-box}
     #clubOffer::backdrop{background:#30212788}
-    #clubOffer .club-sheet{background:#fff8f2;border:1px solid #e8b8a7;border-radius:20px 20px 0 0;padding:14px 17px max(16px,env(safe-area-inset-bottom));box-shadow:0 -8px 32px #0002}
-    #clubOffer h2{font:400 27px/1.1 Georgia,serif;margin:4px 32px 7px 0;color:#782641}
-    #clubOffer p{font-size:14px;line-height:1.35;margin:5px 0;color:#57443e}
-    #clubOffer .offer-bonus{color:#b60e3b;font-weight:800}
-    #clubOffer .offer-action{display:block;text-align:center;background:linear-gradient(110deg,#b80f42,#e43d50);color:white;border-radius:11px;padding:11px;text-decoration:none;font-weight:750;margin-top:10px}
-    #clubOffer .offer-close{float:right;padding:4px 10px;min-height:32px;border:0;background:#f8dfd7;color:#782641}
+    #clubOffer .club-sheet{position:relative;background:linear-gradient(150deg,#fff1ed,#fffaf5 55%,#fff2e4);border:1px solid #e8b8a7;border-radius:20px;padding:clamp(12px,4vw,20px);box-shadow:0 12px 40px #41202b35;display:grid;gap:10px;font:14px/1.3 system-ui,-apple-system,sans-serif}
+    #clubOffer h2{font:400 clamp(25px,7vw,34px)/1.08 Georgia,serif;margin:0 28px 0 0;color:#482b32;letter-spacing:-.7px}
+    #clubOffer p{font-size:14px;line-height:1.3;margin:0;color:#654a46}
+    #clubOffer .offer-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+    #clubOffer .offer-plan{background:linear-gradient(145deg,#ffe0da,#fff3ea);border:1px solid #edb5aa;border-radius:12px;padding:9px;min-width:0}
+    #clubOffer .offer-plan.premium{background:linear-gradient(145deg,#ffe8b9,#fff4df);border-color:#e4b46d}
+    #clubOffer .offer-name{font-weight:750;font-size:14px}
+    #clubOffer .offer-price{font:700 26px/1.15 Georgia,serif;margin:3px 0;color:#3c2929}
+    #clubOffer .offer-bonus{display:block;background:linear-gradient(110deg,#c50c42,#e43d50);color:white;border-radius:8px;padding:5px 2px;font-size:clamp(12px,3.8vw,16px);font-weight:800;text-align:center;white-space:nowrap;margin:5px 0 3px}
+    #clubOffer .offer-note{font-size:11px;text-align:center;line-height:1.2}
+    #clubOffer .offer-benefits{background:#ffe5e1;border-radius:12px;padding:9px 11px;display:grid;gap:5px;color:#392a2d}
+    #clubOffer .offer-benefits strong{color:#932044;font-size:16px}
+    #clubOffer .offer-benefits span::before{content:'✓';color:#b60e3b;font-weight:800;margin-right:7px}
+    #clubOffer .offer-saving{display:flex;justify-content:space-between;align-items:center;gap:5px;background:#ffe0dc;border:1px solid #efaaa4;border-radius:10px;padding:7px 8px;font-size:13px;font-weight:700}
+    #clubOffer .offer-saving b{background:#c20b41;color:white;border-radius:6px;padding:2px 5px}
+    #clubOffer .offer-action{display:block;text-align:center;background:linear-gradient(110deg,#b80f42,#e43d50);color:white;border-radius:11px;padding:11px;text-decoration:none;font-weight:750}
+    #clubOffer .offer-close{position:absolute;right:9px;top:9px;padding:4px 10px;min-height:32px;border:0;background:#f8dfd7;color:#782641;border-radius:9px}
   `;
   document.head.append(style);
   const dlg=document.createElement('dialog');dlg.id='clubOffer';dlg.setAttribute('aria-labelledby','clubOfferTitle');
-  dlg.innerHTML='<div class="club-sheet"><button type="button" class="offer-close" aria-label="Закрыть">×</button><h2 id="clubOfferTitle">Карта желаний доступна по подписке</h2><p>Создавайте и сохраняйте карты бесплатно с Клубом.</p><p><strong>Клуб 490 ₽</strong> <span class="offer-bonus">+ 490 бонусов</span> · <strong>Премиум 990 ₽</strong> <span class="offer-bonus">+ 2 000 бонусов</span></p><p>Бонусы сразу на счёт после оплаты. Безлимитные «Да или нет?», календарь важных чисел и скидка 50% на большие разборы.</p><a class="offer-action" href="/?account=1&amp;club_plans=1">Подключить подписку</a></div>';
+  dlg.innerHTML="<div class=\"club-sheet\"><button type=\"button\" class=\"offer-close\" aria-label=\"Закрыть\">×</button><h2 id=\"clubOfferTitle\">Карта желаний</h2><p>Создавайте карты желаний бесплатно с Клубом</p><div class=\"offer-plans\"><div class=\"offer-plan\"><div class=\"offer-name\">Клуб</div><div class=\"offer-price\">490 ₽</div><p>в месяц</p><span class=\"offer-bonus\">490 бонусов</span><p class=\"offer-note\">Сразу на бонусный счёт после оплаты</p></div><div class=\"offer-plan premium\"><div class=\"offer-name\">Клуб Премиум</div><div class=\"offer-price\">990 ₽</div><p>в месяц</p><span class=\"offer-bonus\">2 000 бонусов</span><p class=\"offer-note\">На 1 510 бонусов больше</p></div></div><div class=\"offer-benefits\"><strong>Преимущества Клуба</strong><span>Карты желаний без ограничений</span><span>Безлимитные ответы «Да или нет?»</span><span>Скидки на вопросы и большие разборы</span><span>Календарь важных чисел без ограничений</span></div><div class=\"offer-saving\"><span><b>−50%</b> Большие разборы</span><span>990 ₽ → 490 ₽</span></div><div class=\"offer-saving\"><span>300 вопросов</span><span>100 ₽ → <b>49 ₽</b></span></div><a class=\"offer-action\" href=\"/?account=1&amp;club_plans=1\">Подключить подписку</a></div>";
   document.body.append(dlg);
   const offer=()=>{if(!dlg.open)dlg.showModal()};
   dlg.querySelector('button').onclick=()=>dlg.close();
