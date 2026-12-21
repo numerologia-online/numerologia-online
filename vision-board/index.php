@@ -186,6 +186,12 @@ function syncCenterControls(){
   document.querySelectorAll('[data-center-preset]').forEach(b=>b.setAttribute('aria-pressed',String(labelEnabled&&b.dataset.centerPreset===labelText)));
 }
 function mountCenterControls(){
+  const layouts=$('layoutOptions');
+  if(layouts)for(const [id,title] of [[6,'Мягкий полноэкранный коллаж'],[7,'Фотоколлаж со смещением']]){
+    if(!layouts.querySelector('[data-layout="'+id+'"]')){
+      const button=document.createElement('button');button.type='button';button.dataset.layout=String(id);button.textContent=title;layouts.append(button);
+    }
+  }
   const style=document.createElement('style');
   style.textContent=`
     #centerLabelControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
