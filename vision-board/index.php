@@ -133,9 +133,45 @@ const photoFilters={
   sepia:{name:'Сепия',css:'sepia(1)'},
   warm:{name:'Тёплый',css:'sepia(0.35) saturate(1.15) brightness(1.04)'},
   cool:{name:'Холодный',css:'grayscale(0.25) sepia(0.2) hue-rotate(155deg) saturate(0.8)'},
-  faded:{name:'Мягкая плёнка',css:'saturate(0.7) contrast(0.85) brightness(1.08)'}
+  faded:{name:'Мягкая плёнка',css:'saturate(0.7) contrast(0.85) brightness(1.08)'},
+  muted:{name:'Приглушённый',custom:true},
+  redAccent:{name:'Красный акцент',custom:true},
+  blueAccent:{name:'Синий акцент',custom:true},
+  greenAccent:{name:'Зелёный акцент',custom:true},
+  ocean:{name:'Морская волна',custom:true},
+  turquoise:{name:'Бирюза',custom:true},
+  rose:{name:'Пыльная роза',custom:true},
+  cinema:{name:'Кино',custom:true}
 };
 const filteredPhotos=new WeakMap();
+function creativePixels(v,id){
+  for(let i=0;i<v.length;i+=4){
+    const r=v[i],g=v[i+1],b=v[i+2],l=.2126*r+.7152*g+.0722*b;
+    if(id==='muted'){
+      v[i]=l+(r-l)*.18;v[i+1]=l+(g-l)*.18;v[i+2]=l+(b-l)*.18;
+    }else if(id==='redAccent'||id==='blueAccent'||id==='greenAccent'){
+      const hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;
+      let hue=0;
+      if(d>0){
+        hue=hi===r?60*((g-b)/d%6):hi===g?60*((b-r)/d+2):60*((r-g)/d+4);
+        if(hue<0)hue+=360;
+      }
+      const center=id==='redAccent'?0:id==='blueAccent'?215:120;
+      const distance=Math.abs(((hue-center+540)%360)-180);
+      const weight=d===0?0:Math.max(0,Math.min(1,(55-distance)/25))*Math.min(1,d/35);
+      v[i]=l+(r-l)*weight;v[i+1]=l+(g-l)*weight;v[i+2]=l+(b-l)*weight;
+    }else if(id==='ocean'){
+      v[i]=l*.80+(r-l)*.48;v[i+1]=l*1.04+7+(g-l)*.65;v[i+2]=l*1.10+10+(b-l)*.72;
+    }else if(id==='turquoise'){
+      v[i]=l*.74+5+(r-l)*.38;v[i+1]=l*1.08+12+(g-l)*.58;v[i+2]=l*1.03+12+(b-l)*.55;
+    }else if(id==='rose'){
+      v[i]=l*1.06+13+(r-l)*.55;v[i+1]=l*.96+3+(g-l)*.50;v[i+2]=l*.98+8+(b-l)*.52;
+    }else if(id==='cinema'){
+      const shadow=1-l/255,light=l/255;
+      v[i]=r-11*shadow+13*light;v[i+1]=g+7*shadow+3*light;v[i+2]=b+12*shadow-10*light;
+    }
+  }
+}
 function filteredPhoto(img,id){
   const cached=filteredPhotos.get(img);if(cached&&cached.id===id)return cached.canvas;
   const c=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(img.width,img.height));
@@ -143,6 +179,7 @@ function filteredPhoto(img,id){
   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,c.width,c.height);
   try{
     const pixels=g.getImageData(0,0,c.width,c.height),v=pixels.data;
+    if(photoFilters[id]&&photoFilters[id].custom){creativePixels(v,id);g.putImageData(pixels,0,0);filteredPhotos.set(img,{id,canvas:c});return c}
     const clamp=n=>Math.max(0,Math.min(255,n));
     for(let i=0;i<v.length;i+=4){
       const r=v[i],b=v[i+2],h=v[i+1],l=.2126*r+.7152*h+.0722*b;
@@ -159,6 +196,7 @@ function filteredPhoto(img,id){
 function drawFilteredPhoto(target,img,x,y,w,h){
   const f=photoFilters[photoFilter];
   if(!f||photoFilter==='original'){target.drawImage(img,x,y,w,h);return}
+  if(f.custom){target.drawImage(filteredPhoto(img,photoFilter),x,y,w,h);return}
   if(typeof target.filter==='string'){
     target.save();target.filter=f.css;target.drawImage(img,x,y,w,h);target.restore();
   }else target.drawImage(filteredPhoto(img,photoFilter),x,y,w,h);
@@ -284,7 +322,7 @@ function mountCenterControls(){
     <input id="centerShade" type="range" min="0" max="100" step="5">
   `;
   const filterPanel=document.createElement('section');filterPanel.id='photoFilterControls';
-  filterPanel.innerHTML='<label for="photoFilterSelect">Цвет фото</label><select id="photoFilterSelect"></select>';
+  filterPanel.innerHTML='<label for="photoFilterSelect">Фильтр</label><select id="photoFilterSelect"></select>';
   const filterSelect=filterPanel.querySelector('select');
   for(const [id,f] of Object.entries(photoFilters)){
     const option=document.createElement('option');option.value=id;option.textContent=f.name;filterSelect.append(option);
