@@ -26,3 +26,5 @@ jobs:
 # Inspect live helper dependencies.
 
 # Inspect public date mask.
+
+# Resolve both storefront roots.
