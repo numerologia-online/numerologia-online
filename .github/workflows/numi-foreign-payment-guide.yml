@@ -1,0 +1,38 @@
+name: Publish foreign-card payment guide
+on:
+  push:
+    branches: [main]
+    paths:
+      - foreign-card-payment.html
+      - .github/scripts/numi_foreign_payment_guide.py
+      - .github/workflows/numi-foreign-payment-guide.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'numerologia-online/numerologia-online' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate and publish only payment help link and guide
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -m py_compile .github/scripts/numi_foreign_payment_guide.py
+          python3 -u .github/scripts/numi_foreign_payment_guide.py
+      - name: Synchronize exact requested source patch
+        run: |
+          git diff --check
+          git add -- account-browser.js index.html
+          if ! git diff --cached --quiet; then
+            git -c user.name='numi-safe-release' -c user.email='actions@users.noreply.github.com' commit -m 'Sync published foreign-card payment help link [skip ci]'
+            git push origin HEAD:main
+          fi
