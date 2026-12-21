@@ -1,4 +1,4 @@
-name: Publish clearer caption control
+name: Publish wish board subscription access
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: bf214865e7ae07f45d1b0fbb46bc88aa126c2bd8
+          ref: deff3f82cc7992a09ff39558986f9f9d3be79d61
           fetch-depth: 0
           persist-credentials: false
       - name: Patch only the verified canvas script
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','ee12b217f9e25a37f60f76b9f652b01df0bb8f14:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','bf214865e7ae07f45d1b0fbb46bc88aa126c2bd8:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -33,8 +33,14 @@ jobs:
               start=data.index(marker)
               end=data.index(b'</script>',start)+len(b'</script>')
               return data[start:end]
+          def access(data,marker):
+              start=data.index(marker)
+              end=data.index(b"header('Content-Type: text/html; charset=utf-8');\n?>",start)
+              return data[start:end]
           before,after=script(old),script(new)
-          assert before!=after and b'function drawSoftCollage(' in after and 'Добавить надпись по центру'.encode() in after
+          oldgate=access(old,b'// Temporary public preview')
+          newgate=access(new,b'// Vision board access')
+          assert before!=after and b'function visionBoardAllowed(' in newgate and b'checkBoardAccess' in after
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -59,7 +65,9 @@ jobs:
                   print('LIVE SCRIPT SHA256',hashlib.sha256(script(original)).hexdigest())
                   print('EXPECTED SCRIPT SHA256',hashlib.sha256(before).hexdigest())
                   raise RuntimeError('Live script differs from baseline; nothing changed')
-              updated=original.replace(before,after,1)
+              if access(original,b'// Temporary public preview')!=oldgate:
+                  raise RuntimeError('Live access gate differs from baseline; nothing changed')
+              updated=original.replace(oldgate,newgate,1).replace(before,after,1)
               with tempfile.NamedTemporaryFile(suffix='.php') as f:
                   f.write(updated);f.flush()
                   subprocess.run(['php','-l',f.name],check=True)
@@ -75,5 +83,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified caption control label on REG.RU; backup saved')
+              print('Verified subscription access on REG.RU; backup saved')
           PY
