@@ -83,7 +83,7 @@ jobs:
                   return e.code,e.read(),e.headers
           status,page,_=get(base)
           assert status==200,status
-          for phrase in ['Интерактивный просмотр','id="offer"','Выбрать фото','Загрузить фото','Сохранить карту','Подключить подписку','Почему работает Багуа']:
+          for phrase in ['Интерактивный просмотр','id="offer"','Выбрать фото','Загрузить фото','Сохранить карту','Подключить подписку','Почему работает Багуа','id="gallery"','Библиотека фотографий']:
               assert phrase.encode() in page,phrase
           for private in [b"function drawRectMosaic(",b"const tips="]:
               assert private not in page
