@@ -1,4 +1,4 @@
-name: Restore original vision board
+name: Publish original board with protected actions
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ee58b38269698ba1b3bb975bb040a8cc4551e52c
+          ref: f224ca8bb0ace361332b02f908bf079c2538ed64
           fetch-depth: 0
           persist-credentials: false
       - name: Publish verified vision board access page
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','c004274a41ad040b650b61c007c9ffa1de1fbdae:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','ee58b38269698ba1b3bb975bb040a8cc4551e52c:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -40,7 +40,7 @@ jobs:
           before,after=script(old),script(new)
           oldgate=access(old,b'// Vision board access')
           newgate=access(new,b'// Vision board access')
-          assert before==after and oldgate!=newgate and b'naTestOwner($account)' in newgate and '490 бонусов'.encode() in newgate and '2 000 бонусов'.encode() in newgate and '−50%'.encode() in newgate and b'Public demonstration' not in newgate
+          assert before!=after and b'naTestOwner($account)' in newgate and b'boardAccess' in after and b'Public demonstration' not in newgate
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -67,7 +67,14 @@ jobs:
                   raise RuntimeError('Live script differs from baseline; nothing changed')
               if access(original,b'// Vision board access')!=oldgate:
                   raise RuntimeError('Live access gate differs from baseline; nothing changed')
-              updated=original.replace(oldgate,newgate,1).replace(before,after,1)
+              def intro(data):
+                  start=data.index(b'<details class="intro-details">')
+                  end=data.index(b'</details>',start)+len(b'</details>')
+                  return data[start:end]
+              oldintro,newintro=intro(old),intro(new)
+              assert oldintro!=newintro and b'<?php if ($allowed): ?>' in newintro
+              if intro(original)!=oldintro: raise RuntimeError('Live intro differs; nothing changed')
+              updated=original.replace(oldgate,newgate,1).replace(oldintro,newintro,1).replace(before,after,1)
               with tempfile.NamedTemporaryFile(suffix='.php') as f:
                   f.write(updated);f.flush()
                   subprocess.run(['php','-l',f.name],check=True)
