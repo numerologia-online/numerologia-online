@@ -13,7 +13,7 @@ def main():
     ftp.connect("server172.hosting.reg.ru",21)
     ftp.login(os.environ["REG_FTP_USER"],os.environ["REG_FTP_PASSWORD"])
     ftp.prot_p(); ftp.set_pasv(True)
-    home=ftp.pwd().rstrip("/"); site=home+"/www/"+DOMAIN
+    home=ftp.pwd().rstrip("/"); site=None
     def read(path,optional=False):
         b=io.BytesIO()
         try: ftp.retrbinary("RETR "+path,b.write)
@@ -29,6 +29,15 @@ def main():
         if read(path)!=data: raise RuntimeError("FTPS read-back failed")
     touched=[]; snapshots={}
     try:
+        # The current domain can be an alias of the old REG.RU webroot.
+        status,live=http("index.html?partners_root_check="+str(time.time_ns()))
+        if status!=200: raise RuntimeError("Canonical homepage unavailable for webroot verification")
+        for candidate in (DOMAIN,"xn--c1adkkdfjbp1a4l.online"):
+            test=home+"/www/"+candidate
+            if read(test+"/index.html",True)==live:
+                site=test
+                break
+        if site is None: raise RuntimeError("DOMAIN_WEBROOT_NOT_VERIFIED")
         for path in ["/api","/assets","/insights"]:
             ftp.cwd(site+path)
         if b"naDB" not in read(home+"/private/numi-account-20261031/core.php"): raise RuntimeError("Account backend not found")
@@ -57,6 +66,8 @@ def main():
         mkdir(backup)
         for p,new in desired.items():
             old=read(site+"/"+p,True); snapshots[p]=old
+            if p=="index.html" and old!=index: raise RuntimeError("Homepage changed during planning")
+            if p=="account-browser.js" and old!=browser: raise RuntimeError("Account browser code changed during planning")
             if old is not None: write(backup+"/"+p.replace("/","__")+".bak",old)
             if p=="api/numi-partners.php" and old is not None and b"function npReport" not in old: raise RuntimeError("Unknown existing API")
             if p=="insights/partners/index.html" and old is not None and b"partner-rate" not in old: raise RuntimeError("Unknown existing dashboard")
@@ -87,13 +98,20 @@ foreach($statements as $i=>$s){
  $db->exec($s);
 }
 foreach($expected as $table)$db->query('SELECT 1 FROM '.$table.' LIMIT 0');
-echo json_encode(['ok'=>true,'tables'=>4]);
+// The requested Redflag tracking link uses the existing 25% default if not yet created.
+$db->prepare("INSERT IGNORE INTO numi_partner_codes(code,label) VALUES(?,?)")->execute(['redflag','Redflag']);
+$q=$db->prepare("SELECT active,rate_bps FROM numi_partner_codes WHERE code=?");
+$q->execute(['redflag']);$partner=$q->fetch(PDO::FETCH_ASSOC);
+echo json_encode(['ok'=>true,'tables'=>4,'redflag_active'=>(bool)$partner['active'],'redflag_rate_bps'=>(int)$partner['rate_bps']]);
 }catch(Throwable $e){http_response_code(503);echo json_encode(['ok'=>false,'error'=>get_class($e)]);}
 """.replace("__TOKEN__",token).replace("__SQL__",sql)
         try:
             write(site+"/"+probe,code.encode())
             status,body=http(probe,b"{}",{"Content-Type":"application/json","X-Numi-Install":token})
             if status!=200 or json.loads(body).get("tables")!=4: raise RuntimeError("Isolated schema installation failed")
+            info=json.loads(body)
+            if info.get("redflag_active") is not True: raise RuntimeError("Existing Redflag code is inactive; not overriding owner choice")
+            print("PARTNERS Redflag code ready; rate_bps="+str(info["redflag_rate_bps"]),flush=True)
         finally:
             ftp.delete(site+"/"+probe)
         print("PARTNERS isolated schema ready; existing tables unchanged",flush=True)
