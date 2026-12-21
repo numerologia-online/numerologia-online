@@ -1,4 +1,4 @@
-name: Publish center collage labels
+name: Restore wish board
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 81a267e3e2fd657896fafc2ab9a715acc1c7f583
+          ref: ced877c1605043d27a1ecab0108e6257dc6955a9
           fetch-depth: 2
           persist-credentials: false
       - name: Patch only the verified canvas script
@@ -34,7 +34,7 @@ jobs:
               end=data.index(b'</script>',start)+len(b'</script>')
               return data[start:end]
           before,after=script(old),script(new)
-          assert before!=after and b'function drawCenterLabel(' in after
+          assert before!=after and b'function drawSoftCollage(' in after and b'function drawCenterLabel(' not in after
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -75,5 +75,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified center labels on REG.RU; backup saved')
+              print('Verified restored wish board on REG.RU; backup saved')
           PY
