@@ -1,4 +1,4 @@
-name: Test rectangular mosaic layout
+name: Verify published rectangular mosaic
 on:
   push:
     branches: [main]
@@ -31,7 +31,8 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
+          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
+          const html=live;
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -85,7 +86,8 @@ jobs:
                 const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
                 const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
                 assert(a>=0&&c>=0);
-                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
+                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
+                await page.setContent(live,{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
                   const colors=[];
