@@ -316,7 +316,60 @@ const p=a.pics,g=5;if(p.length===1)imageIn(p[0],x+5,y+5,w-10,ph-5,i);if(p.length
 if(!p.length){const px=x+w/2,py=y+ph/2;ctx.fillStyle=design===1?'#f4e3bf':'#fffdf9';ctx.strokeStyle=theme.accent;ctx.lineWidth=3;ctx.beginPath();ctx.arc(px,py,53,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#284337';ctx.font=('76')+'px system-ui';ctx.fillText('+',px,py+(25));ctx.font='600 19px system-ui';ctx.fillText('Добавить фото',px,py+83,w-22)}
 ctx.fillStyle=design===1?'#fff5df':'#293d34';if(p.length&&band){ctx.fillStyle='#ffffff';ctx.fillRect(x,y+ph,w,h-ph)}ctx.fillStyle='#293d34';let yy=y+ph+21;if(titles){ctx.font='600 25px Georgia';ctx.fillText(d[0],x+w/2,yy,w-18);yy+=25}if(a.wish){ctx.font=font(19);yy+=wrap(a.wish,x+w/2,yy,w-20,20,code?2:3)*20}if(code)drawMoneyCode(x,y,w,yy+5);restored();});
 ctx.fillStyle=theme.ink;ctx.font='italic 25px Georgia';ctx.fillText('Мечтай. Выбирай. Действуй.',540,H-80);ctx.font=font(17);ctx.fillText('НУМЕРОЛОГИЯ ОНЛАЙН',540,H-42)}
+// The shifted layout uses independent seams in each column.
+const ribbonCuts=[
+  [[0,0],[.30,.34],[.67,.70],[1,1]],
+  [[0,0],[.20,.24],[.73,.69],[1,1]],
+  [[0,0],[.39,.35],[.59,.63],[1,1]]
+];
+function ribbonBoundary(col,y){
+  if(col===0)return 0;if(col===3)return 1;
+  return col===1?1/3+.027*Math.sin(2*Math.PI*y)*Math.sin(Math.PI*y):
+    2/3-.030*Math.sin(2*Math.PI*y+.65)*Math.sin(Math.PI*y);
+}
+function ribbonPoint(col,u,y){
+  const l=ribbonBoundary(col,y),r=ribbonBoundary(col+1,y);
+  return [l+(r-l)*u,y];
+}
+function ribbonCut(col,row,u){
+  const [l,r]=ribbonCuts[col][row];return l+(r-l)*u;
+}
+function ribbonCellPath(col,row,width,height){
+  const points=[],n=24;
+  for(let k=0;k<=n;k++){const u=k/n;points.push(ribbonPoint(col,u,ribbonCut(col,row,u)))}
+  for(let k=1;k<=n;k++){const y=ribbonCut(col,row,1)+(ribbonCut(col,row+1,1)-ribbonCut(col,row,1))*k/n;points.push(ribbonPoint(col,1,y))}
+  for(let k=n-1;k>=0;k--){const u=k/n;points.push(ribbonPoint(col,u,ribbonCut(col,row+1,u)))}
+  for(let k=n-1;k>=1;k--){const y=ribbonCut(col,row,0)+(ribbonCut(col,row+1,0)-ribbonCut(col,row,0))*k/n;points.push(ribbonPoint(col,0,y))}
+  return points.map(([x,y])=>[x*width,y*height]);
+}
+function ribbonCellAt(x,y,width,height){
+  const nx=Math.max(0,Math.min(1,x/width)),ny=Math.max(0,Math.min(1,y/height));
+  let col=0;while(col<2&&nx>ribbonBoundary(col+1,ny))col++;
+  const l=ribbonBoundary(col,ny),r=ribbonBoundary(col+1,ny),u=(nx-l)/(r-l);
+  let row=0;while(row<2&&ny>ribbonCut(col,row+1,u))row++;
+  return row*3+col;
+}
+function drawRibbonCollage(target,width,height){
+  const scale=width/1080;
+  target.save();target.fillStyle='#eee8df';target.fillRect(0,0,width,height);
+  for(let i=0;i<9;i++){
+    const col=i%3,row=Math.floor(i/3),points=ribbonCellPath(col,row,width,height);
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+    const path=()=>{target.beginPath();target.moveTo(...points[0]);for(const p of points.slice(1))target.lineTo(...p);target.closePath()};
+    target.save();path();target.clip();target.fillStyle='#e7e1d8';target.fillRect(x,y,w,h);
+    const p=state[i].pics[0];
+    if(p&&p.img){
+      const sc=Math.max(w/p.img.width,h/p.img.height)*(p.zoom||1),dw=p.img.width*sc,dh=p.img.height*sc;
+      drawFilteredPhoto(target,p.img,x+(w-dw)*(1+p.x)/2,y+(h-dh)*(1+p.y)/2,dw,dh);
+    }
+    path();target.strokeStyle='#eee8df';target.lineWidth=13*scale;target.stroke();
+    path();target.globalAlpha=.72;target.strokeStyle=data[i][4][1];target.lineWidth=5*scale;target.stroke();
+    target.restore();
+  }
+  target.restore();
+}
 function drawSoftCollage(target,width,height,staggered=false){
+  if(staggered)return drawRibbonCollage(target,width,height);
   const scale=width/1080,cellW=width/3,cellH=height/3,seam=4*scale;
   target.save();target.fillStyle='#eee8df';target.fillRect(0,0,width,height);
   for(let i=0;i<9;i++){
@@ -373,7 +426,7 @@ function show(){syncCenterControls();const collageOptions=$('collageOptions');if
 async function addStock(i,id){if(busy)return;const a=state[i],src=typeof id==='string'?id:'photos/'+id+'.jpg';if(a.pics.some(p=>p.src===src)){message('Это фото уже выбрано.');return}busy=true;try{const img=await decode(src);a.pics=[{src,img,zoom:1,x:0,y:0}];a.active=0;changed();show();message('Фото выбрано. Чтобы поменять его, нажми на другое.')}catch(e){message('Не удалось загрузить фото. Попробуйте своё.')}finally{busy=false}}
 $('upload').onchange=async e=>{if(busy)return;const files=Array.from(e.target.files).slice(0,1),i=current(),a=state[i];e.target.value='';busy=true;let count=0;try{for(const f of files){if(f.size>25*1024*1024)continue;const url=URL.createObjectURL(f);try{const img=await decode(url),sc=Math.min(1,850/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);const src=c.toDataURL('image/jpeg',.78);a.pics=[{src,img:c,zoom:1,x:0,y:0}];a.active=0;count++}catch(e){}finally{URL.revokeObjectURL(url)}}changed();show();message(count?'Фото выбрано. Новое фото заменит предыдущее.':'Не удалось добавить фото: проверьте формат и размер.')}finally{busy=false}};
 $('wish').oninput=e=>{state[current()].wish=e.target.value;changed();updateGrid()};$('code').oninput=e=>{moneyCode=e.target.value.replace(/[^0-9]/g,'').slice(0,4);e.target.value=moneyCode;changed()};for(const [id,k] of [['zoom','zoom'],['panX','x'],['panY','y']])$(id).oninput=e=>{const a=state[current()],p=a.pics[a.active];if(p){p[k]=Number(e.target.value);changed()}};$('remove').onclick=()=>{if(busy)return;const a=state[current()];a.pics.splice(a.active,1);a.active=Math.max(0,a.pics.length-1);changed();show()};$('prev').onclick=()=>{if(step>0)goto(order[step-1])};$('next').onclick=()=>{if(current()===4&&!state[4].pics.length){message('Для центрального сектора сначала добавь свою фотографию.');return}if(step<8)goto(order[step+1]);else{boardFinished=true;changed();show();$('finalBoard').scrollIntoView({behavior:'smooth',block:'start'})}};$('editJump').onclick=()=>$('editor').scrollIntoView({behavior:'smooth'});
-$('titles').onchange=e=>{titles=e.target.checked;changed()};$('showWishes').onchange=e=>{showWishes=e.target.checked;$('titles').disabled=!showWishes;changed()};$('photoGap').oninput=e=>{photoGap=Number(e.target.value);changed()};canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;for(let i=0;i<9;i++){const [l,t,w,h]=bounds(i);if(x>=l&&x<=l+w&&y>=t&&y<=t+h){goto(i,false);$('photoLibrary').scrollIntoView({behavior:'smooth',block:'start'});break}}};
+$('titles').onchange=e=>{titles=e.target.checked;changed()};$('showWishes').onchange=e=>{showWishes=e.target.checked;$('titles').disabled=!showWishes;changed()};$('photoGap').oninput=e=>{photoGap=Number(e.target.value);changed()};canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;if(layoutStyle===7){goto(ribbonCellAt(x,y,canvas.width,canvas.height),false);$('photoLibrary').scrollIntoView({behavior:'smooth',block:'start'});return}for(let i=0;i<9;i++){const [l,t,w,h]=bounds(i);if(x>=l&&x<=l+w&&y>=t&&y<=t+h){goto(i,false);$('photoLibrary').scrollIntoView({behavior:'smooth',block:'start'});break}}};
 async function prepareExport(){if(!boardFinished){message('Сначала заверши девятый шаг.');return}if(busy){message('Дождитесь загрузки фотографий.');return}clearExport();const v=version;try{const out=document.createElement('canvas'),sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height),ratio=sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9;out.width=1080;out.height=Math.round(out.width*ratio);const g=out.getContext('2d');if(layoutStyle===6||layoutStyle===7){drawSoftCollage(g,out.width,out.height,layoutStyle===7);drawCenterLabel(g,out.width,out.height)}else{const theme=boardTheme(),bg=g.createLinearGradient(0,0,0,out.height);bg.addColorStop(0,layoutStyle===5?'#fffaf0':theme.bg);bg.addColorStop(1,layoutStyle===5?'#e5d4b8':theme.surface);g.fillStyle=bg;g.fillRect(0,0,out.width,out.height);const scale=Math.min(out.width/canvas.width,out.height/canvas.height)*0.92,dw=canvas.width*scale,dh=canvas.height*scale;g.drawImage(canvas,(out.width-dw)/2,(out.height-dh)/2,dw,dh);}const b=await new Promise((ok,bad)=>out.toBlob(x=>x?ok(x):bad(Error('PNG')),'image/png'));if(v!==version)return;exportURL=URL.createObjectURL(b);exportFile=new File([b],'karta-zhelaniy-2027.png',{type:'image/png'});$('output').src=exportURL;$('download').href=exportURL;try{$('share').hidden=!(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){$('share').hidden=true}$('exportStatus').textContent='';$('export').hidden=false;$('export').scrollIntoView({behavior:'smooth',block:'start'});persist()}catch(e){message('Не удалось создать PNG. Попробуйте ещё раз.')}}$('save').onclick=()=>{if(!boardFinished){message('Сначала заверши девятый шаг.');return}prepareExport()};$('share').onclick=async()=>{if(!exportFile)return;try{await navigator.share({files:[exportFile]})}catch(e){if(e.name!=='AbortError')$('exportStatus').textContent='Не удалось открыть меню. Сохраните через изображение или скачайте PNG.'}};
 $('designOptions').onclick=e=>{const b=e.target.closest('[data-design]');if(!b)return;design=Number(b.dataset.design);changed();show()};$('layoutOptions').onclick=e=>{const b=e.target.closest('[data-layout]');if(!b)return;layoutStyle=+b.dataset.layout;changed();show()};$('reset').onclick=()=>{if(busy||!confirm('Удалить все фотографии и желания из черновика?'))return;state=blank();step=0;format='phone';design=0;layoutStyle=0;moneyCode='';titles=true;showWishes=true;photoGap=20;boardFinished=false;photoFilter='original';labelEnabled=false;labelText='2027 год';labelFont='serif';labelTone='light';labelShade=35;changed();show();persist()};$('codeLink').addEventListener('click',()=>{clearTimeout(saveTimer);persist()});window.addEventListener('pagehide',persist);
 const shortWishes={"Я свободно выражаю свои мысли и не боюсь высказывать своё мнение":"Я свободно выражаю свои мысли","Моё дело невероятно успешно и с каждым днём всё больше процветает":"Моё дело невероятно успешно","Я радую себя и близких своими блюдами":"Я вкусно готовлю","У меня получается создавать красоту своими руками":"Я создаю красоту своими руками","В моей жизни есть любимое занятие, которое приносит мне удовольствие":"У меня есть любимое занятие","Я обнаруживаю в себе новые таланты":"Я раскрываю новые таланты","Я смело проявляю свои способности":"Я не боюсь проявляться","Я занимаюсь любимым делом и получаю удовольствие от работы":"Я занимаюсь любимым делом","Я получаю заслуженное повышение и успешно развиваю свою карьеру":"Я получила повышение","Моё любимое увлечение приносит мне стабильный и растущий доход":"Моё хобби приносит доход","Я самостоятельно распоряжаюсь своим рабочим временем":"Я сама управляю своим временем","У меня надёжная работа, и я уверена в завтрашнем дне":"У меня надёжная работа","Я путешествую с палаткой, наслаждаюсь природой и свободой":"Я наслаждаюсь отдыхом на природе","Я свободно путешествую, открываю новые страны и культуры":"Я открываю новые страны","Я путешествую по самым интересным городам мира":"Я путешествую по городам мира","Я регулярно читаю книги и расширяю свой кругозор":"Я читаю и расширяю кругозор","В моих отношениях есть романтика и страсть":"В моих отношениях есть страсть","Я получила награду за свои достижения":"Я получила заслуженную награду","Я открываю удивительные уголки нашей планеты":"Я открываю мир"};async function init(){busy=true;try{const raw=localStorage.getItem(key);if(raw){const p=JSON.parse(raw);if(Array.isArray(p.state)&&p.state.length===9){for(let i=0;i<9;i++){const a=p.state[i],d=state[i];d.wish=shortWishes[String(a.wish||'')]||String(a.wish||'').slice(0,75);d.tone=data[i][4][0];for(const q of (Array.isArray(a.pics)?a.pics:[]).slice(0,1)){if(typeof q.src!=='string'||!(/^(data:image\/(jpeg|png|webp);base64,|photos\/[0-9]+\.jpg$|https:\/\/images\.pexels\.com\/photos\/)/.test(q.src)))continue;try{d.pics.push({src:q.src,img:await decode(q.src),zoom:Math.min(3,Math.max(1,+q.zoom||1)),x:Math.min(1,Math.max(-1,+q.x||0)),y:Math.min(1,Math.max(-1,+q.y||0))})}catch(e){}}d.active=Math.min(d.pics.length-1,Math.max(0,+a.active||0));if(d.active<0)d.active=0}step=Math.min(8,Math.max(0,Math.floor(+p.step||0)));format='phone';design=Number.isInteger(+p.design)&&+p.design>=0&&+p.design<11?+p.design:0;layoutStyle=Number.isInteger(+p.layoutStyle)&&+p.layoutStyle>=0&&+p.layoutStyle<8?+p.layoutStyle:0;moneyCode=String(p.moneyCode||'').replace(/[^0-9]/g,'').slice(0,4);titles=p.titles!==false;showWishes=p.showWishes!==false;photoGap=Number.isFinite(p.photoGap)?Math.max(0,Math.min(40,p.photoGap)):20;boardFinished=p.boardFinished===true;photoFilter=Object.prototype.hasOwnProperty.call(photoFilters,p.photoFilter)?p.photoFilter:'original';labelEnabled=p.labelEnabled===true;labelText=typeof p.labelText==='string'?p.labelText.slice(0,60):'2027 год';labelFont=['serif','sans','italic','editorial','modern','typewriter'].includes(p.labelFont)?p.labelFont:'serif';labelTone=p.labelTone==='dark'?'dark':'light';labelShade=Number.isFinite(p.labelShade)?Math.max(0,Math.min(100,p.labelShade)):35}}}catch(e){$('draftStatus').textContent='Черновик недоступен. Сохраните готовую карту отдельно.'}busy=false;show()}mountCenterControls();init();
