@@ -1,4 +1,4 @@
-name: Test visible collage selector
+name: Test horizontal scroll prevention
 on:
   push:
     branches: [main]
@@ -46,6 +46,8 @@ jobs:
               const chooser=doc.getElementById('layoutChooserTop');
               assert(chooser&&!chooser.closest('[hidden]'));
               assert(chooser.querySelector('[data-layout="7"]'));
+              const css=[...doc.querySelectorAll('style')].map(e=>e.textContent).join('\n');
+              assert(css.includes('overflow-x:hidden!important')&&css.includes('touch-action:pan-y pinch-zoom'));
               doc.querySelector('[data-center-preset="Всё получится"]').click();
               assert(doc.getElementById('centerEnabled').checked);
               assert(calls.includes('Всё получится'));
