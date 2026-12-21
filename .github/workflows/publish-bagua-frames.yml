@@ -1,4 +1,4 @@
-name: Publish illustrated centered Club offer
+name: Publish cinematic guest example
 on:
   push:
     branches: [main]
@@ -25,9 +25,9 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','19e24139ecaff16223b9cef6eb8025f327ffb55a:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','69dc15dcdf46f2f244cb0c91254af1256a4f681e:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
-          assert subprocess.check_output(['git','hash-object','vision-board/index.php']).decode().strip()=='385b03e67885798e1d33cd82f005ebe16ed1f392'
+          assert subprocess.check_output(['git','hash-object','vision-board/index.php']).decode().strip()=='fa878d48263ee61bf3f21526c2feafe520f4e2ed'
           marker=b"<script>\n'use strict';"
           def script(data):
               if data.count(marker)!=1: raise RuntimeError('Unexpected script marker')
@@ -41,7 +41,7 @@ jobs:
           before,after=script(old),script(new)
           oldgate=access(old,b'// Vision board access')
           newgate=access(new,b'// Vision board access')
-          assert before!=after and b'naTestOwner($account)' in newgate and b'offer-crown' in after and b'offer-ribbon' in after and b'drawGuestCaptions' in after and b'boardAccess' in after and b'position:fixed;inset:0;margin:auto' in after and b'offer-benefits' in after and b'Public demonstration' not in newgate
+          assert before!=after and b'naTestOwner($account)' in newgate and b'offer-crown' in after and b'offer-ribbon' in after and b"photoFilter='cinema'" in after and b'layoutStyle=8' in after and b'drawGuestCaptions' in after and b'boardAccess' in after and b'position:fixed;inset:0;margin:auto' in after and b'offer-benefits' in after and b'Public demonstration' not in newgate
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
