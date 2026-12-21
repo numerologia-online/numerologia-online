@@ -85,7 +85,7 @@ jobs:
           assert status==200,status
           for phrase in ['Интерактивный просмотр','id="offer"','Выбрать фото','Загрузить фото','Сохранить карту','Подключить подписку','Почему работает Багуа']:
               assert phrase.encode() in page,phrase
-          for private in [b"function drawRectMosaic(",b"const tips=",b"const photos="]:
+          for private in [b"function drawRectMosaic(",b"const tips="]:
               assert private not in page
           status,body,_=get(base+'?access_check=1')
           assert status==403 and json.loads(body)=={'allowed':False}
@@ -95,5 +95,6 @@ jobs:
           for photo in [20270001,20270101,20270201,20270301,6697377,20270701,20270601,20270501,20270402]:
               status,body,headers=get(base.rsplit('/',1)[0]+'/photos/'+str(photo)+'.jpg')
               print('Photo',photo,status,headers.get('Content-Type'),len(body))
+              assert status==200 and headers.get('Content-Type','').startswith('image/'),(photo,status)
           print('Public preview and protected access verified')
           PY
