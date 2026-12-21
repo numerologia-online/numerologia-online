@@ -1,4 +1,4 @@
-name: Publish original board with protected actions
+name: Publish original canvas sector navigation
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f224ca8bb0ace361332b02f908bf079c2538ed64
+          ref: f7f35c5dfc844ccf0c1de2174256606061412967
           fetch-depth: 0
           persist-credentials: false
       - name: Publish verified vision board access page
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','ee58b38269698ba1b3bb975bb040a8cc4551e52c:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','f224ca8bb0ace361332b02f908bf079c2538ed64:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -72,7 +72,7 @@ jobs:
                   end=data.index(b'</details>',start)+len(b'</details>')
                   return data[start:end]
               oldintro,newintro=intro(old),intro(new)
-              assert oldintro!=newintro and b'<?php if ($allowed): ?>' in newintro
+              assert oldintro==newintro and b'<?php if ($allowed): ?>' in newintro
               if intro(original)!=oldintro: raise RuntimeError('Live intro differs; nothing changed')
               updated=original.replace(oldgate,newgate,1).replace(oldintro,newintro,1).replace(before,after,1)
               with tempfile.NamedTemporaryFile(suffix='.php') as f:
