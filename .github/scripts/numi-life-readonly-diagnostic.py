@@ -39,7 +39,7 @@ try:
    path=f"knowledge/full-report/sections/energy-{n}.json"
    out=base/"store-content"/path;out.parent.mkdir(parents=True,exist_ok=True)
    out.write_bytes(read("store-content/"+path))
-  code="""function naCatalogDate($s){if(!is_string($s)||!preg_match('/^(19|20)\\\\d\\\\d-\\\\d\\\\d-\\\\d\\\\d$/D',$s))return null;[$y,$m,$d]=array_map('intval',explode('-',$s));return checkdate($m,$d,$y)?$s:null;}
+  code="""function naRepeatProduct($code){return false;} function naCatalogDate($s){if(!is_string($s)||!preg_match('/^(19|20)\\\\d\\\\d-\\\\d\\\\d-\\\\d\\\\d$/D',$s))return null;[$y,$m,$d]=array_map('intval',explode('-',$s));return checkdate($m,$d,$y)?$s:null;}
 require $argv[1].'/fulfillment.php';
 $ok=0;$bad=0;
 for($m=1;$m<=12;$m++)for($d=1;$d<=31;$d++)for($y=1980;$y<=1981;$y++){
