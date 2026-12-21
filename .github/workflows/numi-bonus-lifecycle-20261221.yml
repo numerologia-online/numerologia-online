@@ -45,3 +45,5 @@ jobs:
 # Use the storefront origin for the protected health request.
 
 # Report conflicting function names before any server changes.
+
+# Preserve independent live checkout changes during the release.

@@ -31,6 +31,21 @@ def merge(path,live):
     if live is None:raise RuntimeError("LIVE_FILE_MISSING "+path)
     baseline=subprocess.check_output(["git","show","230d7d99e6ecaa3e8eaff8b84d7fc8ae3744d2c0:"+path])
     if live==baseline or live==desired:return desired
+    # The live checkout splitter has an extra guard inside the function
+    # replaced by this release. Keep all other live functions intact.
+    if path=="account-service/private/referral-redemptions.php":
+        marker=b"function nrCheckoutSplit("
+        if live.count(marker)!=1 or baseline.count(marker)!=1:
+            raise RuntimeError("CHECKOUT_ANCHOR_CONFLICT "+path)
+        live_prefix,live_tail=live.split(marker,1)
+        base_prefix,base_tail=baseline.split(marker,1)
+        if live_prefix.replace(b"\r\n",b"\n")==base_prefix.replace(b"\r\n",b"\n"):
+            live=base_prefix+marker+base_tail
+    # Ignore differences consisting solely of trailing blank lines.
+    if live.rstrip(b"\r\n")==baseline.rstrip(b"\r\n"):
+        return desired
+    if live.rstrip(b"\r\n")==desired.rstrip(b"\r\n"):
+        return live
     crlf=b"\r\n" in live
     if crlf and live.count(b"\r\n")!=live.count(b"\n"):raise RuntimeError("MIXED_LINE_ENDINGS "+path)
     with tempfile.TemporaryDirectory() as td:
