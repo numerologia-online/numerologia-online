@@ -1,4 +1,4 @@
-name: Publish rectangular mosaic
+name: Publish collage photo spacing
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1a5fe8d18e8d00ea9e8e35f64951b7da856f91a6
+          ref: b4e5f651a616b9ab3472b71022bf45df04a576c5
           fetch-depth: 0
           persist-credentials: false
       - name: Patch only the verified canvas script
@@ -25,7 +25,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
-          old=subprocess.check_output(['git','show','d1f52e4d426d383354852d330fe38546f0b02e31:vision-board/index.php'])
+          old=subprocess.check_output(['git','show','1a5fe8d18e8d00ea9e8e35f64951b7da856f91a6:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
           marker=b"<script>\n'use strict';"
           def script(data):
@@ -34,7 +34,7 @@ jobs:
               end=data.index(b'</script>',start)+len(b'</script>')
               return data[start:end]
           before,after=script(old),script(new)
-          assert before!=after and b'function drawSoftCollage(' in after and b'function drawRectMosaic(' in after
+          assert before!=after and b'function drawSoftCollage(' in after and b'gap=photoGap*scale' in after
           host=os.environ['HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -75,5 +75,5 @@ jobs:
               except Exception:
                   put(ftp,path,original)
                   raise
-              print('Verified rectangular mosaic on REG.RU; backup saved')
+              print('Verified collage spacing on REG.RU; backup saved')
           PY
