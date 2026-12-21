@@ -85,6 +85,8 @@ jobs:
           page=denied(base)
           assert 'Клуб Премиум'.encode() in page and 'Подключить подписку'.encode() in page
           assert b"function drawRectMosaic(" not in page
+          for phrase in ['490 бонусов','2 000 бонусов','сразу после подтверждения оплаты','Календарь важных чисел','Безлимитные ответы']:
+              assert phrase.encode() in page, phrase
           result=json.loads(denied(base+'?access_check=1'))
           assert result=={'allowed':False},result
           print('Anonymous page and export access denied; subscription offer present')
