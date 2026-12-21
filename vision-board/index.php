@@ -223,7 +223,7 @@ function drawCenterLabel(target,width,height){
 }
 function syncCenterControls(){
   if(!$('centerLabelControls'))return;
-  document.querySelectorAll('[data-photo-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.photoFilter===photoFilter)));
+  const filterSelect=$('photoFilterSelect');if(filterSelect)filterSelect.value=photoFilter;
   $('centerEnabled').checked=labelEnabled;
   if($('centerText').value!==labelText)$('centerText').value=labelText;
   $('centerFont').value=labelFont;$('centerTone').value=labelTone;$('centerShade').value=labelShade;
@@ -251,25 +251,23 @@ function mountCenterControls(){
     #finalBoard #layoutOptions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0 8px}
     #finalBoard #layoutOptions button{min-height:32px;padding:5px 6px;font-size:12px;line-height:1.2;border-radius:8px;white-space:normal;overflow-wrap:anywhere}
     @media(max-width:560px){#finalBoard #layoutOptions{grid-template-columns:repeat(3,minmax(0,1fr))}}
-    #photoFilterControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
-    #photoFilterControls .center-heading{font-size:1.08rem;font-weight:700}
-    #photoFilterControls .filter-buttons{display:flex;flex-wrap:wrap;gap:8px}
-    #photoFilterControls button{border:1px solid #c9b9a5;border-radius:20px;padding:7px 12px;background:white;color:#392d25;cursor:pointer}
-    #photoFilterControls button[aria-pressed=true]{background:#594536;color:white}
-    #centerLabelControls{margin:16px 0;padding:16px;border:1px solid #d5c7b4;border-radius:16px;background:#fffaf3;color:#392d25}
-    #centerLabelControls .center-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-    #centerLabelControls label{display:block;font-weight:600;margin:8px 0}
-    #centerLabelControls input[type=text],#centerLabelControls select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9b9a5;border-radius:9px;background:white;color:#392d25;font:inherit}
+    #photoFilterControls{display:flex;align-items:center;gap:8px;margin:5px 0;padding:4px 8px;border:1px solid #d5c7b4;border-radius:8px;background:#fffaf3;color:#392d25}
+    #photoFilterControls label{font-size:13px;font-weight:600;white-space:nowrap}
+    #photoFilterSelect{flex:1;min-width:0;width:auto;min-height:34px;padding:3px 6px;border:1px solid #c9b9a5;border-radius:6px;background:white;color:#392d25;font-size:16px}
+    #centerLabelControls{margin:5px 0;padding:5px 8px;border:1px solid #d5c7b4;border-radius:8px;background:#fffaf3;color:#392d25}
+    #centerLabelControls summary{cursor:pointer;font-size:14px;font-weight:600;line-height:24px}
+    #centerLabelControls .center-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:5px 0}
+    #centerLabelControls label{display:block;font-size:14px;font-weight:600;margin:5px 0}
+    #centerLabelControls input[type=text],#centerLabelControls select{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c9b9a5;border-radius:6px;background:white;color:#392d25;font-size:16px}
     #centerLabelControls input[type=range]{width:100%}
-    #centerLabelControls button{border:1px solid #c9b9a5;border-radius:20px;padding:7px 12px;background:white;color:#392d25;cursor:pointer}
+    #centerLabelControls button{border:1px solid #c9b9a5;border-radius:14px;padding:4px 8px;font-size:13px;background:white;color:#392d25;cursor:pointer}
     #centerLabelControls button[aria-pressed=true]{background:#594536;color:white}
-    #centerLabelControls .center-heading{font-size:1.08rem;font-weight:700}
-    #centerLabelControls .center-check{display:flex;gap:8px;align-items:center}
+    #centerLabelControls .center-check{display:flex;gap:6px;align-items:center}
   `;
   document.head.append(style);
-  const el=document.createElement('section');el.id='centerLabelControls';
+  const el=document.createElement('details');el.id='centerLabelControls';
   el.innerHTML=`
-    <div class="center-heading">Надпись по центру</div>
+    <summary>Надпись по центру</summary>
     <label class="center-check"><input id="centerEnabled" type="checkbox"> Показать надпись</label>
     <label for="centerText">Свой текст</label><input id="centerText" type="text" maxlength="60" placeholder="Напиши свою фразу">
     <div class="center-row">
@@ -286,12 +284,13 @@ function mountCenterControls(){
     <input id="centerShade" type="range" min="0" max="100" step="5">
   `;
   const filterPanel=document.createElement('section');filterPanel.id='photoFilterControls';
-  filterPanel.innerHTML='<div class="center-heading">Цвет фотографий</div><p class="small">Один фильтр для всей карты.</p><div class="filter-buttons"></div>';
+  filterPanel.innerHTML='<label for="photoFilterSelect">Цвет фото</label><select id="photoFilterSelect"></select>';
+  const filterSelect=filterPanel.querySelector('select');
   for(const [id,f] of Object.entries(photoFilters)){
-    const b=document.createElement('button');b.type='button';b.dataset.photoFilter=id;b.textContent=f.name;
-    b.onclick=()=>{photoFilter=id;syncCenterControls();changed()};filterPanel.querySelector('.filter-buttons').append(b);
+    const option=document.createElement('option');option.value=id;option.textContent=f.name;filterSelect.append(option);
   }
-  canvas.closest('.preview').before(filterPanel,el);
+  filterSelect.onchange=()=>{photoFilter=filterSelect.value;syncCenterControls();changed()};
+  const preview=canvas.closest('.preview');preview.before(filterPanel);preview.after(el);
   $('centerEnabled').onchange=e=>{labelEnabled=e.target.checked;syncCenterControls();changed()};
   $('centerText').oninput=e=>{labelText=e.target.value;labelEnabled=true;syncCenterControls();changed()};
   $('centerFont').onchange=e=>{labelFont=e.target.value;changed()};
