@@ -316,7 +316,7 @@ function mountCenterControls(){
   document.head.append(style);
   const el=document.createElement('details');el.id='centerLabelControls';
   el.innerHTML=`
-    <summary>Надпись по центру</summary>
+    <summary>Добавить надпись по центру</summary>
     <label class="center-check"><input id="centerEnabled" type="checkbox"> Показать надпись</label>
     <label for="centerText">Свой текст</label><textarea id="centerText" rows="3" maxlength="240" placeholder="Напиши фразу в несколько строк"></textarea>
     <div class="center-row">
