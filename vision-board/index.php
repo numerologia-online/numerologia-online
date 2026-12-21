@@ -145,29 +145,32 @@ const boardAccess = <?= $allowed ? 'true' : 'false' ?>;
 if (!boardAccess) {
   const style=document.createElement('style');
   style.textContent=`
-    #clubOffer{position:fixed;inset:0;margin:auto;border:0;padding:0;background:transparent;color:#33272a;width:min(92vw,410px);max-width:92vw;height:fit-content;max-height:88svh;overflow:auto;box-sizing:border-box}
-    #clubOffer::backdrop{background:#30212788}
-    #clubOffer .club-sheet{position:relative;background:linear-gradient(150deg,#fff1ed,#fffaf5 55%,#fff2e4);border:1px solid #e8b8a7;border-radius:20px;padding:clamp(12px,4vw,20px);box-shadow:0 12px 40px #41202b35;display:grid;gap:10px;font:14px/1.3 system-ui,-apple-system,sans-serif}
-    #clubOffer h2{font:400 clamp(25px,7vw,34px)/1.08 Georgia,serif;margin:0 28px 0 0;color:#482b32;letter-spacing:-.7px}
-    #clubOffer p{font-size:14px;line-height:1.3;margin:0;color:#654a46}
-    #clubOffer .offer-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-    #clubOffer .offer-plan{background:linear-gradient(145deg,#ffe0da,#fff3ea);border:1px solid #edb5aa;border-radius:12px;padding:9px;min-width:0}
-    #clubOffer .offer-plan.premium{background:linear-gradient(145deg,#ffe8b9,#fff4df);border-color:#e4b46d}
-    #clubOffer .offer-name{font-weight:750;font-size:14px}
-    #clubOffer .offer-price{font:700 26px/1.15 Georgia,serif;margin:3px 0;color:#3c2929}
-    #clubOffer .offer-bonus{display:block;background:linear-gradient(110deg,#c50c42,#e43d50);color:white;border-radius:8px;padding:5px 2px;font-size:clamp(12px,3.8vw,16px);font-weight:800;text-align:center;white-space:nowrap;margin:5px 0 3px}
-    #clubOffer .offer-note{font-size:11px;text-align:center;line-height:1.2}
-    #clubOffer .offer-benefits{background:#ffe5e1;border-radius:12px;padding:9px 11px;display:grid;gap:5px;color:#392a2d}
-    #clubOffer .offer-benefits strong{color:#932044;font-size:16px}
-    #clubOffer .offer-benefits span::before{content:'✓';color:#b60e3b;font-weight:800;margin-right:7px}
-    #clubOffer .offer-saving{display:flex;justify-content:space-between;align-items:center;gap:5px;background:#ffe0dc;border:1px solid #efaaa4;border-radius:10px;padding:7px 8px;font-size:13px;font-weight:700}
-    #clubOffer .offer-saving b{background:#c20b41;color:white;border-radius:6px;padding:2px 5px}
-    #clubOffer .offer-action{display:block;text-align:center;background:linear-gradient(110deg,#b80f42,#e43d50);color:white;border-radius:11px;padding:11px;text-decoration:none;font-weight:750}
-    #clubOffer .offer-close{position:absolute;right:9px;top:9px;padding:4px 10px;min-height:32px;border:0;background:#f8dfd7;color:#782641;border-radius:9px}
+    #clubOffer{position:fixed;inset:0;margin:auto;border:0;padding:0;background:transparent;color:#391b29;width:min(94vw,440px);max-width:94vw;height:fit-content;max-height:92svh;overflow:auto;box-sizing:border-box;scrollbar-width:thin}
+    #clubOffer::backdrop{background:#30212799}
+    #clubOffer .club-sheet{position:relative;background:radial-gradient(ellipse at 100% 20%,#fff0c8 0,transparent 38%),linear-gradient(145deg,#f9dfdc,#fff8f1 55%,#fff0e4);border:2px solid #e6b694;border-radius:24px;padding:clamp(12px,4vw,20px);box-shadow:0 12px 42px #41202b50,inset 0 0 0 2px #fff3dc;display:grid;gap:10px;font:15px/1.3 system-ui,-apple-system,sans-serif}
+    #clubOffer h2{font:700 clamp(27px,7vw,36px)/1.08 Georgia,serif;margin:0 32px 0 0;color:#44172a;letter-spacing:-.7px;display:flex;align-items:center;gap:6px}
+    #clubOffer p{font-size:15px;line-height:1.3;margin:0;color:#553b40}
+    #clubOffer .offer-crown{width:26px;height:26px;flex:none;color:#b87912}
+    #clubOffer .offer-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:3px}
+    #clubOffer .offer-plan{background:linear-gradient(150deg,#f8d2cb,#ffece3);border:1.5px solid #eaa197;border-radius:16px;padding:11px 9px;min-width:0}
+    #clubOffer .offer-plan.premium{position:relative;background:linear-gradient(145deg,#ffe4a0,#fff3d4 60%,#ffdfa1);border:2px solid #d5a33d;box-shadow:0 0 12px #e8b94466}
+    #clubOffer .offer-ribbon{display:inline-block;background:linear-gradient(100deg,#a90038,#e52b50);color:white;border-radius:20px;padding:3px 8px;font-size:11px;font-weight:800;margin-bottom:5px}
+    #clubOffer .offer-name{font-weight:800;font-size:clamp(13px,3.8vw,17px);color:#44172a}
+    #clubOffer .offer-price{font:700 clamp(27px,8vw,39px)/1.08 Georgia,serif;margin:5px 0 2px;color:#44172a}
+    #clubOffer .offer-period{font-size:13px}
+    #clubOffer .offer-bonus{display:block;background:linear-gradient(110deg,#b60043,#e60847);color:white;border:1px solid #d70041;border-radius:10px;padding:6px 2px;font-size:clamp(13px,4vw,19px);font-weight:850;text-align:center;white-space:nowrap;margin:8px 0 5px}
+    #clubOffer .offer-note{font-size:12px;text-align:center;line-height:1.25}
+    #clubOffer .offer-benefits{background:#f9deda;border-radius:14px;padding:10px 11px;display:grid;gap:5px;color:#392a2d}
+    #clubOffer .offer-benefits strong{color:#861c3c;font:700 19px/1.2 Georgia,serif}
+    #clubOffer .offer-benefits span::before{content:'✓';color:#c50043;font-weight:900;margin-right:7px}
+    #clubOffer .offer-saving{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;background:#ffe4df;border:1px solid #eaa6a1;border-radius:11px;padding:7px 8px;font-size:13px;font-weight:750;color:#44172a}
+    #clubOffer .offer-saving b{background:#c20b41;color:white;border-radius:7px;padding:3px 6px}
+    #clubOffer .offer-action{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;background:linear-gradient(105deg,#a9003f,#e81749);color:white;border:2px solid #d9aa48;border-radius:16px;padding:12px 7px;text-decoration:none;font-size:clamp(15px,4.5vw,20px);font-weight:800;box-shadow:0 3px 0 #ad7924,0 5px 14px #b0004030}
+    #clubOffer .offer-close{position:absolute;right:9px;top:9px;padding:4px 10px;min-height:32px;border:1px solid #e6baa9;background:#fff2e9;color:#782641;border-radius:50%}
   `;
   document.head.append(style);
   const dlg=document.createElement('dialog');dlg.id='clubOffer';dlg.setAttribute('aria-labelledby','clubOfferTitle');
-  dlg.innerHTML="<div class=\"club-sheet\"><button type=\"button\" class=\"offer-close\" aria-label=\"Закрыть\">×</button><h2 id=\"clubOfferTitle\">Карта желаний</h2><p>Создавайте карты желаний бесплатно с Клубом</p><div class=\"offer-plans\"><div class=\"offer-plan\"><div class=\"offer-name\">Клуб</div><div class=\"offer-price\">490 ₽</div><p>в месяц</p><span class=\"offer-bonus\">490 бонусов</span><p class=\"offer-note\">Сразу на бонусный счёт после оплаты</p></div><div class=\"offer-plan premium\"><div class=\"offer-name\">Клуб Премиум</div><div class=\"offer-price\">990 ₽</div><p>в месяц</p><span class=\"offer-bonus\">2 000 бонусов</span><p class=\"offer-note\">На 1 510 бонусов больше</p></div></div><div class=\"offer-benefits\"><strong>Преимущества Клуба</strong><span>Карты желаний без ограничений</span><span>Безлимитные ответы «Да или нет?»</span><span>Скидки на вопросы и большие разборы</span><span>Календарь важных чисел без ограничений</span></div><div class=\"offer-saving\"><span><b>−50%</b> Большие разборы</span><span>990 ₽ → 490 ₽</span></div><div class=\"offer-saving\"><span>300 вопросов</span><span>100 ₽ → <b>49 ₽</b></span></div><a class=\"offer-action\" href=\"/?account=1&amp;club_plans=1\">Подключить подписку</a></div>";
+  dlg.innerHTML="<div class=\"club-sheet\"><button type=\"button\" class=\"offer-close\" aria-label=\"Закрыть\">×</button><h2 id=\"clubOfferTitle\">Карта желаний <svg class=\"offer-crown\" viewBox=\"0 0 28 28\" aria-hidden=\"true\"><path d=\"M3 9l5 4 6-8 6 8 5-4-3 13H6z\" fill=\"#f3c45f\" stroke=\"#ad731b\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/><path d=\"M7 25h14\" stroke=\"#ad731b\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg></h2><p>Создавайте карты желаний бесплатно и без ограничений с Клубом.</p><div class=\"offer-plans\"><div class=\"offer-plan\"><div class=\"offer-name\">Клуб</div><div class=\"offer-price\">490 ₽</div><p class=\"offer-period\">в месяц</p><span class=\"offer-bonus\">490 бонусов</span><p class=\"offer-note\">Сразу на ваш бонусный счёт после оплаты</p></div><div class=\"offer-plan premium\"><span class=\"offer-ribbon\">Выгоднее</span><div class=\"offer-name\">Клуб Премиум</div><div class=\"offer-price\">990 ₽</div><p class=\"offer-period\">в месяц</p><span class=\"offer-bonus\">2 000 бонусов</span><p class=\"offer-note\">На 1 510 бонусов больше</p></div></div><div class=\"offer-benefits\"><strong>Преимущества Клуба</strong><span>Карты желаний без ограничений</span><span>Безлимитные ответы «Да или нет?»</span><span>Скидки на вопросы и большие разборы</span><span>Календарь важных чисел без ограничений</span></div><div class=\"offer-saving\"><span><b>−50%</b> Большие разборы</span><span>990 ₽ → <b>490 ₽</b></span></div><div class=\"offer-saving\"><span>300 вопросов</span><span>100 ₽ → <b>49 ₽</b></span></div><a class=\"offer-action\" href=\"/?account=1&amp;club_plans=1\"><svg class=\"offer-crown\" viewBox=\"0 0 28 28\" aria-hidden=\"true\"><path d=\"M3 9l5 4 6-8 6 8 5-4-3 13H6z\" fill=\"#f3c45f\" stroke=\"#ad731b\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/><path d=\"M7 25h14\" stroke=\"#ad731b\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>Подключить подписку</a></div>";
   document.body.append(dlg);
   const offer=()=>{if(!dlg.open)dlg.showModal()};
   dlg.querySelector('button').onclick=()=>dlg.close();
