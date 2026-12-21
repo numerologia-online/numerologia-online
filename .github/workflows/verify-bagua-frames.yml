@@ -1,4 +1,4 @@
-name: Verify light vision board offer
+name: Verify centered vision board offer
 on:
   push:
     branches: [main]
@@ -85,7 +85,7 @@ jobs:
           page=denied(base)
           assert 'Клуб Премиум'.encode() in page and 'Подключить подписку'.encode() in page
           assert b"function drawRectMosaic(" not in page
-          for phrase in ['490 бонусов','2 000 бонусов','После подтверждения оплаты','Календарь важных чисел','Безлимитные ответы','Подключить подписку','/?account=1&amp;club_plans=1','max-height:720px']:
+          for phrase in ['490 бонусов','2 000 бонусов','Сразу на бонусный счёт после оплаты','Календарь важных чисел','Безлимитные ответы','Подключить подписку','/?account=1&amp;club_plans=1','370px','−50%','Создавайте карты желаний бесплатно с Клубом']:
               assert phrase.encode() in page, phrase
           result=json.loads(denied(base+'?access_check=1'))
           assert result=={'allowed':False},result
