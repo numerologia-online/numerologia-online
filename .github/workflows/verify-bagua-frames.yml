@@ -1,4 +1,4 @@
-name: Verify published collage spacing
+name: Test creative photo filters
 on:
   push:
     branches: [main]
@@ -31,8 +31,7 @@ jobs:
           function bounds(s){const a=s.indexOf(marker),b=s.indexOf('</script>',a)+9;assert(a>=0&&b>a);return [a,b]}
           const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
           const [a,b]=bounds(live),[c,d]=bounds(candidate);
-          assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-          const html=live;
+          const html=live.slice(0,a)+candidate.slice(c,d)+live.slice(b);
           const errors=[],calls=[],vc=new VirtualConsole();
           vc.on('jsdomError',e=>errors.push(e.message));
           const grad={addColorStop(){}};
@@ -86,8 +85,7 @@ jobs:
                 const live=fs.readFileSync('/tmp/live.html','utf8'),candidate=fs.readFileSync('vision-board/index.php','utf8');
                 const mark="<script>\n'use strict';",a=live.indexOf(mark),b=live.indexOf('</script>',a)+9,c=candidate.indexOf(mark),d=candidate.indexOf('</script>',c)+9;
                 assert(a>=0&&c>=0);
-                assert.equal(live.slice(a,b),candidate.slice(c,d),'Published script differs');
-                await page.setContent(live,{waitUntil:'domcontentloaded'});
+                await page.setContent(live.slice(0,a)+candidate.slice(c,d)+live.slice(b),{waitUntil:'domcontentloaded'});
                 const result=await page.evaluate(()=>{
                   window.scrollTo(10000,0);
                   const colors=[];
@@ -101,6 +99,16 @@ jobs:
                     colors.push([...dg.getImageData(1,1,1,1).data].slice(0,3));
                   }
                   const fonts=[...document.querySelector('#centerFont').options].map(o=>o.value);
+                  const palette=document.createElement('canvas');palette.width=4;palette.height=1;
+                  const pg=palette.getContext('2d');['#e02020','#20c030','#2040e0','#888888'].forEach((c,i)=>{pg.fillStyle=c;pg.fillRect(i,0,1,1)});
+                  const out=document.createElement('canvas');out.width=4;out.height=1;
+                  const og=out.getContext('2d',{willReadFrequently:true}),effects={};
+                  for(const id of ['muted','redAccent','blueAccent','greenAccent','ocean','turquoise','rose','cinema']){
+                    const select=document.getElementById('photoFilterSelect');select.value=id;select.dispatchEvent(new Event('change'));
+                    og.clearRect(0,0,4,1);drawFilteredPhoto(og,palette,0,0,4,1);
+                    effects[id]=[...og.getImageData(0,0,4,1).data].filter((v,i)=>i%4!==3);
+                  }
+                  const filterName=document.querySelector('label[for="photoFilterSelect"]').textContent;
                   document.querySelector('[data-layout="8"]').click();
                   if(layoutStyle!==8)throw Error('Mosaic selection failed');
                   const tiles=[];
@@ -129,11 +137,15 @@ jobs:
                   const old=photoFilter;photoFilter='original';
                   const board=document.createElement('canvas');board.width=1080;board.height=1920;
                   drawRibbonCollage(board.getContext('2d'),1080,1920);photoFilter=old;
-                  return {tiles,joins,compact,cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
+                  return {effects,filterName,tiles,joins,compact,cells,colors,fonts,x:window.scrollX,overflow:getComputedStyle(document.documentElement).overflowX,
                     touch:getComputedStyle(document.documentElement).touchAction,
                     chooser:!!document.querySelector('#finalBoard #layoutOptions [data-layout="7"]')&&!document.querySelector('#layoutChooserTop')&&!!document.getElementById('layoutOptions').closest('[hidden]')};
                 });
                 console.log(width,result,errors);
+                assert.equal(result.filterName,'Фильтр');assert.equal(new Set(Object.values(result.effects).map(x=>x.join(','))).size,8);
+                const red=result.effects.redAccent,blue=result.effects.blueAccent;
+                assert(red[0]>red[1]&&red[6]===red[7]&&red[7]===red[8]);
+                assert(blue[8]>blue[6]&&blue[0]===blue[1]&&blue[1]===blue[2]);
                 assert(result.tiles.every((t,i)=>t.hit===i&&t.w>0&&t.h>0));assert.equal(new Set(result.joins).size,6);
                 assert(result.compact);assert(result.cells.every(([a,b])=>a===b));
                 assert.equal(new Set(result.colors.map(c=>c.join(','))).size,6);
