@@ -27,6 +27,7 @@ jobs:
           import ftplib,ssl,os,socket,re,hashlib,io,pathlib,subprocess,tempfile,time
           old=subprocess.check_output(['git','show','f7f35c5dfc844ccf0c1de2174256606061412967:vision-board/index.php'])
           new=pathlib.Path('vision-board/index.php').read_bytes()
+          assert subprocess.check_output(['git','hash-object','vision-board/index.php']).decode().strip()=='6bc67fcd73bd00aadacaab2794a697a718680d48'
           marker=b"<script>\n'use strict';"
           def script(data):
               if data.count(marker)!=1: raise RuntimeError('Unexpected script marker')
