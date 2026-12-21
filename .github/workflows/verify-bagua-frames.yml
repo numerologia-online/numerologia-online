@@ -1,4 +1,4 @@
-name: Verify public Bagua frames
+name: Verify public full-screen collage
 on:
   push:
     branches: [main]
@@ -28,7 +28,7 @@ jobs:
           same=script(page)==script(pathlib.Path('vision-board/index.php').read_bytes())
           print('PUBLIC SCRIPT MATCH',same)
           assert same
-          for marker in [b'function sectorFrame(',b'data[i][4][1]',b'ctx.shadowBlur=9']:
+          for marker in [b'function sectorFrame(',b'data[i][4][1]',b'function drawSoftCollage(']:
               assert marker in page
           print('All frame markers present')
           PY
