@@ -21,12 +21,12 @@ jobs:
               f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
               f.prot_p()
               base=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
-              for name in ['core.php','question-repeat.php','moment-love-paid.php']:
+              for name in ['store.php']:
                   b=io.BytesIO()
                   f.retrbinary('RETR '+base+name,b.write)
                   s=b.getvalue().decode()
                   print('FILE',name)
-                  for fn in ['naRepeatResource','naRepeatPrepareInput','naRepeatBase','naRepeatToken','momPaidReady','momPaidResourceEnabled','momPaidParse']:
+                  for fn in ['naCartResolve']:
                       m=re.search(r'function '+fn+r'\s*\(',s)
                       if m:
                           print('FUNCTION',fn)
