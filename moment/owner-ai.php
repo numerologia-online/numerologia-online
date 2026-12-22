@@ -45,41 +45,20 @@ try{
         if($birth>$asOf||($id==='dates-001'&&(!omDate($other)||$other>$asOf)))omReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
         if($asOf<$today||$birth>$today||($other!==null&&$other!==''&&$other>$today))omReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
-        if($id==='dates-001')require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
-        // Read the same approved table used by Important Numbers of the Month.
-        $source=file_get_contents(dirname(__DIR__).'/personal-month-links.js');
-        if(!is_string($source)||!preg_match('/const groups = (\[.*?\]);/s',$source,$match))throw new RuntimeException('MONTH_LINKS');
-        $groups=json_decode($match[1],true,20,JSON_THROW_ON_ERROR);
-        if(count($groups)!==12)throw new RuntimeException('MONTH_GROUPS');
-        $themes=[[6,10],[7,11],[5],[5,6],[5,7],[6,10],[6,7],[7,11],[5,7],[5,6],[6,10],[6],[6,8],[5,8],[5],[7,10],[7],[6,10],[8],[5,6],[7,10],[5,7],[7,8],[7,11],[8]];
+        require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
+        $goodSets=[[1,3,6,8],[1,7],[4,8],[2,8],[5,7],[2,6],[1,3],[1,8],[1,8],[4,9],[1,6],[2,3],[2,6],[4,8],[4,8],[5,7],[1,4],[3,6],[6,9],[2,8],[1,3],[1,8],[1,7],[1,4],[4,7]];
+        $badSets=[[5,7,9],[5,9],[5,9],[5,7],[4,9],[5,9],[2,7],[5,9],[2,9],[5,6],[3,5],[1,8],[5,7],[3,5],[3,5],[3,9],[5,9],[7,9],[1,8],[1,9],[4,5],[2,7],[5,9],[3,5],[5,9]];
         $index=(int)substr($id,-3)-1;
-        if(!isset($themes[$index]))throw new RuntimeException('DATE_THEME');
-        $lookup=[];
-        foreach($groups as $i=>$group)foreach($group['pairs'] as $pair){
-            if($group['status']==='risk')$lookup[$pair]='bad';
-            elseif(in_array($i,$themes[$index],true)&&($lookup[$pair]??'')!=='bad')$lookup[$pair]='good';
-        }
-        $sum=static fn(int $n):int=>array_sum(array_map('intval',str_split((string)$n)));
-        $r9=static fn(int $n):int=>($n-1)%9+1;
-        $classify=static function(string $dob,DateTimeImmutable $d)use($sum,$r9,$lookup,$index):string{
-            [$by,$bm,$bd]=array_map('intval',explode('-',$dob));
-            $y=(int)$d->format('Y');$m=(int)$d->format('n');$day=(int)$d->format('j');
-            $pm=$r9($r9($bd+$bm+$sum($y))+$m);
-            $pd=$r9($pm+$day);$ud=$r9($day+$m+$sum($y));
-            $lp=$sum($bd)+$sum($bm)+$sum($by);
-            while($lp>9&&!in_array($lp,[11,22,33],true))$lp=$sum($lp);
-            $energy=($pd+$pm+$ud+$bd+$m-1)%22+1;
-            $position=($lp+$bd+$day+$sum($by)-1)%31+1;
-            $status=$lookup[$energy.'×'.$position]??'neutral';
-            if($index===20&&$pd===1&&$status==='neutral')return 'good';
-            return $status;
-        };
+        if(!isset($goodSets[$index],$badSets[$index]))throw new RuntimeException('DATE_THEME');
         $first=new DateTimeImmutable(substr($asOf,0,7).'-01',new DateTimeZone('Europe/Samara'));
         $days=[];
         for($d=$first;$d->format('Y-m')===$first->format('Y-m');$d=$d->modify('+1 day')){
             $status='past';
             if($d->format('Y-m-d')>=$today){
-                $status=$classify($birth,$d);
+                $iso=$d->format('Y-m-d');
+                $personal=momWorkPeriods($birth,$iso)['day'];
+                $general=momLoveR9(array_sum(array_map('intval',str_split($d->format('Ymd')))));
+                $status=in_array($personal,$goodSets[$index],true)&&in_array($general,$goodSets[$index],true)?'good':(in_array($personal,$badSets[$index],true)&&in_array($general,$badSets[$index],true)?'bad':'neutral');
                 if($id==='dates-001'){
                     $nums=[momWorkPeriods($birth,$d->format('Y-m-d'))['day'],momWorkPeriods($other,$d->format('Y-m-d'))['day'],momLoveR9(array_sum(array_map('intval',str_split($d->format('Ymd')))))];
                     $good=count(array_intersect($nums,[1,3,6,8]));
