@@ -79,12 +79,13 @@
   let menSaleIds=new Set();
   let familySaleIds=new Set();
   let friends25Sales=false;
+  let dates25Sales=false;
   let choice25Sales=false;
   let work25Sales=false;
   function updateTopicLabels(){
     for(const group of grid.querySelectorAll('.moment-topic-group')){
-      const available=(group.dataset.category==='friends'&&friends25Sales)||((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='home'&&home25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
-      const pending=['love','money','self','future','home','men','family','friends','work','choice'].includes(group.dataset.category)&&!salesChecked;
+      const available=(group.dataset.category==='dates'&&dates25Sales)||(group.dataset.category==='friends'&&friends25Sales)||((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='home'&&home25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
+      const pending=['love','money','self','future','home','men','family','friends','work','choice','dates'].includes(group.dataset.category)&&!salesChecked;
       const moneyTest=ownerMode&&group.dataset.category==='money';
       group.classList.toggle('is-available',available);
       group.classList.toggle('is-unavailable',!available&&!pending);
@@ -1033,6 +1034,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       self25Sales=status?.ok===true&&status?.self25===true;
       future25Sales=status?.ok===true&&status?.future25===true;
       home25Sales=status?.ok===true&&status?.home25===true;
+      dates25Sales=status?.ok===true&&status?.dates25===true;
       if(status?.ok!==true)throw Error('CATALOG_STATUS');
       salesCheckFailed=false;
       if(catalogStatus)catalogStatus.hidden=true;
@@ -1042,7 +1044,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       menSaleIds=new Set();
       familySaleIds=new Set();
       choice25Sales=false;
-      work25Sales=false;home25Sales=false;
+      work25Sales=false;home25Sales=false;dates25Sales=false;
       catalogNotice('Не удалось проверить доступ к ответам. Нажми «Повторить загрузку».');
     }
     finally{
@@ -1050,7 +1052,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       const note=document.querySelector('.moment-preview-status');
       if(catalog){
         updateTopicLabels();
-        if(['love','money','self','future','home','friends'].includes(active)&&!panel.hidden)renderQuestions();
+        if(['love','money','self','future','home','friends','dates'].includes(active)&&!panel.hidden)renderQuestions();
       }
     }
   }
