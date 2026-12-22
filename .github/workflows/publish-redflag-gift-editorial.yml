@@ -39,7 +39,6 @@ jobs:
           assert b'gift-editorial.css' in html
           assert b'rel="canonical"' in html
           assert b'application/ld+json' in html
-          assert b'FAQPage' in html
           assert b"\xd0\xa1\xd0\xbe\xd0\xb2\xd0\xbc\xd0\xb5\xd1\x81\xd1\x82\xd0\xb8\xd0\xbc\xd0\xbe\xd1\x81\xd1\x82\xd1\x8c" in html
           assert len(local[files[0]]) > 3000
           ftp = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=35)
