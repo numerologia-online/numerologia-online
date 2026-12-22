@@ -43,58 +43,51 @@ try{
         if(!is_string($moment)||!omDate(substr($moment,0,10)))omReply(400,['ok'=>false,'error'=>'EVENT_DATE_REQUIRED']);
         $asOf=substr($moment,0,10);
         if($birth>$asOf||($id==='dates-001'&&(!omDate($other)||$other>$asOf)))omReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
-        require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
         if($asOf<$today||$birth>$today||($other!==null&&$other!==''&&$other>$today))omReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
-        if(in_array($id,['dates-001','dates-002','dates-003','dates-004','dates-005','dates-007','dates-008','dates-009','dates-010','dates-011'],true)){
-            $first=new DateTimeImmutable(substr($asOf,0,7).'-01',new DateTimeZone('Europe/Samara'));
-            $days=[];
-            for($d=$first;$d->format('Y-m')===$first->format('Y-m');$d=$d->modify('+1 day')){
-                $iso=$d->format('Y-m-d');
-                $status='past';
-                if($iso>=$today){
-                    if($id==='dates-001'){
-                    $nums=[momWorkPeriods($birth,$iso)['day'],momWorkPeriods($other,$iso)['day'],momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))))];
-                    $good=count(array_intersect($nums,[1,3,6,8]));
-                    $bad=count(array_intersect($nums,[5,7,9]));
-                    $status=$good===3?'good':($bad===3?'bad':'neutral');
-                    }else{
-                        $personal=momWorkPeriods($birth,$iso)['day'];
-                        $general=momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))));
-                        $good=$id==='dates-011'?[1,6]:($id==='dates-010'?[4,9]:(in_array($id,['dates-008','dates-009'],true)?[1,8]:($id==='dates-007'?[1,3]:($id==='dates-005'?[5,7]:($id==='dates-004'?[2,8]:($id==='dates-003'?[4,8]:[1,7]))))));$bad=$id==='dates-011'?[3,5]:($id==='dates-010'?[5,6]:($id==='dates-009'?[2,9]:($id==='dates-007'?[2,7]:($id==='dates-005'?[4,9]:($id==='dates-004'?[5,7]:[5,9])))));
-                        $status=in_array($personal,$good,true)&&in_array($general,$good,true)?'good':(in_array($personal,$bad,true)&&in_array($general,$bad,true)?'bad':'neutral');
-                    }
+        // Read the same approved table used by Important Numbers of the Month.
+        $source=file_get_contents(dirname(__DIR__).'/personal-month-links.js');
+        if(!is_string($source)||!preg_match('/const groups = (\[.*?\]);/s',$source,$match))throw new RuntimeException('MONTH_LINKS');
+        $groups=json_decode($match[1],true,20,JSON_THROW_ON_ERROR);
+        if(count($groups)!==12)throw new RuntimeException('MONTH_GROUPS');
+        $themes=[[6,10],[7,11],[5],[5,6],[5,7],[6,10],[6,7],[7,11],[5,7],[5,6],[6,10],[6],[6,8],[5,8],[5],[7,10],[7],[6,10],[8],[5,6],[7,10],[5,7],[7,8],[7,11],[8]];
+        $index=(int)substr($id,-3)-1;
+        if(!isset($themes[$index]))throw new RuntimeException('DATE_THEME');
+        $lookup=[];
+        foreach($groups as $i=>$group)foreach($group['pairs'] as $pair){
+            if($group['status']==='risk')$lookup[$pair]='bad';
+            elseif(in_array($i,$themes[$index],true)&&($lookup[$pair]??'')!=='bad')$lookup[$pair]='good';
+        }
+        $sum=static fn(int $n):int=>array_sum(array_map('intval',str_split((string)$n)));
+        $r9=static fn(int $n):int=>($n-1)%9+1;
+        $classify=static function(string $dob,DateTimeImmutable $d)use($sum,$r9,$lookup,$index):string{
+            [$by,$bm,$bd]=array_map('intval',explode('-',$dob));
+            $y=(int)$d->format('Y');$m=(int)$d->format('n');$day=(int)$d->format('j');
+            $pm=$r9($r9($bd+$bm+$sum($y))+$m);
+            $pd=$r9($pm+$day);$ud=$r9($day+$m+$sum($y));
+            $lp=$sum($bd)+$sum($bm)+$sum($by);
+            while($lp>9&&!in_array($lp,[11,22,33],true))$lp=$sum($lp);
+            $energy=($pd+$pm+$ud+$bd+$m-1)%22+1;
+            $position=($lp+$bd+$day+$sum($by)-1)%31+1;
+            $status=$lookup[$energy.'×'.$position]??'neutral';
+            if($index===20&&$pd===1&&$status==='neutral')return 'good';
+            return $status;
+        };
+        $first=new DateTimeImmutable(substr($asOf,0,7).'-01',new DateTimeZone('Europe/Samara'));
+        $days=[];
+        for($d=$first;$d->format('Y-m')===$first->format('Y-m');$d=$d->modify('+1 day')){
+            $status='past';
+            if($d->format('Y-m-d')>=$today){
+                $status=$classify($birth,$d);
+                if($id==='dates-001'){
+                    $second=$classify($other,$d);
+                    $status=($status==='bad'||$second==='bad')?'bad':(($status==='good'&&$second==='good')?'good':'neutral');
                 }
-                $days[]=['day'=>(int)$d->format('j'),'weekday'=>(int)$d->format('N'),'status'=>$status];
             }
-            omReply(200,['ok'=>true,'test'=>true,'provider'=>'local','question_id'=>$id,'month'=>$first->format('Y-m'),'days'=>$days]);
+            $days[]=['day'=>(int)$d->format('j'),'weekday'=>(int)$d->format('N'),'status'=>$status];
         }
-        $period=momWorkPeriods($birth,$asOf);
-        $matrix=momLoveMatrix($birth);
-        $general=momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$asOf)))));
-        $keys=['loveHeart','bottom','moneyPoint','right','moneyPoint','loveHeart','rightNear','rightCore','moneyPoint','topRight','loveHeart','tailFirst','top','right','moneyPoint','rightOuter','bottom','wellbeing','rightCore','topLeft','leftNear','topRight','topCore','moneyPoint','right'];
-        $key=$keys[(int)substr($id,-3)-1]??null;
-        $labels=momWorkLabels();
-        $value=$matrix[$key]??null;
-        if(!is_int($value)||$value<1||$value>22)throw new RuntimeException('DATES_POINT');
-        $data=['вопрос'=>$q['title'],'расчетная_дата'=>$asOf,'показатели'=>[
-          ['приоритет'=>1,'показатель'=>'личный день','число'=>$period['day'],'система'=>'1–9'],
-          ['приоритет'=>2,'показатель'=>'общий день','число'=>$general,'система'=>'1–9'],
-          ['приоритет'=>3,'показатель'=>'личный месяц','число'=>$period['month'],'система'=>'1–9'],
-          ['приоритет'=>4,'показатель'=>'личный год','число'=>$period['year'],'система'=>'1–9'],
-          ['приоритет'=>5,'показатель'=>$labels[$key]??'точка любви','число'=>$value,'система'=>'матрица 22']
-        ]];
-        if($other!==null&&$other!==''){
-          $data['циклы_второго_человека']=momWorkPeriods($other,$asOf);
-          $data['совместимость']=momLovePair($matrix,momLoveMatrix($other));
-        }
-        $system=<<<'PROMPT'
-Ты опытный практикующий нумеролог. Ответь на конкретный вопрос клиента по переданным расчётам с учётом приоритетности показателей. Первая точка определяет основной вывод, вторая уточняет его применительно к общему дню, остальные раскрывают условия. Не считай любую дату благоприятной: допускай прямое да, нет или условную рекомендацию в зависимости от сочетания точек и назначения события. Не чередуй выводы искусственно. Сразу скажи, подходит ли выбранная дата для указанного события, и объясни почему. Если дата не подходит, объясни почему. Если подходит при определённых условиях, дай рекомендации по проведению события в этот день. Говори только о самом событии в выбранную дату. Пиши живым, понятным и интересным языком, обращаясь на «ты». Два содержательных абзаца. В первом абзаце дай конкретный вывод и его причины, во втором предложи конкретное действие или объясни, почему лучше воздержаться. Не называй числа расчёта, личные периоды и энергии. Не используй длинные тире. Не обещай гарантированного результата и не подменяй нумерологией проверку финансовых и юридических рисков.
-PROMPT;
-        if(function_exists('set_time_limit'))@set_time_limit(125);
-        $answer=niCloudCall([['role'=>'system','content'=>$system],['role'=>'user','content'=>json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]],2800,'google/gemini-3-flash-preview','momLoveValidate');
-        header('X-Numi-Moment-AI: gemini');
-        omReply(200,['ok'=>true,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview','question_id'=>$id,'question'=>$q['title'],'answer'=>$answer]);
+        omReply(200,['ok'=>true,'test'=>true,'provider'=>'local','question_id'=>$id,'month'=>$first->format('Y-m'),'days'=>$days]);
+
     }
     if(($q['category']??null)==='men'&&($q['mode']??null)==='partner'){
         // Keep the existing owner and origin checks above. Only the Love category changes provider.
