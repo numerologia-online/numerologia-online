@@ -861,11 +861,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
         b.addEventListener('click',()=>{
           if(ownerMode){toggleDateSelectionOwner(q,item,body,b);return;}
-          const wasOpen=!body.hidden;
-          closeLovePanels();openLoveId=null;loveRequestVersion++;
-          if(wasOpen)return;
-          item.classList.add('is-open');b.setAttribute('aria-expanded','true');body.hidden=false;
-          body.replaceChildren(elem('p','moment-answer-loading','Вопрос готовится к запуску.'));
+          toggleDateSelectionOwner(q,item,body,b);
         });
         item.append(b,body);list.append(item);
       }else if((ownerMode||work25Sales)&&q.category==='work'){
