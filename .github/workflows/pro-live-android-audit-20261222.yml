@@ -39,7 +39,8 @@ jobs:
                           print('LIVE_SCRIPT',tag)
                   if name=='pro/pro.js':
                       code=live.decode('utf-8')
-                      print('LIVE_IMPORTS', '\\n'.join(line for line in code.splitlines() if line.startswith('import ')))\n                      print('LIVE_OPTIONAL_CHAIN_COUNT',code.count('?.'))
+                      print('LIVE_IMPORTS', '\\n'.join(line for line in code.splitlines() if line.startswith('import ')))
+                      print('LIVE_OPTIONAL_CHAIN_COUNT',code.count('?.'))
                       print('LIVE_SUBMIT_HANDLER', 'form.addEventListener("submit"' in code)
                       print('LIVE_SUBMIT_PREVENT_DEFAULT','event.preventDefault()' in code)
           PY
