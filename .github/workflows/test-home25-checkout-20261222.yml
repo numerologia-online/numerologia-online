@@ -63,6 +63,7 @@ jobs:
             if(count($messages)!==2)throw new Exception('HOME_PROMPT');
             return str_repeat('Синтетический ответ для проверки. ',12);
           };
+          $db->prepare('DELETE FROM numi_referral_redemptions WHERE account_id=?')->execute([$accountC]);
           $db->prepare('DELETE FROM numi_referral_pilot_grants WHERE account_id=?')->execute([$accountC]);
           $db->prepare('INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at) VALUES(?,?,2000,UTC_TIMESTAMP())')->execute(['home-bonus-fixture',$accountC]);
           $home['use_bonus']=true;$home['expected_bonus_kopeks']=2000;
