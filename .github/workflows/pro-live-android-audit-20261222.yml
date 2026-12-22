@@ -38,7 +38,7 @@ jobs:
                       for match in re.finditer('__numiProLegacy',page): print('LIVE_LOADER_CONTEXT',page[max(0,match.start()-1200):match.start()+900].replace(chr(10),' '))
                   for tag in re.findall(r'<script[^>]*src=[^>]+>',page,re.I):
                           print('LIVE_SCRIPT',tag)
-                  if name=='pro/pro.js':
+                  if name in ('pro/pro.js','pro/compat-20261207-v1/pro/pro.js'):
                       code=live.decode('utf-8')
                       print('LIVE_IMPORTS', '\\n'.join(line for line in code.splitlines() if line.startswith('import ')))
                       print('LIVE_OPTIONAL_CHAIN_COUNT',code.count('?.'))
