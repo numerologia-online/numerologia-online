@@ -46,7 +46,7 @@ try{
         require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
         if($asOf<$today||$birth>$today||($other!==null&&$other!==''&&$other>$today))omReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
-        if(in_array($id,['dates-001','dates-002','dates-003','dates-004','dates-005','dates-007','dates-008','dates-009'],true)){
+        if(in_array($id,['dates-001','dates-002','dates-003','dates-004','dates-005','dates-007','dates-008','dates-009','dates-010'],true)){
             $first=new DateTimeImmutable(substr($asOf,0,7).'-01',new DateTimeZone('Europe/Samara'));
             $days=[];
             for($d=$first;$d->format('Y-m')===$first->format('Y-m');$d=$d->modify('+1 day')){
@@ -61,7 +61,7 @@ try{
                     }else{
                         $personal=momWorkPeriods($birth,$iso)['day'];
                         $general=momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))));
-                        $good=in_array($id,['dates-008','dates-009'],true)?[1,8]:($id==='dates-007'?[1,3]:($id==='dates-005'?[5,7]:($id==='dates-004'?[2,8]:($id==='dates-003'?[4,8]:[1,7]))));$bad=$id==='dates-009'?[2,9]:($id==='dates-007'?[2,7]:($id==='dates-005'?[4,9]:($id==='dates-004'?[5,7]:[5,9])));
+                        $good=$id==='dates-010'?[4,9]:(in_array($id,['dates-008','dates-009'],true)?[1,8]:($id==='dates-007'?[1,3]:($id==='dates-005'?[5,7]:($id==='dates-004'?[2,8]:($id==='dates-003'?[4,8]:[1,7])))));$bad=$id==='dates-010'?[5,6]:($id==='dates-009'?[2,9]:($id==='dates-007'?[2,7]:($id==='dates-005'?[4,9]:($id==='dates-004'?[5,7]:[5,9]))));
                         $status=in_array($personal,$good,true)&&in_array($general,$good,true)?'good':(in_array($personal,$bad,true)&&in_array($general,$bad,true)?'bad':'neutral');
                     }
                 }
