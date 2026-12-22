@@ -1,0 +1,58 @@
+name: Audit all Moment purchase routes
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/audit-moment-sales-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read live code and test quotes without charges
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,re
+          dest=pathlib.Path('account-service/private')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              names=f.nlst(root)
+              for full in names:
+                  name=full.rsplit('/',1)[-1]
+                  if not (re.fullmatch(r'moment-[a-z0-9-]+(?:\.php|\.json|-enabled)',name) or name in ['core.php','club-plans.php','referral-redemptions.php','question-repeat.php','fulfillment.php']):continue
+                  b=io.BytesIO();f.retrbinary('RETR '+root+name,b)
+                  (dest/name).write_bytes(b.getvalue())
+              try:f.size(root+'intimacy-live-config.php');(dest/'intimacy-live-config.php').write_text('<?php return [];')
+              except ftplib.error_perm:pass
+          PY
+          php <<'PHP'
+          <?php
+          require 'account-service/private/core.php';
+          require 'account-service/private/moment-love-paid.php';
+          $catalog=json_decode(file_get_contents('moment/questions.json'),true,512,JSON_THROW_ON_ERROR);
+          $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
+          $counts=[];$errors=[];
+          foreach($catalog['questions'] as $q){
+            if($q['category']==='yesno')continue;
+            $id=$q['id'];$cat=$q['category'];
+            try{
+              $input=['product_code'=>'moment_question','question_id'=>$id,'birth_date'=>'1986-09-09','other_date'=>'1985-01-08','question_date'=>$today];
+              $resource=momPaidResolve($input);$enabled=momPaidResourceEnabled($resource);
+              if(!$enabled){$counts[$cat]['disabled']=($counts[$cat]['disabled']??0)+1;continue;}
+              foreach([false,true] as $club){
+                $quote=naCatalogResolve($input,$club);
+                if($quote['price_kopeks']!==($club?4900:10000)||!momPaidReady($quote)||!is_string(momPaidTitle($id))||trim(momPaidTitle($id))==='')throw new Exception('QUOTE_OR_TITLE');
+              }
+              $counts[$cat]['ready']=($counts[$cat]['ready']??0)+1;
+            }catch(Throwable $e){$errors[]=$id.':'.get_class($e).':'.preg_replace('/[^A-Z_0-9]/','',substr($e->getMessage(),0,80));}
+          }
+          echo 'COUNTS '.json_encode($counts)."\n";
+          echo 'ERRORS '.json_encode($errors)."\n";
+          if($errors)exit(1);
+          PHP
