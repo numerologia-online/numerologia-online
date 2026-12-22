@@ -24,6 +24,8 @@ jobs:
                   try:f.retrbinary('RETR '+root+path,b.write)
                   except ftplib.error_perm:print('MISSING',path);continue
                   s=b.getvalue().decode('utf-8','replace')
+                  if path=='pro/numi-pro-date-age-20261207.js':print('AGE_SOURCE',repr(s))
+                  if path=='pro/index.html':print('DATE_TAGS',repr(re.findall(r'<script[^>]+(?:date|age)[^>]*>',s)))
                   for m in re.finditer('Не удалось проверить дату',s):
                       print('MATCH',path,repr(s[max(0,m.start()-650):m.end()+350]))
           PY
