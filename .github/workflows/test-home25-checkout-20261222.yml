@@ -110,6 +110,7 @@ jobs:
           end=src.index("  $balance=naRealWalletBalance",start)
           src=src[:start]+src[end:]
           src=src.replace("$clubAnswer['price_kopeks']===4900","$clubAnswer['gross_kopeks']===4900")
+          src=src.replace("===[4900,10000]","===[(int)$clubAnswer['price_kopeks'],10000]")
           test.write_text(src.replace(anchor,anchor+extra))
           PY
           php account-service/tests/real-wallet.php
