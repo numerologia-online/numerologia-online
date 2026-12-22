@@ -506,7 +506,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const version=loveRequestVersion, result=elem('div',''),note=elem('p','moment-answer-loading','Только для владельца');
     const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
     submit.addEventListener('click',async()=>{
-      if(!ownerMode||submit.disabled||version!==loveRequestVersion)return;
+      if(submit.disabled||version!==loveRequestVersion)return;
       if(!validDate(birth.value)||(period==='date'&&!validDate(date.value))){note.textContent='Проверь даты.';return;}
       submit.disabled=true;birth.disabled=true;date.disabled=true;current.disabled=true;event.disabled=true;
       note.textContent='Идёт расчёт и подготовка ответа…';result.replaceChildren();
@@ -721,7 +721,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
   // Keep date-selection questions in the catalogue, using the same inline accordion.
   const dateSelectionDraft={birth:'',partner:'',event:''};
   function toggleDateSelectionOwner(q,item,body,trigger){
-    if(!ownerMode||q.category!=='dates'||q.mode!=='event')return;
+    if(q.category!=='dates'||q.mode!=='event')return;
     const wasOpen=!body.hidden;
     closeLovePanels();openLoveId=null;
     const version=++loveRequestVersion;
@@ -784,7 +784,28 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         if(partner&&isoDate(partner.value)>today){note.textContent='Проверь дату рождения второго человека.';return;}
         month.disabled=year.disabled=true;
       }else eventDate=isoDate(date.value);
-      submit.disabled=true;fields.forEach(input=>input.disabled=true);
+      if(!ownerMode){
+        submit.disabled=true;fields.forEach(input=>input.disabled=true);
+        const slot=elem('div','moment-paid-purchase');result.replaceChildren(slot);
+        const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(birth.value),other_date:partner?isoDate(partner.value):null,question_date:eventDate};
+        try{
+          const {showInlinePurchase}=await import(walletClientUrl);
+          await showInlinePurchase(itemForSale,slot,(material)=>{
+            const data=material?.calendar;if(!data||!Array.isArray(data.days))throw Error('CALENDAR_MATERIAL');
+            slot.replaceChildren();const board=elem('section','');board.style.cssText='background:#fff;border:1px solid #e4e8e2;border-radius:14px;padding:12px 10px;';
+            const title=elem('h3','',q.title);title.style.cssText='margin:0;text-align:center;font-size:17px;color:#174c38;';board.append(title);
+            const heading=elem('p','',month.options[month.selectedIndex].textContent+' '+year.value);heading.style.cssText='margin:5px 0 12px;text-align:center;font-size:14px;font-weight:600;';board.append(heading);
+            const cal=elem('div','');cal.style.cssText='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%;';
+            ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(t=>cal.append(elem('span','',t)));
+            for(let i=1;i<data.days[0].weekday;i++)cal.append(elem('span',''));
+            const colors={good:['#16834c','#fff'],bad:['#d94343','#fff'],neutral:['#e9ecea','#47534b'],past:['#f7f7f7','#aaa']};
+            data.days.forEach(d=>{const cell=elem('span','',String(d.day));const c=colors[d.status]||colors.neutral;cell.style.cssText='display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-height:28px;border-radius:7px;font-size:14px;background:'+c[0]+';color:'+c[1]+';font-weight:700;';cal.append(cell);});board.append(cal);slot.append(board);
+          });
+        }catch(_){slot.replaceChildren(elem('p','moment-answer-error','Не удалось открыть покупку. Попробуй ещё раз.'));}
+        finally{submit.disabled=false;fields.forEach(input=>input.disabled=false);month.disabled=year.disabled=false;}
+        return;
+      }
+      
       note.textContent='Идёт расчёт…';result.replaceChildren();
       try{
         const response=await fetch('./owner-ai.php',{method:'POST',credentials:'same-origin',cache:'no-store',
