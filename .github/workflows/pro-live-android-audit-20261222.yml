@@ -46,6 +46,7 @@ jobs:
                   local=pathlib.Path(name)
                   same=local.exists() and local.read_bytes()==live
                   print('LIVE_FILE',name,'bytes',len(live),'same_as_repository',same,'sha256',hashlib.sha256(live).hexdigest())
+                  if name=='pro/numi-pro-date-age-20261207.js': print('DATE_AGE_SOURCE',live.decode('utf-8'))
                   if name=='pro/index.html':
                       page=live.decode('utf-8')
                       for match in re.finditer('__numiProLegacy',page): print('LIVE_LOADER_CONTEXT',page[max(0,match.start()-1200):match.start()+900].replace(chr(10),' '))
