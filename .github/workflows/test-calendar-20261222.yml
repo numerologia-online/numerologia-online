@@ -1,0 +1,27 @@
+name: Test calendar purchase preparation
+on:
+  push:
+    branches: ['fix/calendar-purchase-20261222']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          php -l account-service/private/moment-dates25.php
+          php -l account-service/private/moment-love-paid.php
+          node --check moment/moment.js
+          php -r '
+          function naCatalogDate($v){return is_string($v) && preg_match("/^\\d{4}-\\d{2}-\\d{2}$/",$v) ? $v : null;}
+          function momLoveR9($n){while($n>9){$n=array_sum(str_split((string)$n));}return $n?:9;}
+          function momWorkPeriods($birth,$date){return ["day"=>momLoveR9(array_sum(str_split(str_replace("-","",$birth.$date))))];}
+          require "account-service/private/moment-dates25.php";
+          for($i=1;$i<=25;$i++){
+            $id=sprintf("dates-%03d",$i);
+            $result=momDatesGenerate($id,"1986-09-09","1990-01-02","2030-01-01");
+            if(count($result["days"])!==31 || $result["question_id"]!==$id) throw new Exception($id);
+          }
+          echo "25 calendar results generated\n";
+          '
