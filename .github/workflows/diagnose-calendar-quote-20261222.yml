@@ -1,0 +1,34 @@
+name: Diagnose calendar quote readiness
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/diagnose-calendar-quote-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect server code without purchases
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,re
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p()
+              base=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              for name in ['core.php','question-repeat.php','moment-love-paid.php']:
+                  b=io.BytesIO()
+                  f.retrbinary('RETR '+base+name,b.write)
+                  s=b.getvalue().decode()
+                  print('FILE',name)
+                  for fn in ['naRepeatResource','naRepeatPrepareInput','naRepeatBase','naRepeatToken','momPaidReady','momPaidResourceEnabled','momPaidParse']:
+                      m=re.search(r'function '+fn+r'\s*\(',s)
+                      if m:
+                          print('FUNCTION',fn)
+                          print(s[m.start():m.start()+6000].split('\nfunction ',1)[0])
+          PY
