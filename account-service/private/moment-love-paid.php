@@ -173,7 +173,7 @@ function momPaidParse(string $resource): ?array {
         if(!naCatalogDate($money[2])||!naCatalogDate($money[3])||$money[2]>$money[3])return null;
         return ['id'=>$money[1],'self'=>$money[2],'other'=>null,'date'=>$money[3]];
     }
-    if(!preg_match('/^moment:((?:love|men|family|friends|wedding)-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$m))return null;
+    if(!preg_match('/^moment:((?:love|men|family|friends|wedding|dates)-(?:00[1-9]|01[0-9]|02[0-5])):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/D',$resource,$m))return null;
     if(!naCatalogDate($m[2])||!naCatalogDate($m[3])||!naCatalogDate($m[4])||$m[2]>$m[4]||$m[3]>$m[4])return null;
     return ['id'=>$m[1],'self'=>$m[2],'other'=>$m[3],'date'=>$m[4]];
 }
@@ -183,7 +183,8 @@ function momPaidResolve(array $input): string {
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
         if($self===null||$date===null||$self>$today||$self>$date)throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
         if(momDatesQuestionId($input['question_id'])){
-            $other=naCatalogDate($input['other_date']??null)??$self;
+            $other=$input['question_id']==='dates-001'?naCatalogDate($input['other_date']??null):$self;
+            if($other===null||$other>$today||$date<$today)throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
             return 'moment:'.$input['question_id'].':'.$self.':'.$other.':'.$date;
         }
         if(momChoiceQuestionId($input['question_id'])){
