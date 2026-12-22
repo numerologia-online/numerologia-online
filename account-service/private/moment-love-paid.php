@@ -243,6 +243,13 @@ function momPaidReady(array $item): bool {
             &&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'
             &&$p!==null&&momChoiceEnabled()&&$p['self']<=$today&&$p['date']>=$today;
     }
+    if(str_starts_with($resource,'moment:dates-')){
+        $p=momPaidParse($resource);
+        $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
+        return ($item['product_code']??null)==='moment_question'
+            &&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'
+            &&$p!==null&&$p['self']<=$today&&$p['date']>=$today;
+    }
     if(str_starts_with($resource,'moment:work-')){
         $p=momPaidParse($resource);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
