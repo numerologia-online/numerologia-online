@@ -1,4 +1,4 @@
-name: Diagnose full life on primary domain
+name: Diagnose full life shared hosting root
 on:
   push:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
           origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
               f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-              root=f.pwd().rstrip('/')+'/www/xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+              root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
               for path in ['pro/index.html','pro/full-life-classic-20261222.js','pro/pro.js','pro/numi-pro-date-age-20261207.js','assets/numi-date-fields.js']:
                   b=io.BytesIO()
                   try:f.retrbinary('RETR '+root+path,b.write);data=b.getvalue()
