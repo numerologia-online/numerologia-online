@@ -46,6 +46,22 @@ try{
         require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
         if($asOf<$today||$birth>$today||($other!==null&&$other!==''&&$other>$today))omReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
+        if($id==='dates-001'){
+            $first=new DateTimeImmutable(substr($asOf,0,7).'-01',new DateTimeZone('Europe/Samara'));
+            $days=[];
+            for($d=$first;$d->format('Y-m')===$first->format('Y-m');$d=$d->modify('+1 day')){
+                $iso=$d->format('Y-m-d');
+                $status='past';
+                if($iso>=$today){
+                    $nums=[momWorkPeriods($birth,$iso)['day'],momWorkPeriods($other,$iso)['day'],momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))))];
+                    $good=count(array_intersect($nums,[1,3,6,8]));
+                    $bad=count(array_intersect($nums,[5,7,9]));
+                    $status=$good>=2?'good':($bad>=2?'bad':'neutral');
+                }
+                $days[]=['day'=>(int)$d->format('j'),'weekday'=>(int)$d->format('N'),'status'=>$status];
+            }
+            omReply(200,['ok'=>true,'test'=>true,'provider'=>'local','question_id'=>$id,'month'=>$first->format('Y-m'),'days'=>$days]);
+        }
         $period=momWorkPeriods($birth,$asOf);
         $matrix=momLoveMatrix($birth);
         $general=momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$asOf)))));
