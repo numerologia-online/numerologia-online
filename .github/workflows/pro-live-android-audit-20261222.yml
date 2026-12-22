@@ -23,6 +23,14 @@ jobs:
               f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
               f.prot_p()
               base=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+              compat=['numerology-core.js','full-report-library.js','pro/secure-reader.js','pro/karmic-programs-secure.js','pro/pro-points.js','pro/pro-diagram.js','pro/full-report-pdf-secure.js','pro/pro-pdf-content.js','pro/purpose-readings.js','club-checkout.js']
+              for item in compat:
+                  b=io.BytesIO()
+                  try:
+                      f.retrbinary('RETR '+base+'pro/compat-20261207-v1/'+item,b.write)
+                      print('COMPAT_DEPENDENCY',item,'present',len(b.getvalue()))
+                  except ftplib.error_perm:
+                      print('COMPAT_DEPENDENCY',item,'MISSING')
               for name in names:
                   b=io.BytesIO()
                   try: f.retrbinary('RETR '+base+name,b.write)
