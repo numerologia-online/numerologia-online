@@ -63,11 +63,15 @@ jobs:
             if(count($messages)!==2)throw new Exception('HOME_PROMPT');
             return str_repeat('Синтетический ответ для проверки. ',12);
           };
+          $db->prepare('DELETE FROM numi_referral_pilot_grants WHERE account_id=?')->execute([$accountC]);
+          $db->prepare('INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at) VALUES(?,?,2000,UTC_TIMESTAMP())')->execute(['home-bonus-fixture',$accountC]);
+          $home['use_bonus']=true;$home['expected_bonus_kopeks']=2000;
           $before=naRealWalletBalance($db,$accountC);
           $result=momPaidPurchase($db,$accC,$good,$home,'home-club-fixture-0001',4900,$fakeHome);
-          assertReal($result['price_kopeks']===4900&&$result['balance_kopeks']===$before-4900,'home club purchase');
+          assertReal($result['price_kopeks']===4900&&$result['balance_kopeks']===$before-2900,'home club purchase');
           $again=momPaidPurchase($db,$accC,$good,$home,'home-club-fixture-0002',4900,$fakeHome);
           assertReal($again['balance_kopeks']===$result['balance_kopeks'],'home repeat no debit');
+          unset($home['use_bonus'],$home['expected_bonus_kopeks']);
           $top=naRealWalletTopupIntent($db,$accB,$good,500,'home-credit-fixture-0001','home@example.test');
           $q->execute([$top['topup_id']]);$row=$q->fetch();
           $payment=$pay;$payment['id']='live-payment-home-fixture';$payment['amount']['value']='500.00';
@@ -81,6 +85,16 @@ jobs:
           naRealWalletInvariant($db,$accountB);
           echo 'HOME25_SYNTHETIC_PURCHASES_PASS';
           """
+          schema="""
+          foreach([
+            'numi_referral_pilot_grants(grant_key VARCHAR(100) PRIMARY KEY,account_id VARCHAR(64),bonus_kopeks BIGINT,created_at DATETIME)',
+            'numi_referral_rewards(order_id VARCHAR(64) PRIMARY KEY,invitee_id VARCHAR(64),reward_kopeks BIGINT,amount_kopeks BIGINT,release_at DATETIME)',
+            'numi_referral_bindings(invitee_id VARCHAR(64) PRIMARY KEY,inviter_id VARCHAR(64),state VARCHAR(32))',
+            'numi_referral_redemptions(order_id VARCHAR(64) PRIMARY KEY,account_id VARCHAR(64),gross_kopeks BIGINT,cash_kopeks BIGINT,bonus_kopeks BIGINT,club_price INT,created_at DATETIME)',
+            'numi_bonus_burn_totals(account_id VARCHAR(64) PRIMARY KEY,burned_kopeks BIGINT UNSIGNED NOT NULL)'
+          ] as $table)$db->exec('CREATE TABLE IF NOT EXISTS '.$table);
+          """
+          src=src.replace('function assertReal(',schema+'function assertReal(',1)
           test.write_text(src.replace(anchor,anchor+extra))
           PY
           php account-service/tests/real-wallet.php
