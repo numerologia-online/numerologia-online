@@ -55,7 +55,12 @@ jobs:
           def put(path, data):
               ftp.storbinary("STOR " + path, io.BytesIO(data))
               assert read(path) == data, "FTP readback mismatch"
-          old = {p: read(root + p) for p in files}
+          def optional_read(path):
+    try: return read(path)
+    except ftplib.error_perm as e:
+        if str(e).startswith("550"): return None
+        raise
+old = {p: optional_read(root + p) for p in files}
           changes = [p for p in files if old[p] != local[p]]
           if not changes:
               print("Already published; FTP byte-for-byte verified")
@@ -65,17 +70,22 @@ jobs:
               except ftplib.error_perm: ftp.cwd(backup_dir); ftp.cwd(home)
               stamp = str(time.time_ns())
               for p in changes:
+                  if old[p] is None: continue
                   name = p.replace("/", "__")
                   backup = backup_dir + "/" + stamp + "-" + hashlib.sha256(old[p]).hexdigest()[:12] + "-" + name
                   put(backup, old[p])
               try:
                   for p in changes:
-                      assert read(root + p) == old[p], "Concurrent edit detected: " + p
+                      assert optional_read(root + p) == old[p], "Concurrent edit detected: " + p
                   for p in changes: put(root + p, local[p])
                   for p in files: assert read(root + p) == local[p], "FTP mismatch: " + p
                   print("SUCCESS: Gift article and CSS published, FTP verified; backups retained")
               except BaseException:
-                  for p in changes: put(root + p, old[p])
+                  for p in changes:
+                      if old[p] is None:
+                          try: ftp.delete(root + p)
+                          except ftplib.error_perm: pass
+                      else: put(root + p, old[p])
                   print("ROLLBACK: Previous versions restored")
                   raise
           ftp.quit()
