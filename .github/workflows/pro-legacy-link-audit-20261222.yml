@@ -1,0 +1,33 @@
+name: Audit Android full report module linking
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-legacy-link-audit-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts esbuild@0.25.0
+      - name: Check published module imports without payments
+        run: |
+          node <<'JS'
+          const esbuild=require('esbuild'),https=require('https');
+          const origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai';
+          const visited=new Set();
+          function get(url){return new Promise((resolve,reject)=>{let r=https.get(url,{headers:{'Cache-Control':'no-cache'}},res=>{let s='';res.setEncoding('utf8');res.on('data',x=>s+=x);res.on('end',()=>res.statusCode===200?resolve(s):reject(new Error('HTTP '+res.statusCode+' '+url)));});r.setTimeout(15000,()=>r.destroy(new Error('timeout')));r.on('error',reject);});}
+          const plugin={name:'live-static-modules',setup(build){
+            build.onResolve({filter:/.*/},args=>{
+              if(args.kind==='dynamic-import')return {path:args.path,external:true};
+              if(args.kind==='entry-point')return {path:origin+'/pro/compat-20261207-v1/pro/pro.js',namespace:'live'};
+              if(args.path.startsWith('http')&&!args.path.startsWith(origin))return {path:args.path,external:true};
+              return {path:new URL(args.path,args.importer||origin+'/').href,namespace:'live'};
+            });
+            build.onLoad({filter:/.*/,namespace:'live'},async args=>{visited.add(args.path);if(visited.size>35)throw new Error('module limit');const contents=await get(args.path);console.log('FETCHED',new URL(args.path).pathname);return {contents,loader:'js'};});
+          }};
+          esbuild.build({entryPoints:['entry'],bundle:true,format:'esm',target:'chrome70',write:false,plugins:[plugin]}).then(()=>console.log('STATIC_IMPORTS_LINKED',visited.size)).catch(e=>{console.error(e.message);process.exit(1)});
+          JS
