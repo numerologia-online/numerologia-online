@@ -1,0 +1,70 @@
+name: Publish reviewed Red Flag generosity SEO article
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'guide/muzhchina-red-flag/voprosy/money/generosity/index.html'
+      - '.github/workflows/publish-redflag-generosity-seo.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate, back up, publish and verify one SEO article
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,io,os,pathlib,ssl,hashlib,time,urllib.request
+          p="guide/muzhchina-red-flag/voprosy/money/generosity/index.html"
+          local=pathlib.Path(p).read_bytes()
+          assert local.count(b"<h1>")==1 and b'content="index,follow"' in local
+          assert b'href="/?view=redflag&amp;question=money:generosity"' in local
+          assert b'rel="canonical"' in local and b'application/ld+json' in local
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=35)
+          ftp.connect("server172.hosting.reg.ru",21)
+          ftp.login(os.environ["REG_FTP_USER"],os.environ["REG_FTP_PASSWORD"])
+          ftp.prot_p()
+          home=ftp.pwd().rstrip("/")
+          remote=home+"/www/xn--c1adkkdfjbp1a4l.online/"+p
+          def read(path):
+              b=io.BytesIO()
+              ftp.retrbinary("RETR "+path,b.write)
+              return b.getvalue()
+          def put(path,data):
+              ftp.storbinary("STOR "+path,io.BytesIO(data))
+              assert read(path)==data,"FTP readback mismatch"
+          old=read(remote)
+          if old==local:
+              print("Already published and FTP verified")
+          else:
+              folder=home+"/site-safeguard-backups"
+              try:ftp.mkd(folder)
+              except ftplib.error_perm:ftp.cwd(folder);ftp.cwd(home)
+              backup=folder+"/redflag-generosity-"+str(time.time_ns())+"-"+hashlib.sha256(old).hexdigest()[:12]+".html"
+              put(backup,old)
+              try:
+                  assert read(remote)==old,"Concurrent edit detected"
+                  put(remote,local)
+                  url="https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/guide/muzhchina-red-flag/voprosy/money/generosity/?seo_check="+os.environ.get("GITHUB_SHA","")[:12]
+                  req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"OAI-SearchBot"})
+                  with urllib.request.urlopen(req,timeout=35) as res:
+                      assert res.status==200 and res.read()==local,"Public HTML differs"
+                      assert "noindex" not in res.headers.get("X-Robots-Tag","").lower(),"Index blocked"
+                  print("SUCCESS: SEO article published, public HTML verified, backup retained")
+              except BaseException:
+                  put(remote,old)
+                  print("ROLLBACK OK: previous page restored")
+                  raise
+          ftp.quit()
+          PY
