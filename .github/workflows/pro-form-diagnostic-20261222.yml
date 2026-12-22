@@ -27,11 +27,12 @@ jobs:
             w.addEventListener('error',e=>console.log('WINDOW_ERROR',e.message));
             w.addEventListener('unhandledrejection',e=>console.log('REJECTION',String(e.reason)));
             w.fetch=async (url,opts)=>{
-              const u=new URL(String(url),origin+'/pro/');console.log('FETCH',u.origin===origin?u.pathname:'external',opts?.method||'GET');
+              const u=new URL(String(url),d.baseURI);console.log('FETCH',u.origin===origin?u.pathname:'external',opts?.method||'GET');
               if(u.origin!==origin||/api|payment|access|account-service/.test(u.pathname))return {ok:false,status:401,json:async()=>({ok:false})};
               try{const body=await get(u.href);return {ok:true,status:200,json:async()=>JSON.parse(body),text:async()=>body};}
               catch(e){return {ok:false,status:404,json:async()=>({})};}
             };
+            console.log('BASE_URI',d.baseURI);
             const scripts=[...d.querySelectorAll('script')].map(s=>({src:s.getAttribute('src'),type:s.type,id:s.id,inline:!s.src&&s.type!=='application/ld+json'?s.textContent:''}));
             console.log('SCRIPTS',scripts.map(s=>[s.src,s.type,s.id,s.inline.length]));
             const form=d.querySelector('#pro-form');if(!form)throw Error('FORM_MISSING');
