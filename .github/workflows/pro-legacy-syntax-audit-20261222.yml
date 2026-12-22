@@ -1,0 +1,29 @@
+name: Audit older Android script syntax
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-legacy-syntax-audit-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax without site changes
+        run: |
+          npm install --no-save --ignore-scripts acorn@8
+          node <<'JS'
+          const fs=require('fs'),path=require('path'),acorn=require('acorn');
+          const start=['pro/pro.js','year-feature.js','assets/numi-date-fields.js'];
+          for(const name of start){
+            const code=fs.readFileSync(name,'utf8');
+            for(const version of [2018,2019,2020]){
+              try{acorn.parse(code,{ecmaVersion:version,sourceType:'module'});console.log(name,'ES'+version,'PARSES');}
+              catch(e){console.log(name,'ES'+version,'SYNTAX_ERROR','line',e.loc.line,'column',e.loc.column,e.message);}
+            }
+          }
+          JS
