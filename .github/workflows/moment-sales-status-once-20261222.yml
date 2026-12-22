@@ -1,0 +1,14 @@
+name: Read Moment sales status once
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/moment-sales-status-once-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read public status
+        run: |
+          curl --fail --silent --show-error --max-time 25 -H 'Cache-Control: no-cache' "https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/moment/sales-status.php?check=${GITHUB_RUN_ID}" | python3 -c 'import json,sys; print("MOMENT_STATUS",json.dumps(json.load(sys.stdin),ensure_ascii=False))'
