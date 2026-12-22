@@ -106,6 +106,7 @@
     explore.append(panel);
     grid.replaceChildren();
     catalog.categories.forEach(cat=>{
+      if(cat.id==='yesno'&&!ownerMode)return;
       const expanded=active===cat.id;
       const group=elem("div","moment-topic-group"+(expanded?" is-open":""));
       const button=elem("button","category"+(expanded?" active":""));
@@ -126,6 +127,7 @@
     updateTopicLabels();
   }
   function selectTopic(id,fromClick=false){
+    if(id==='yesno'&&!ownerMode)return;
     if(id!==null&&!catalog.categories.some(cat=>cat.id===id))return;
     const previous=active;
     active=id;
@@ -145,6 +147,7 @@
   function filtered(){
     const query=norm(search.value),words=query.split(" ").filter(Boolean);
     return catalog.questions.filter(q=>{
+      if(q.category==='yesno'&&!ownerMode)return false;
       if(active!=="all"&&active!==q.category)return false;
       if(!words.length)return true;
       const c=catalog.categories.find(c=>c.id===q.category);
@@ -1066,7 +1069,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       const result=await catalogJson("./owner-ai.php",{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
       if(result?.ok===true&&result?.owner===true&&result?.question_count===300){
         ownerMode=true;
-        if(catalog){updateTopicLabels();if(active&&!panel.hidden)renderQuestions();}
+        if(catalog){renderCategories();updateTopicLabels();if(active&&!panel.hidden)renderQuestions();}
       }
     }catch(_){
       // The public catalogue remains viewable; never grant owner access on errors.
