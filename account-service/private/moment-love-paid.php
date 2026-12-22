@@ -89,6 +89,7 @@ require_once __DIR__.'/moment-family25.php';
 require_once __DIR__.'/moment-work25.php';
 
 require_once __DIR__.'/moment-choice25.php';
+if(is_file(__DIR__.'/moment-dates25.php'))require_once __DIR__.'/moment-dates25.php';
 
 
 function momFriendsQuestionId(mixed $id): bool { return is_string($id)&&preg_match('/^friends-(?:00[1-9]|01[0-9]|02[0-5])$/D',$id)===1; }
@@ -178,11 +179,11 @@ function momPaidParse(string $resource): ?array {
     return ['id'=>$m[1],'self'=>$m[2],'other'=>$m[3],'date'=>$m[4]];
 }
 function momPaidResolve(array $input): string {
-    if(momHomeQuestionId($input['question_id']??null)||momMoneyQuestionId($input['question_id']??null)||momSelfQuestionId($input['question_id']??null)||momFutureQuestionId($input['question_id']??null)||momChoiceQuestionId($input['question_id']??null)||momWorkQuestionId($input['question_id']??null)||momDatesQuestionId($input['question_id']??null)){
+    if(momHomeQuestionId($input['question_id']??null)||momMoneyQuestionId($input['question_id']??null)||momSelfQuestionId($input['question_id']??null)||momFutureQuestionId($input['question_id']??null)||momChoiceQuestionId($input['question_id']??null)||momWorkQuestionId($input['question_id']??null)||(function_exists('momDatesQuestionId')&&momDatesQuestionId($input['question_id']??null))){
         $self=naCatalogDate($input['birth_date']??null);$date=naCatalogDate($input['question_date']??null);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
         if($self===null||$date===null||$self>$today||$self>$date)throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
-        if(momDatesQuestionId($input['question_id'])){
+        if(function_exists('momDatesQuestionId')&&momDatesQuestionId($input['question_id'])){
             $other=$input['question_id']==='dates-001'?naCatalogDate($input['other_date']??null):$self;
             if($other===null||$other>$today||$date<$today)throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
             return 'moment:'.$input['question_id'].':'.$self.':'.$other.':'.$date;
