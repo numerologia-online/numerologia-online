@@ -126,7 +126,7 @@ function momPaidTitle(string $id): ?string {
     if(momHomeQuestionId($id))return momHomeQuestions()[$id]??null;
     if(momFutureQuestionId($id))return momFutureQuestions()[$id]??null;
     if(momChoiceQuestionId($id))return momChoiceQuestion($id)['title'];
-    if(momDatesQuestionId($id))return 'Календарь подходящих дат';
+    if((function_exists('momDatesQuestionId')&&momDatesQuestionId($id)))return 'Календарь подходящих дат';
     if(momWorkQuestionId($id))return momWorkQuestion($id)['title'];
     if(momMoneyQuestionId($id)){
         require_once __DIR__.'/moment-money25.php';
