@@ -1,0 +1,24 @@
+name: Audit Android full report module graph
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-legacy-graph-audit-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts acorn@8
+      - name: Fetch and parse report modules
+        run: |
+          node <<'JS'
+          const https=require('https'),acorn=require('acorn');
+          const origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai';
+          const queue=['/pro/compat-20261207-v1/pro/pro.js'],seen=new Set();
+          function get(url){return new Promise((resolve,reject)=>{const req=https.get(url,{headers:{'Cache-Control':'no-cache'}},res=>{let s='';res.setEncoding('utf8');res.on('data',x=>s+=x);res.on('end',()=>resolve({status:res.statusCode,type:res.headers['content-type'],body:s}));});req.setTimeout(15000,()=>req.destroy(new Error('timeout')));req.on('error',reject);});}
+          (async()=>{while(queue.length&&seen.size<35){const p=queue.shift();if(seen.has(p))continue;seen.add(p);const r=await get(origin+p);console.log('MODULE',p,'HTTP',r.status,'TYPE',r.type);if(r.status!==200)continue;let tree;try{tree=acorn.parse(r.body,{ecmaVersion:2018,sourceType:'module'});console.log('SYNTAX_ES2018_OK',p);}catch(e){console.log('SYNTAX_ES2018_ERROR',p,'line',e.loc.line,'column',e.loc.column);try{tree=acorn.parse(r.body,{ecmaVersion:2022,sourceType:'module'});}catch(_){continue;}}for(const item of tree.body){if(item.type==='ImportDeclaration'){const u=new URL(item.source.value,origin+p);if(u.origin===origin)queue.push(u.pathname);}}}console.log('STATIC_MODULES_CHECKED',seen.size,'REMAINING',queue.length);})().catch(e=>{console.error(e.message);process.exit(1)});
+          JS
