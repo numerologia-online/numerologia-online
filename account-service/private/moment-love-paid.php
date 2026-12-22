@@ -123,6 +123,7 @@ function momPaidTitle(string $id): ?string {
     if(momMenQuestionId($id))return momMenQuestion($id)['title'];
     if(momFriendsQuestionId($id))return momFriendsQuestions()[$id]??null;
     if(momFamilyQuestionId($id))return momFamilyQuestion($id)['title'];
+    if(momHomeQuestionId($id))return momHomeQuestions()[$id]??null;
     if(momSelfQuestionId($id))return momSelfQuestions()[$id]??null;
     if(momHomeQuestionId($id))return momHomeQuestions()[$id]??null;
     if(momFutureQuestionId($id))return momFutureQuestions()[$id]??null;
