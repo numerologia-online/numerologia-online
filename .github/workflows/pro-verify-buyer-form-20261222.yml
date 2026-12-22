@@ -1,0 +1,49 @@
+name: Verify full life buyer form
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-verify-buyer-form-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts jsdom@22
+      - name: Test date readiness and purchase gate without payment
+        run: |
+          node <<'JS'
+          const {JSDOM}=require('jsdom');
+          const origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai';
+          (async()=>{
+            const get=async url=>{let r=await fetch(url,{headers:{'Cache-Control':'no-cache'}});if(!r.ok)throw Error('HTTP '+r.status);return r.text()};
+            const html=await get(origin+'/pro/?check='+Date.now());
+            const dom=new JSDOM(html,{url:origin+'/pro/',runScripts:'outside-only'});
+            const w=dom.window;w.scrollTo=()=>{};w.requestAnimationFrame=f=>setTimeout(f,0);
+            const fallback=w.document.querySelector('#numi-pro-date-ready-20261222');
+            if(!fallback)throw Error('Fallback missing');
+            w.eval(fallback.textContent);
+            if(!w.numiDateFields.isAdult({year:1986,month:9,day:9})||w.numiDateFields.isAdult({year:2020,month:1,day:1})||w.numiDateFields.isAdult({year:1986,month:2,day:31}))throw Error('Age validation failed');
+            for(const s of w.document.querySelectorAll('script'))if(!s.src&&s.textContent.includes('window.__numiProLegacy=old'))w.eval(s.textContent);
+            w.fetch=async (url,opts)=>{
+              const u=new URL(String(url),w.document.baseURI);
+              if(u.origin!==origin||/api|payment|access|account-service/.test(u.pathname))return {ok:false,status:401,json:async()=>({ok:false})};
+              try{const body=await get(u.href);return {ok:true,status:200,json:async()=>JSON.parse(body),text:async()=>body};}
+              catch(e){return {ok:false,status:404,json:async()=>({})};}
+            };
+            w.eval(await get(origin+'/pro/full-life-classic-20261222.js?verify='+Date.now()));
+            const f=w.document.querySelector('#pro-form'),input=w.document.querySelector('#pro-birth-date');
+            input.value='09.09.1986';input.dispatchEvent(new w.Event('input',{bubbles:true}));
+            const e=new w.Event('submit',{bubbles:true,cancelable:true});f.dispatchEvent(e);
+            const until=Date.now()+25000;
+            while(w.document.querySelector('#pro-results').hidden&&Date.now()<until)await new Promise(r=>setTimeout(r,500));
+            if(!e.defaultPrevented||w.document.querySelector('#pro-results').hidden)throw Error('Form failed '+w.document.querySelector('#pro-error').textContent);
+            if(!w.document.body.classList.contains('pro-paywall-locked'))throw Error('Anonymous paid access unexpectedly unlocked');
+            if(!w.document.querySelector('#pro-paywall-one-time')||!w.document.querySelector('#pro-paywall-club'))throw Error('Purchase choices missing');
+            console.log('BUYER_FORM_AND_PAYWALL_OK');dom.window.close();
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
