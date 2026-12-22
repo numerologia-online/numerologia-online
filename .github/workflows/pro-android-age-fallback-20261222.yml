@@ -1,0 +1,75 @@
+name: Harden full report Android date validation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-android-age-fallback-20261222.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-school-owner-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Patch full report date compatibility with rollback
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,hashlib,pathlib,subprocess
+          def read(f,p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(f,p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data))
+              if read(f,p)!=data:raise RuntimeError('READBACK_FAILED')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/')
+              root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+              js=root+'pro/numi-pro-date-age-20261207.js';html=root+'pro/index.html'
+              beforejs=read(f,js);beforehtml=read(f,html)
+              assert hashlib.sha256(beforejs).hexdigest()=='404d57555af2c6d0dba4a595d767a608e20fdaba8b040b0dfc5e1f41e8f1c825','DATE_SCRIPT_CHANGED'
+              old=b'''    var parts = {}, values = new Intl.DateTimeFormat("en-CA", {
+              timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"
+            }).formatToParts(now === undefined ? new Date() : now);'''
+              new=b'''    var instant = now === undefined ? new Date() : now;
+            var parts = {}, values, formatter;
+            try {
+              formatter = new Intl.DateTimeFormat("en-CA", {
+                timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"
+              });
+              if (typeof formatter.formatToParts !== "function") throw new Error("FORMAT_PARTS_UNAVAILABLE");
+              values = formatter.formatToParts(instant);
+            } catch (ignore) {
+              var moscow = new Date(instant.getTime() + 3*60*60*1000);
+              return {year:moscow.getUTCFullYear(),month:moscow.getUTCMonth()+1,day:moscow.getUTCDate()};
+            }'''
+              assert beforejs.count(old)==1,'DATE_FUNCTION_CHANGED'
+              afterjs=beforejs.replace(old,new,1)
+              oldtag=b'/pro/numi-pro-date-age-20261207.js?v=pro-date-20261207'
+              newtag=b'/pro/numi-pro-date-age-20261207.js?v=android-age-fallback-20261222'
+              assert beforehtml.count(oldtag)==1,'PAGE_SCRIPT_CHANGED'
+              afterhtml=beforehtml.replace(oldtag,newtag,1)
+              temp=pathlib.Path('/tmp/numi-pro-date-age.js');temp.write_bytes(afterjs)
+              subprocess.run(['node','--check',str(temp)],check=True)
+              test=pathlib.Path('/tmp/numi-pro-date-age-test.cjs')
+              test.write_text("""const fs=require('fs'),vm=require('vm'),assert=require('assert');const code=fs.readFileSync('/tmp/numi-pro-date-age.js','utf8');const c={window:{},Intl:{DateTimeFormat:function(){return {};}}};vm.runInNewContext(code,c);const f=c.window.numiDateFields;assert.equal(f.isAdult({year:2000,month:12,day:23},new Date('2026-12-22T21:30:00Z')),true);assert.equal(f.isAdult({year:2008,month:12,day:24},new Date('2026-12-22T21:30:00Z')),false);assert.equal(f.isAdult({year:2020,month:2,day:30},new Date('2026-12-22T12:00:00Z')),false);console.log('ANDROID_FALLBACK_TEST_OK');""")
+              subprocess.run(['node',str(test)],check=True)
+              for target,data in [(js,beforejs),(html,beforehtml)]:
+                  put(f,home+'/private/numi-android-age-'+os.environ['RUN_ID']+'-'+target.rsplit('/',1)[-1]+'.bak',data)
+              assert read(f,js)==beforejs and read(f,html)==beforehtml,'CONCURRENT_CHANGE'
+              done=[]
+              try:
+                  for target,data in [(js,afterjs),(html,afterhtml)]:
+                      tmp=target+'.android-age-'+os.environ['RUN_ID'];put(f,tmp,data);f.rename(tmp,target);done.append(target)
+                      assert read(f,target)==data,'VERIFY_FAILED'
+              except BaseException:
+                  for target in reversed(done):
+                      put(f,target,beforejs if target==js else beforehtml)
+                  raise
+              print('FULL_REPORT_AGE_FALLBACK_PUBLISHED')
+          PY
