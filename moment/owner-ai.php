@@ -45,6 +45,7 @@ try{
         if($birth>$asOf||($id==='dates-001'&&(!omDate($other)||$other>$asOf)))omReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
         if($asOf<$today||$birth>$today||($other!==null&&$other!==''&&$other>$today))omReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
+        if($id==='dates-001')require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
         // Read the same approved table used by Important Numbers of the Month.
         $source=file_get_contents(dirname(__DIR__).'/personal-month-links.js');
         if(!is_string($source)||!preg_match('/const groups = (\[.*?\]);/s',$source,$match))throw new RuntimeException('MONTH_LINKS');
@@ -80,8 +81,10 @@ try{
             if($d->format('Y-m-d')>=$today){
                 $status=$classify($birth,$d);
                 if($id==='dates-001'){
-                    $second=$classify($other,$d);
-                    $status=($status==='bad'||$second==='bad')?'bad':(($status==='good'&&$second==='good')?'good':'neutral');
+                    $nums=[momWorkPeriods($birth,$d->format('Y-m-d'))['day'],momWorkPeriods($other,$d->format('Y-m-d'))['day'],momLoveR9(array_sum(array_map('intval',str_split($d->format('Ymd')))))];
+                    $good=count(array_intersect($nums,[1,3,6,8]));
+                    $bad=count(array_intersect($nums,[5,7,9]));
+                    $status=$good===3?'good':($bad===3?'bad':'neutral');
                 }
             }
             $days[]=['day'=>(int)$d->format('j'),'weekday'=>(int)$d->format('N'),'status'=>$status];
