@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,io,os,pathlib,re,hashlib
-          names=['pro/index.html','pro/pro.js','pro/numi-pro-date-age-20261207.js','assets/numi-date-mask-20261206.js','numerology-core.js']
+          names=['pro/index.html','pro/pro.js','pro/numi-pro-date-age-20261207.js','pro/compat-20261207-v1/pro/pro.js','assets/numi-date-mask-20261206.js','numerology-core.js']
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
               f.connect('server172.hosting.reg.ru',21)
               f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
@@ -35,7 +35,7 @@ jobs:
                   print('LIVE_FILE',name,'bytes',len(live),'same_as_repository',same,'sha256',hashlib.sha256(live).hexdigest())
                   if name=='pro/index.html':
                       page=live.decode('utf-8')
-                      for match in re.finditer('pro[.]js',page): print('LIVE_LOADER_CONTEXT',page[max(0,match.start()-1200):match.start()+900].replace(chr(10),' '))
+                      for match in re.finditer('__numiProLegacy',page): print('LIVE_LOADER_CONTEXT',page[max(0,match.start()-1200):match.start()+900].replace(chr(10),' '))
                   for tag in re.findall(r'<script[^>]*src=[^>]+>',page,re.I):
                           print('LIVE_SCRIPT',tag)
                   if name=='pro/pro.js':
