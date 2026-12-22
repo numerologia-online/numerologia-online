@@ -1,0 +1,56 @@
+name: Simulate full report startup
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-android-startup-simulation-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts esbuild@0.25.0 jsdom@22
+      - name: Simulate startup without browser or payments
+        run: |
+          node <<'JS'
+          const esbuild=require('esbuild'),https=require('https'),{JSDOM}=require('jsdom');
+          const origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai';
+          const seen=new Set();
+          function get(url){return new Promise((resolve,reject)=>{let r=https.get(url,{headers:{'Cache-Control':'no-cache'}},res=>{let s='';res.setEncoding('utf8');res.on('data',x=>s+=x);res.on('end',()=>res.statusCode===200?resolve(s):reject(new Error('HTTP '+res.statusCode+' '+url)));});r.setTimeout(15000,()=>r.destroy(new Error('timeout')));r.on('error',reject);});}
+          const plugin={name:'live-static-modules',setup(build){
+            build.onResolve({filter:/.*/},args=>{
+              if(args.kind==='dynamic-import')return {path:args.path,external:true};
+              if(args.kind==='entry-point')return {path:origin+'/pro/compat-20261207-v1/pro/pro.js',namespace:'live'};
+              if(args.path.startsWith('http')&&!args.path.startsWith(origin))return {path:args.path,external:true};
+              return {path:new URL(args.path,args.importer||origin+'/').href,namespace:'live'};
+            });
+            build.onLoad({filter:/.*/,namespace:'live'},async args=>{seen.add(args.path);if(seen.size>35)throw new Error('module limit');return {contents:await get(args.path),loader:'js'};});
+          }};
+          (async()=>{
+            const [html,age,mask,bundle]=await Promise.all([
+              get(origin+'/pro/'),
+              get(origin+'/pro/numi-pro-date-age-20261207.js'),
+              get(origin+'/assets/numi-date-mask-20261206.js'),
+              esbuild.build({entryPoints:['entry'],bundle:true,format:'iife',target:'chrome70',write:false,plugins:[plugin]})
+            ]);
+            const dom=new JSDOM(html,{url:origin+'/pro/',runScripts:'outside-only'});
+            const w=dom.window;
+            w.scrollTo=()=>{};w.requestAnimationFrame=fn=>setTimeout(fn,0);
+            w.fetch=()=>Promise.resolve({ok:false,status:401,json:()=>Promise.resolve({ok:false})});
+            const f=w.document.querySelector('#pro-form');if(!f)throw Error('FORM_MISSING');
+            let submitHandlers=0;const add=f.addEventListener.bind(f);
+            f.addEventListener=function(type,fn,opts){if(type==='submit')submitHandlers++;return add(type,fn,opts);};
+            const bootstrap=w.document.querySelector('#numi-pro-compat-bootstrap');
+            try{if(bootstrap)w.eval(bootstrap.textContent);w.eval(age);w.eval(mask);w.eval(bundle.outputFiles[0].text);console.log('MODULE_STARTUP_OK');}
+            catch(e){console.log('MODULE_STARTUP_ERROR',e.name,String(e.message));process.exitCode=1;return;}
+            console.log('SUBMIT_HANDLERS',submitHandlers);
+            const date=w.document.querySelector('#pro-birth-date');date.value='09.09.1986';
+            const event=new w.Event('submit',{bubbles:true,cancelable:true});
+            try{f.dispatchEvent(event);console.log('FORM_DEFAULT_PREVENTED',event.defaultPrevented,'DATE_REMAINS',date.value);}
+            catch(e){console.log('SUBMIT_ERROR',e.name,String(e.message));process.exitCode=1;}
+            setTimeout(()=>dom.window.close(),500);
+          })().catch(e=>{console.error('AUDIT_ERROR',e.message);process.exit(1)});
+          JS
