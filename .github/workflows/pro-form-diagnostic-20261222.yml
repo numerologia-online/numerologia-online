@@ -1,0 +1,54 @@
+name: Diagnose full report form startup and calculation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-form-diagnostic-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts esbuild@0.25.0 jsdom@22
+      - name: Test full report form with synthetic date
+        run: |
+          node <<'JS'
+          const https=require('https'),esbuild=require('esbuild'),{JSDOM,VirtualConsole}=require('jsdom');
+          const origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai';
+          function get(url){return new Promise((resolve,reject)=>{let r=https.get(url,{headers:{'Cache-Control':'no-cache'}},res=>{let s='';res.setEncoding('utf8');res.on('data',x=>s+=x);res.on('end',()=>res.statusCode===200?resolve(s):reject(Error('HTTP '+res.statusCode+' '+new URL(url).pathname)));});r.setTimeout(15000,()=>r.destroy(Error('timeout')));r.on('error',reject);});}
+          (async()=>{
+            const html=await get(origin+'/pro/');
+            const vc=new VirtualConsole();vc.on('jsdomError',e=>console.log('DOM_ERROR',e.message));
+            const dom=new JSDOM(html,{url:origin+'/pro/',runScripts:'outside-only',virtualConsole:vc});
+            const w=dom.window,d=w.document;w.scrollTo=()=>{};w.requestAnimationFrame=f=>setTimeout(f,0);
+            w.addEventListener('error',e=>console.log('WINDOW_ERROR',e.message));
+            w.addEventListener('unhandledrejection',e=>console.log('REJECTION',String(e.reason)));
+            w.fetch=async (url,opts)=>{
+              const u=new URL(String(url),origin+'/pro/');console.log('FETCH',u.origin===origin?u.pathname:'external',opts?.method||'GET');
+              if(u.origin!==origin||/api|payment|access|account-service/.test(u.pathname))return {ok:false,status:401,json:async()=>({ok:false})};
+              try{const body=await get(u.href);return {ok:true,status:200,json:async()=>JSON.parse(body),text:async()=>body};}
+              catch(e){return {ok:false,status:404,json:async()=>({})};}
+            };
+            const scripts=[...d.querySelectorAll('script')].map(s=>({src:s.getAttribute('src'),type:s.type,id:s.id,inline:!s.src&&s.type!=='application/ld+json'?s.textContent:''}));
+            console.log('SCRIPTS',scripts.map(s=>[s.src,s.type,s.id,s.inline.length]));
+            const form=d.querySelector('#pro-form');if(!form)throw Error('FORM_MISSING');
+            let handlers=0;let add=form.addEventListener.bind(form);form.addEventListener=(t,f,o)=>{if(t==='submit')handlers++;return add(t,f,o);};
+            for(const s of scripts){
+              if(s.id==='numi-pro-compat-bootstrap')w.eval(s.inline);
+              else if(s.src&&/numi-pro-date-age|numi-date-mask/.test(s.src))w.eval(await get(new URL(s.src,origin+'/pro/').href));
+            }
+            const entry=origin+'/pro/compat-20261207-v1/pro/pro.js';
+            const plugin={name:'live',setup(b){b.onResolve({filter:/.*/},a=>a.kind==='dynamic-import'?{path:a.path,external:true}:{path:a.kind==='entry-point'?entry:new URL(a.path,a.importer||origin+'/').href,namespace:'live'});b.onLoad({filter:/.*/,namespace:'live'},async a=>({contents:await get(a.path),loader:'js'}));}};
+            const bundle=await esbuild.build({entryPoints:['entry'],bundle:true,format:'iife',target:'chrome70',write:false,plugins:[plugin]});
+            w.eval(bundle.outputFiles[0].text);
+            console.log('SUBMIT_HANDLERS',handlers);
+            const date=d.querySelector('#pro-birth-date');date.value='09.09.1986';date.dispatchEvent(new w.Event('input',{bubbles:true}));
+            form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+            await new Promise(r=>setTimeout(r,15000));
+            console.log('RESULTS_HIDDEN',d.querySelector('#pro-results')?.hidden,'ERROR',d.querySelector('#pro-error')?.textContent,'ERROR_HIDDEN',d.querySelector('#pro-error')?.hidden);
+            dom.window.close();
+          })().catch(e=>{console.error('AUDIT_ERROR',e.message);process.exit(1)});
+          JS
