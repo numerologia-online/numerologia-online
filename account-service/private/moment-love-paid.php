@@ -89,6 +89,7 @@ require_once __DIR__.'/moment-family25.php';
 require_once __DIR__.'/moment-work25.php';
 
 require_once __DIR__.'/moment-choice25.php';
+require_once __DIR__.'/moment-dates25.php';
 
 function momFriendsQuestionId(mixed $id): bool { return is_string($id)&&preg_match('/^friends-(?:00[1-9]|01[0-9]|02[0-5])$/D',$id)===1; }
 function momFriendsQuestions(): array {
@@ -108,6 +109,7 @@ function momPaidResourceEnabled(string $resource): bool {
     if(str_starts_with($resource,'moment:home-'))return momHomeEnabled()&&momPaidParse($resource)!==null;
     if(str_starts_with($resource,'moment:future-'))return momFutureEnabled()&&momPaidParse($resource)!==null;
     if(str_starts_with($resource,'moment:choice-'))return momChoiceEnabled()&&momPaidParse($resource)!==null;
+    if(str_starts_with($resource,'moment:dates-'))return momPaidParse($resource)!==null;
     if(str_starts_with($resource,'moment:work-'))return momWorkEnabled()&&momPaidParse($resource)!==null;
     if(str_starts_with($resource,'moment:money-')){
         $p=momPaidParse($resource);
@@ -124,6 +126,7 @@ function momPaidTitle(string $id): ?string {
     if(momHomeQuestionId($id))return momHomeQuestions()[$id]??null;
     if(momFutureQuestionId($id))return momFutureQuestions()[$id]??null;
     if(momChoiceQuestionId($id))return momChoiceQuestion($id)['title'];
+    if(momDatesQuestionId($id))return 'Календарь подходящих дат';
     if(momWorkQuestionId($id))return momWorkQuestion($id)['title'];
     if(momMoneyQuestionId($id)){
         require_once __DIR__.'/moment-money25.php';
@@ -175,10 +178,14 @@ function momPaidParse(string $resource): ?array {
     return ['id'=>$m[1],'self'=>$m[2],'other'=>$m[3],'date'=>$m[4]];
 }
 function momPaidResolve(array $input): string {
-    if(momHomeQuestionId($input['question_id']??null)||momMoneyQuestionId($input['question_id']??null)||momSelfQuestionId($input['question_id']??null)||momFutureQuestionId($input['question_id']??null)||momChoiceQuestionId($input['question_id']??null)||momWorkQuestionId($input['question_id']??null)){
+    if(momHomeQuestionId($input['question_id']??null)||momMoneyQuestionId($input['question_id']??null)||momSelfQuestionId($input['question_id']??null)||momFutureQuestionId($input['question_id']??null)||momChoiceQuestionId($input['question_id']??null)||momWorkQuestionId($input['question_id']??null)||momDatesQuestionId($input['question_id']??null)){
         $self=naCatalogDate($input['birth_date']??null);$date=naCatalogDate($input['question_date']??null);
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
         if($self===null||$date===null||$self>$today||$self>$date)throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
+        if(momDatesQuestionId($input['question_id'])){
+            $other=naCatalogDate($input['other_date']??null)??$self;
+            return 'moment:'.$input['question_id'].':'.$self.':'.$other.':'.$date;
+        }
         if(momChoiceQuestionId($input['question_id'])){
             $mode=$input['period_mode']??null;
             if($mode!==null&&!in_array($mode,['current','date'],true))throw new InvalidArgumentException('INVALID_QUESTION_SUBJECT');
