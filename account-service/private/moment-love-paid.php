@@ -451,7 +451,7 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
             if(naRealWalletBalance($db,$account['id'])<$split['cash_kopeks'])throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
         }
         // If generation or durable cache write fails, the debit function is never reached.
-        try{momPaidEnsure($resource,$generate);$material=momPaidMaterial($resource);$material=naRepeatSave('moment_question',$resource,$material);}
+        try{if(str_starts_with(naRepeatBase($resource),'moment:dates-')){$material=momDatesMaterial(naRepeatBase($resource));}else{momPaidEnsure($resource,$generate);$material=momPaidMaterial($resource);}$material=naRepeatSave('moment_question',$resource,$material);}
         catch(Throwable $e){
             // Log only a safe machine error code, not dates, texts, credentials or account IDs.
             $reason=$e->getMessage();
