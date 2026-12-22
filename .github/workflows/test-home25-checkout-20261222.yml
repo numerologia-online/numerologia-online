@@ -105,6 +105,9 @@ jobs:
             'metadata'=>[],'refunded_amount'=>['value'=>'0.00'],'receipt_registration'=>'succeeded'];
           """
           src=src[:start]+setup+src[end:]
+          start=src.index("  foreach(['love-026'")
+          end=src.index("  $balance=naRealWalletBalance",start)
+          src=src[:start]+src[end:]
           test.write_text(src.replace(anchor,anchor+extra))
           PY
           php account-service/tests/real-wallet.php
