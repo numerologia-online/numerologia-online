@@ -56,10 +56,15 @@ jobs:
               before=read(f,page)
               if public('pro/index.html')!=before:raise RuntimeError('PRIMARY_SITE_MISMATCH')
               html=before.decode('utf8')
-              if 'numi-pro-date-ready-20261222' in html:raise RuntimeError('PATCH_ALREADY_PRESENT')
               if len(re.findall(r'<head(?:\s[^>]*)?>',html,re.I))!=1:raise RuntimeError('HEAD_NOT_UNIQUE')
               if 'pro-form' not in html or 'full-life-classic-20261222.js' not in html:raise RuntimeError('UNEXPECTED_REPORT_PAGE')
-              after=re.sub(r'(<head(?:\s[^>]*)?>)',lambda m:m.group(1)+'\n'+fallback,html,count=1,flags=re.I).encode()
+              if 'numi-pro-date-ready-20261222' in html:
+                  aftertext=html.replace(chr(92)+'n<script id="numi-pro-date-ready-20261222">',chr(10)+'<script id="numi-pro-date-ready-20261222">',1)
+              else:
+                  aftertext=re.sub(r'(<head(?:\s[^>]*)?>)',lambda m:m.group(1)+chr(10)+fallback,html,count=1,flags=re.I)
+              after=aftertext.encode()
+              if after==before:
+                  print('PRIMARY_REPORT_DATE_READY_ALREADY_VALID');raise SystemExit(0)
               put(f,home+'/private/numi-pro-date-ready-'+os.environ['RUN_ID']+'.bak',before)
               if read(f,page)!=before:raise RuntimeError('CONCURRENT_CHANGE')
               try:
