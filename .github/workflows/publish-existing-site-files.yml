@@ -34,6 +34,8 @@ on:
       - account-service/private/moment-love-paid-questions.json
       - account-service/private/moment-choice25.php
       - account-service/private/moment-love-paid.php
+      - account-service/private/moment-dates25.php
+      - account-service/private/fulfillment.php
       - account-service/private/moment-family25.php
       - account-service/private/moment-men25.php
       - account-service/private/moment-future25.php
@@ -86,7 +88,7 @@ jobs:
                   'moment/owner-ai.php','moment/paid-save.php','moment/choice-answer.php',
                   'moment/future-answer.php','moment/self-answer.php','moment/work-answer.php','moment/money-owner-test.php','moment/money-owner.php','moment/owner-first-answer.php','moment/owner-queue.php','moment/owner-review.php','moment/owner-save.php','moment/sales-status.php','moment/club-gift-status-20261206.js','moment/numi-date-fields-20261206.js')
           internal=('core.php','subscriptions.php','wallet-real-payment.php','wallet-real.php',
-                    'club-plans.php','moment-love-paid-questions.json','moment-choice25.php','moment-love-paid.php',
+                    'club-plans.php','moment-love-paid-questions.json','moment-choice25.php','moment-love-paid.php','moment-dates25.php','fulfillment.php',
                     'moment-family25.php','moment-men25.php','moment-future25.php','moment-future25-questions.json','moment-money001.php','moment-money25.php','moment-money25-owner-prompts.php','moment-money25-questions.json','moment-self25.php','moment-self25-questions.json','moment-work25.php',
                     'moment-choice25-sales-enabled','moment-family-sales-enabled.json','moment-future25-sales-enabled','moment-love-sales-enabled','moment-men-sales-enabled.json','moment-money001-sales-enabled','moment-money25-sales-enabled','moment-self25-sales-enabled','moment-work25-sales-enabled')
           mapping={p:webroot+p for p in public}
@@ -129,9 +131,14 @@ jobs:
                   assert read(p)==data,'UPLOAD_READBACK'
               originals={};targets={}
               for path in chosen:
-                  target=home+mapping[path];targets[path]=target;live=read(target);originals[path]=live
+                  target=home+mapping[path];targets[path]=target
+                  try:live=read(target)
+                  except ftplib.error_perm as e:
+                      if path!='account-service/private/moment-dates25.php' or not str(e).startswith('550'):raise
+                      live=None
+                  originals[path]=live
                   if path in public and not path.endswith('.php'):assert http(path)==live,'PUBLIC_LIVE_MISMATCH '+path
-                  if live!=prepared[path]:
+                  if live is not None and live!=prepared[path]:
                       commits=subprocess.check_output(['git','log','--format=%H','--',path],text=True).splitlines()[1:]
                       assert any(original_at(c,path)==live for c in commits),'LIVE_SOURCE_DRIFT '+path
               pending=[p for p in chosen if originals[p]!=prepared[p]]
@@ -142,10 +149,13 @@ jobs:
               try:
                   for path in pending:
                       key=hashlib.sha256(path.encode()).hexdigest()[:12]+'-'+pathlib.PurePosixPath(path).name
-                      put(backup+'/'+key+'.bak',originals[path])
+                      if originals[path] is not None:put(backup+'/'+key+'.bak',originals[path])
                       staged[path]=targets[path]+'.stage-'+stamp
                       put(staged[path],prepared[path])
-                  for path in pending:assert read(targets[path])==originals[path],'CONCURRENT_EDIT '+path
+                  for path in pending:
+                      if originals[path] is None:
+                          assert pathlib.PurePosixPath(targets[path]).name not in f.nlst(str(pathlib.PurePosixPath(targets[path]).parent)) and targets[path] not in f.nlst(str(pathlib.PurePosixPath(targets[path]).parent)),'CONCURRENT_CREATE '+path
+                      else:assert read(targets[path])==originals[path],'CONCURRENT_EDIT '+path
                   # Private payment code first; public entry points last.
                   pending.sort(key=lambda p:(p in public,p=='index.html',p))
                   for path in pending:
@@ -157,6 +167,8 @@ jobs:
                   print('SELF_PUBLISH_VERIFIED',','.join(pending),flush=True)
               except BaseException:
                   for path in reversed(promoted):
+                      if originals[path] is None:
+                          f.delete(targets[path]);continue
                       restore=targets[path]+'.restore-'+stamp
                       put(restore,originals[path]);f.rename(restore,targets[path])
                       assert read(targets[path])==originals[path],'ROLLBACK_FAILED '+path
