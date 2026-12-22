@@ -42,7 +42,7 @@ jobs:
               target=root+'pro/index.html'
               original=read(f,target)
               assert b'id="pro-birth-date"' in original,'TARGET_MISSING'
-              marker=b'<script defer src="assets/numi-date-fields.js?v=age-date-edit-20261125"></script>'
+              marker=b'</head>'
               addition=b'<script defer src="/assets/numi-date-mask-20261206.js?v=android-date-20261221"></script>\n  '
               assert original.count(marker)==1,'PAGE_LAYOUT_CHANGED'
               if addition.strip() in original:
