@@ -26,7 +26,7 @@ jobs:
               for full in names:
                   name=full.rsplit('/',1)[-1]
                   if not (re.fullmatch(r'moment-[a-z0-9-]+(?:\.php|\.json|-enabled)',name) or name in ['core.php','club-plans.php','referral-redemptions.php','question-repeat.php','fulfillment.php']):continue
-                  b=io.BytesIO();f.retrbinary('RETR '+root+name,b)
+                  b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write)
                   (dest/name).write_bytes(b.getvalue())
               try:f.size(root+'intimacy-live-config.php');(dest/'intimacy-live-config.php').write_text('<?php return [];')
               except ftplib.error_perm:pass
