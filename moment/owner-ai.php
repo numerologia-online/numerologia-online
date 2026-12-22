@@ -61,8 +61,8 @@ try{
                     }else{
                         $personal=momWorkPeriods($birth,$iso)['day'];
                         $general=momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))));
-                        $good=[1,5,7];$bad=[4,8,9];
-                        $status=$personal===9?'bad':(in_array($personal,$good,true)&&in_array($general,$good,true)?'good':(in_array($personal,$bad,true)&&in_array($general,$bad,true)?'bad':'neutral'));
+                        $good=[1,7];$bad=[5,9];
+                        $status=in_array($personal,$good,true)&&in_array($general,$good,true)?'good':(in_array($personal,$bad,true)&&in_array($general,$bad,true)?'bad':'neutral');
                     }
                 }
                 $days[]=['day'=>(int)$d->format('j'),'weekday'=>(int)$d->format('N'),'status'=>$status];
