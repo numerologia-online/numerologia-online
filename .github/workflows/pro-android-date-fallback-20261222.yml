@@ -1,0 +1,65 @@
+name: Full report Android date fallback
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-android-date-fallback-20261222.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-school-owner-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test date formatter
+        run: node .github/scripts/test-android-date-mask.cjs
+      - name: Publish date fallback only on full report page
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,hashlib
+          def read(f,p):
+              b=io.BytesIO()
+              f.retrbinary('RETR '+p,b.write)
+              return b.getvalue()
+          def put(f,p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data))
+              if read(f,p)!=data: raise RuntimeError('READBACK_FAILED')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p()
+              home=f.pwd().rstrip('/')
+              root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+              mask=read(f,root+'assets/numi-date-mask-20261206.js')
+              assert hashlib.sha256(mask).hexdigest()==hashlib.sha256(open('assets/numi-date-mask-20261206.js','rb').read()).hexdigest(),'MASK_DIFFERS'
+              target=root+'pro/index.html'
+              original=read(f,target)
+              assert b'id="pro-birth-date"' in original,'TARGET_MISSING'
+              marker=b'<script defer src="assets/numi-date-fields.js?v=age-date-edit-20261125"></script>'
+              addition=b'<script defer src="/assets/numi-date-mask-20261206.js?v=android-date-20261221"></script>\n  '
+              assert original.count(marker)==1,'PAGE_LAYOUT_CHANGED'
+              if addition.strip() in original:
+                  print('ALREADY_INSTALLED')
+              else:
+                  updated=original.replace(marker,addition+marker,1)
+                  backup=home+'/private/numi-pro-date-android-'+os.environ['RUN_ID']+'.bak'
+                  put(f,backup,original)
+                  assert read(f,target)==original,'CONCURRENT_CHANGE'
+                  tmp=target+'.android-date-'+os.environ['RUN_ID']
+                  put(f,tmp,updated)
+                  try:
+                      f.rename(tmp,target)
+                      assert read(f,target)==updated,'VERIFY_FAILED'
+                  except BaseException:
+                      put(f,target,original)
+                      raise
+                  print('PUBLISHED_FULL_REPORT_DATE_FALLBACK')
+                  print('BACKUP',backup.rsplit('/',1)[-1])
+          PY
