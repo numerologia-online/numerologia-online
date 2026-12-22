@@ -1,0 +1,71 @@
+name: Publish full life date readiness fix
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-android-date-ready-20261222.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-school-owner-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Patch date readiness and verify primary site
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,re,urllib.request,hashlib,time
+          origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          fallback="""<script id="numi-pro-date-ready-20261222">
+          (function(){
+            if(window.numiDateFields && typeof window.numiDateFields.isAdult==='function')return;
+            function valid(b){
+              if(!b || typeof b.year!=='number' || typeof b.month!=='number' || typeof b.day!=='number' ||
+                b.year%1 || b.month%1 || b.day%1 || b.year<1900 || b.year>2099)return false;
+              var d=new Date(Date.UTC(b.year,b.month-1,b.day));
+              return d.getUTCFullYear()===b.year && d.getUTCMonth()+1===b.month && d.getUTCDate()===b.day;
+            }
+            function today(now){
+              var d=new Date((now===undefined?new Date():now).getTime()+10800000);
+              return {year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate()};
+            }
+            function key(b){return b.year*10000+b.month*100+b.day;}
+            function adult(b,now){var t=today(now);return valid(b)&&key(b)<=key({year:t.year-18,month:t.month,day:t.day});}
+            function child(b,now){return valid(b)&&key(b)<=key(today(now))&&!adult(b,now);}
+            window.numiDateFields={isAdult:adult,isChild:child};
+          })();
+          </script>"""
+          def read(f,p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(f,p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data))
+              if read(f,p)!=data:raise RuntimeError('FTP_READBACK_FAILED')
+          def public(path):
+              req=urllib.request.Request(origin+'/'+path+'?verify='+os.environ['RUN_ID'],headers={'Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=30) as r:return r.read()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/')
+              page=home+'/www/xn--c1adkkdfjbp1a4l.online/pro/index.html'
+              before=read(f,page)
+              if public('pro/index.html')!=before:raise RuntimeError('PRIMARY_SITE_MISMATCH')
+              html=before.decode('utf8')
+              if 'numi-pro-date-ready-20261222' in html:raise RuntimeError('PATCH_ALREADY_PRESENT')
+              if len(re.findall(r'<head(?:\\s[^>]*)?>',html,re.I))!=1:raise RuntimeError('HEAD_NOT_UNIQUE')
+              if 'pro-form' not in html or 'full-life-classic-20261222.js' not in html:raise RuntimeError('UNEXPECTED_REPORT_PAGE')
+              after=re.sub(r'(<head(?:\\s[^>]*)?>)',lambda m:m.group(1)+'\\n'+fallback,html,count=1,flags=re.I).encode()
+              put(f,home+'/private/numi-pro-date-ready-'+os.environ['RUN_ID']+'.bak',before)
+              if read(f,page)!=before:raise RuntimeError('CONCURRENT_CHANGE')
+              try:
+                  put(f,page,after)
+                  if public('pro/index.html')!=after:raise RuntimeError('PUBLIC_VERIFY_FAILED')
+              except BaseException:
+                  put(f,page,before);raise
+              print('PRIMARY_REPORT_DATE_READY_PUBLISHED',hashlib.sha256(after).hexdigest())
+          PY
