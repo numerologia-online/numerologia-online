@@ -39,7 +39,7 @@ jobs:
               root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
               for full in f.nlst(root):
                   name=full.rsplit('/',1)[-1]
-                  if not (re.fullmatch(r'moment-[a-z0-9-]+(?:\.php|\.json|-enabled)',name) or name in ['core.php','club-plans.php','referral-redemptions.php','question-repeat.php','fulfillment.php','wallet.php','wallet-real.php','intimacy-live.php','subscriptions.php']):continue
+                  if not (re.fullmatch(r'moment-[a-z0-9-]+(?:\.php|\.json|-enabled)',name) or name in ['core.php','club-plans.php','referral-redemptions.php','question-repeat.php','fulfillment.php','store.php','wallet.php','wallet-real.php','intimacy-live.php','subscriptions.php']):continue
                   b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write);(dest/name).write_bytes(b.getvalue())
           for name in ['moment-love-sales-enabled','intimacy-live-config.php']:
               (dest/name).unlink(missing_ok=True)
