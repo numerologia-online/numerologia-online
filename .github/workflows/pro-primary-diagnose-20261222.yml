@@ -1,0 +1,39 @@
+name: Diagnose full life on primary domain
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-primary-diagnose-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect primary report delivery
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,re,urllib.request,hashlib
+          origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              root=f.pwd().rstrip('/')+'/www/xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+              for path in ['pro/index.html','pro/full-life-classic-20261222.js','pro/pro.js','pro/numi-pro-date-age-20261207.js','assets/numi-date-fields.js']:
+                  b=io.BytesIO()
+                  try:f.retrbinary('RETR '+root+path,b.write);data=b.getvalue()
+                  except ftplib.error_perm as e:print('FTP_MISSING',path,str(e)[:3]);continue
+                  print('FTP',path,len(data),hashlib.sha256(data).hexdigest())
+                  try:
+                      req=urllib.request.Request(origin+'/'+path+'?audit=20261222',headers={'Cache-Control':'no-cache'})
+                      with urllib.request.urlopen(req,timeout=30) as r:public=r.read();print('HTTP',path,r.status,len(public),'same',public==data)
+                  except Exception as e:print('HTTP_ERROR',path,str(e))
+                  s=data.decode('utf8','replace')
+                  if path.endswith('index.html'):
+                      print('SCRIPTS',repr(re.findall(r'<script[^>]+(?:src=)[^>]*>',s)))
+                      for m in re.finditer('numiProLegacy|full-life-classic|numi-pro-date-age',s):print('LOADER',repr(s[max(0,m.start()-180):m.end()+280]))
+                  if 'date-age' in path:print('AGE',repr(s[:4000]))
+                  if path.endswith('.js'):
+                      for m in re.finditer('Не удалось проверить дату',s):print('ERROR_CONTEXT',path,repr(s[max(0,m.start()-380):m.end()+150]))
+          PY
