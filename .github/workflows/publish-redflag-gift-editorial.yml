@@ -1,9 +1,9 @@
-name: Publish Red Flag gift editorial article
+name: Publish Red Flag editorial magazine articles
 on:
   push:
     branches: [main]
     paths:
-      - 'guide/muzhchina-red-flag/voprosy/money/gift/index.html'
+      - 'guide/muzhchina-red-flag/voprosy/money/*/index.html'
       - 'guide/muzhchina-red-flag/gift-editorial.css'
       - '.github/workflows/publish-redflag-gift-editorial.yml'
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Back up, upload, read back and verify gift article and CSS
+      - name: Back up, upload, read back and verify eleven editorial articles and CSS
         env:
           REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
           REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
@@ -30,16 +30,28 @@ jobs:
           files = [
             "guide/muzhchina-red-flag/gift-editorial.css",
             "guide/muzhchina-red-flag/voprosy/money/gift/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/generosity/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/courtship/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/provider/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/words-or-deeds/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/family-load/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/resource/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/solve-or-create/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/responsibility/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/celebration/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/comic-verdict-money/index.html",
           ]
           local = {p: pathlib.Path(p).read_bytes() for p in files}
-          html = local[files[1]]
-          assert html.count(b"<h1>") == 1
-          assert b'content="index,follow"' in html
-          assert b'question=money:gift' in html
-          assert b'gift-editorial.css' in html
-          assert b'rel="canonical"' in html
-          assert b'application/ld+json' in html
-          assert b"\xd0\xa1\xd0\xbe\xd0\xb2\xd0\xbc\xd0\xb5\xd1\x81\xd1\x82\xd0\xb8\xd0\xbc\xd0\xbe\xd1\x81\xd1\x82\xd1\x8c" in html
+          for p in files[1:]:
+              html = local[p]
+              slug = p.split("/")[-2]
+              assert html.count(b"<h1>") == 1, p
+              assert b'content="index,follow"' in html, p
+              assert ("question=money:" + slug).encode() in html, p
+              assert b'gift-editorial.css' in html, p
+              assert b'rel="canonical"' in html, p
+              assert b'application/ld+json' in html, p
+              assert b'gloss-cover' in html, p
           assert len(local[files[0]]) > 3000
           ftp = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=35)
           ftp.connect("server172.hosting.reg.ru", 21)
@@ -78,7 +90,7 @@ jobs:
                       assert optional_read(root + p) == old[p], "Concurrent edit detected: " + p
                   for p in changes: put(root + p, local[p])
                   for p in files: assert read(root + p) == local[p], "FTP mismatch: " + p
-                  print("SUCCESS: Gift article and CSS published, FTP verified; backups retained")
+                  print("SUCCESS: Eleven articles and CSS published, FTP verified; backups retained")
               except BaseException:
                   for p in changes:
                       if old[p] is None:
