@@ -25,7 +25,7 @@ jobs:
               names=f.nlst(root)
               for full in names:
                   name=full.rsplit('/',1)[-1]
-                  if not (re.fullmatch(r'moment-[a-z0-9-]+(?:\.php|\.json|-enabled)',name) or name in ['core.php','club-plans.php','referral-redemptions.php','question-repeat.php','fulfillment.php']):continue
+                  if not (re.fullmatch(r'moment-[a-z0-9-]+(?:\.php|\.json|-enabled)',name) or name in ['core.php','club-plans.php','referral-redemptions.php','question-repeat.php','fulfillment.php','store.php']):continue
                   b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write)
                   (dest/name).write_bytes(b.getvalue())
               try:f.size(root+'intimacy-live-config.php');(dest/'intimacy-live-config.php').write_text('<?php return [];')
@@ -36,6 +36,7 @@ jobs:
           require 'account-service/private/core.php';
           require 'account-service/private/moment-love-paid.php';
           require_once 'account-service/private/fulfillment.php';
+          require_once 'account-service/private/store.php';
           require_once 'account-service/private/moment-home25.php';
           $catalog=json_decode(file_get_contents('moment/questions.json'),true,512,JSON_THROW_ON_ERROR);
           $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d');
@@ -49,7 +50,8 @@ jobs:
               if(!$enabled){$counts[$cat]['disabled']=($counts[$cat]['disabled']??0)+1;continue;}
               foreach([false,true] as $club){
                 $quote=naCatalogResolve($input,$club);
-                if($quote['price_kopeks']!==($club?4900:10000)||!momPaidReady($quote)||!is_string(momPaidTitle($id))||trim(momPaidTitle($id))==='')throw new Exception('QUOTE_OR_TITLE');
+                $cart=naCartResolve([$input],$club,static fn()=>false,[],'momPaidReady');
+                if(!$cart['fulfillment_ready']||$quote['price_kopeks']!==($club?4900:10000)||!momPaidReady($quote)||!is_string(momPaidTitle($id))||trim(momPaidTitle($id))==='')throw new Exception('QUOTE_OR_TITLE');
               }
               if($cat==='home'||$cat==='family'){
                 $messages=$cat==='home'?momHome25Messages($id,'1986-09-09',$today,momPaidTitle($id)):momFamilyMessages('1986-09-09','1985-01-08',$today,$id);
