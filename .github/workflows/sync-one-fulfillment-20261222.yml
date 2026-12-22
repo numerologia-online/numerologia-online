@@ -1,0 +1,55 @@
+name: Synchronize one fulfillment file
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync-one-fulfillment-20261222.yml']
+permissions:
+  contents: write
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read and prepare the production file
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,subprocess,hashlib
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p()
+              base=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              b=io.BytesIO()
+              f.retrbinary('RETR '+base+'fulfillment.php',b.write)
+              raw=b.getvalue()
+              m=io.BytesIO()
+              try: f.retrbinary('RETR '+base+'moment-dates25.php',m.write)
+              except ftplib.error_perm: raise SystemExit('CALENDAR_MODULE_NOT_INSTALLED_ON_SERVER')
+              assert b'function momDatesMaterial(' in m.getvalue(), 'CALENDAR_MODULE_NOT_READY'
+          print('LIVE_SHA256',hashlib.sha256(raw).hexdigest())
+          assert raw.startswith(b'<?php') and len(raw)<1000000
+          text=raw.decode('utf-8')
+          marker="    if($code==='moment_question'&&(((str_starts_with($resource,'moment:wedding-')"
+          assert text.count(marker)==1, 'PRODUCTION_LAYOUT_CHANGED'
+          branch="    if($code==='moment_question'&&str_starts_with($resource,'moment:dates-')){\n        require_once __DIR__.'/moment-dates25.php';\n        return momDatesMaterial($resource);\n    }\n"
+          assert 'return momDatesMaterial($resource);' not in text, 'CALENDAR_ALREADY_PRESENT'
+          path=pathlib.Path('account-service/private/fulfillment.php')
+          path.write_text(text.replace(marker,branch+marker,1),encoding='utf-8')
+          subprocess.run(['php','-l',str(path)],check=True)
+          print('PREPARED_SINGLE_FILE')
+          PY
+      - name: Commit the single aligned file
+        run: |
+          git add -- account-service/private/fulfillment.php
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='numi-source-sync' -c user.email='actions@users.noreply.github.com' commit -m 'Align fulfillment with production and add calendars'
+          git push origin HEAD:main
