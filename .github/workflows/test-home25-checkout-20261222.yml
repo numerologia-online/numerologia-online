@@ -68,7 +68,7 @@ jobs:
           $home['use_bonus']=true;$home['expected_bonus_kopeks']=2000;
           $before=naRealWalletBalance($db,$accountC);
           $result=momPaidPurchase($db,$accC,$good,$home,'home-club-fixture-0001',4900,$fakeHome);
-          assertReal($result['price_kopeks']===4900&&$result['balance_kopeks']===$before-2900,'home club purchase');
+          assertReal($result['gross_kopeks']===4900&&$result['bonus_kopeks']===2000&&$result['balance_kopeks']===$before-2900,'home club purchase');
           $again=momPaidPurchase($db,$accC,$good,$home,'home-club-fixture-0002',4900,$fakeHome);
           assertReal($again['balance_kopeks']===$result['balance_kopeks'],'home repeat no debit');
           unset($home['use_bonus'],$home['expected_bonus_kopeks']);
@@ -108,6 +108,7 @@ jobs:
           start=src.index("  foreach(['love-026'")
           end=src.index("  $balance=naRealWalletBalance",start)
           src=src[:start]+src[end:]
+          src=src.replace("$clubAnswer['price_kopeks']===4900","$clubAnswer['gross_kopeks']===4900")
           test.write_text(src.replace(anchor,anchor+extra))
           PY
           php account-service/tests/real-wallet.php
