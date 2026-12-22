@@ -810,8 +810,6 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
           [['good','Благоприятные'],['bad','Неблагоприятные'],['neutral','Допустимые']].forEach(([key,label])=>{const line=elem('span','');line.style.cssText='display:inline-flex;align-items:center;gap:5px;';const dot=elem('span','');dot.style.cssText='width:10px;height:10px;border-radius:3px;background:'+colors[key][0];line.append(dot,document.createTextNode(label));legend.append(line);});board.append(legend);result.append(board);
           const good=data.days.filter(d=>d.status==='good'), weekends=good.filter(d=>d.weekday===5||d.weekday===6);
           const summary=elem('div','');summary.style.cssText='margin-top:10px;background:#fff;border:1px solid #e4e8e2;border-radius:12px;padding:10px;font-size:13px;line-height:1.45;';
-          const label=elem('strong','','Благоприятные пятницы и субботы');label.style.color='#174c38';if(wedding)summary.append(label);
-          const dates=elem('p','',weekends.map(d=>d.day).join(', ')||'Нет в выбранном месяце');dates.style.cssText='margin:4px 0 8px;font-size:18px;font-weight:700;color:#16834c;';if(wedding)summary.append(dates);
           const all=elem('p','','Все благоприятные даты: '+(good.map(d=>d.day).join(', ')||'нет'));all.style.margin='0';summary.append(all);const counts=elem('p','','Благоприятных: '+good.length+' · Неблагоприятных: '+data.days.filter(d=>d.status==='bad').length+' · Допустимых: '+data.days.filter(d=>d.status==='neutral').length);counts.style.margin='6px 0 0';summary.append(counts);result.append(summary);
           return;
         }
