@@ -56,7 +56,7 @@ try{
                     $nums=[momWorkPeriods($birth,$iso)['day'],momWorkPeriods($other,$iso)['day'],momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))))];
                     $good=count(array_intersect($nums,[1,3,6,8]));
                     $bad=count(array_intersect($nums,[5,7,9]));
-                    $status=$good>=2?'good':($bad>=2?'bad':'neutral');
+                    $status=$good===3?'good':($bad===3?'bad':'neutral');
                 }
                 $days[]=['day'=>(int)$d->format('j'),'weekday'=>(int)$d->format('N'),'status'=>$status];
             }
