@@ -62,18 +62,14 @@ function naRedFlagPaidStatus(mixed $status): bool {
     return in_array($status,['ready','complete'],true);
 }
 function naMaterialBuild(string $code,string $resource,?string $root=null): array {
-    if($code==='moment_question'&&(str_starts_with($resource,'moment:love-')||str_starts_with($resource,'moment:wedding-'))){
+    if((naRepeatProduct($code)&&naRepeatToken($resource)!==null)||$code==='ariel_question'){
+        $snapshot=naRepeatRead($code,$resource);
+        if($snapshot===null)throw new RuntimeException('MATERIAL_NOT_READY');
+        return $snapshot;
+    }
+    if($code==='moment_question'&&(((str_starts_with($resource,'moment:wedding-')||str_starts_with($resource,'moment:love-'))||str_starts_with($resource,'moment:men-')||str_starts_with($resource,'moment:family-'))||str_starts_with($resource,'moment:money-')||str_starts_with($resource,'moment:self-')||str_starts_with($resource,'moment:future-')||str_starts_with($resource,'moment:choice-')||str_starts_with($resource,'moment:work-'))){
         require_once __DIR__.'/moment-love-paid.php';
         return momPaidMaterial($resource);
-    }
-    if($code==='moment_question'&&str_starts_with($resource,'moment:dates-')){
-        require_once __DIR__.'/moment-love-paid.php';
-        return momDatesMaterial($resource);
-    }
-    if($root===null&&$code==='redflag_question'&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',$resource)===1){
-        require_once __DIR__.'/money-editor-live.php';
-        $edited=meMaterial($resource);
-        if($edited!==null)return $edited;
     }
     if($code==='redflag_question'&&preg_match('/^redflag:(flags|infidelity):/D',$resource)===1){
         require_once __DIR__.'/flags-fidelity-live.php';
@@ -178,11 +174,12 @@ function naMaterialBuild(string $code,string $resource,?string $root=null): arra
 function naMaterialEntitlement(PDO $db,array $account,string $id): ?array {
     // Once REAL mode is selected, sandbox entitlements must not open paid content.
     $providerOnly=function_exists('naLiveWalletModeSelected')&&naLiveWalletModeSelected()
-        ?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus')":"";
+        ?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
     $q=$db->prepare("SELECT e.* FROM numi_entitlements e
         JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
         WHERE e.id=? AND e.account_id=? AND e.status='active'
           AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
+          AND (e.product_code NOT IN ('moment_question','redflag_question','yesno_question','ariel_question') OR COALESCE(e.expires_at,DATE_ADD(o.verified_at,INTERVAL 1 YEAR))>UTC_TIMESTAMP())
           AND o.status='paid' AND o.verified_at IS NOT NULL $providerOnly");
     $q->execute([$id,$account['id']]);return $q->fetch()?:null;
 }
@@ -190,7 +187,8 @@ function naMaterialServe(PDO $db,array $body): never {
     $account=naCurrent($db);if(!$account)naReply(401,['ok'=>false,'error'=>'LOGIN_REQUIRED']);
     $id=$body['entitlement_id']??null;if(!is_string($id)||!preg_match('/^[a-f0-9-]{36}$/D',$id))naReply(400,['ok'=>false,'error'=>'INVALID_ENTITLEMENT']);
     $entitlement=naMaterialEntitlement($db,$account,$id);if(!$entitlement)naReply(403,['ok'=>false,'error'=>'ACCESS_REQUIRED']);
-    try{$doc=naMaterialBuild($entitlement['product_code'],$entitlement['resource_id']);
+    try{if($entitlement['product_code']==='ariel_question'){require_once __DIR__.'/ariel-sales.php';nsSaleBackfillCurrent($db,$account);}
+        $doc=naMaterialBuild($entitlement['product_code'],$entitlement['resource_id']);
         if($entitlement['product_code']==='club_month'){
             $birth=$account['birth_date']??null;
             if(!is_string($birth)||!naCatalogDate($birth))naReply(409,['ok'=>false,'error'=>'PROFILE_BIRTH_REQUIRED']);
