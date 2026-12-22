@@ -34,11 +34,11 @@ jobs:
               beforejs=read(f,js);beforehtml=read(f,html)
               assert hashlib.sha256(beforejs).hexdigest()=='404d57555af2c6d0dba4a595d767a608e20fdaba8b040b0dfc5e1f41e8f1c825','DATE_SCRIPT_CHANGED'
               start=beforejs.find(b'    var parts = {}, values = new Intl.DateTimeFormat')
-          endmarker=b'.formatToParts(now === undefined ? new Date() : now);'
-          end=beforejs.find(endmarker,start)
-          assert start>=0 and end>=0,'DATE_FUNCTION_CHANGED'
-          old=beforejs[start:end+len(endmarker)]
-          new=b'''    var instant = now === undefined ? new Date() : now;
+              endmarker=b'.formatToParts(now === undefined ? new Date() : now);'
+              end=beforejs.find(endmarker,start)
+              assert start>=0 and end>=0,'DATE_FUNCTION_CHANGED'
+              old=beforejs[start:end+len(endmarker)]
+              new=b'''    var instant = now === undefined ? new Date() : now;
             var parts = {}, values, formatter;
             try {
               formatter = new Intl.DateTimeFormat("en-CA", {
