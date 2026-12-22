@@ -1,0 +1,43 @@
+name: Diagnose full life report on primary domain
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-primary-diagnostic-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare report files and public delivery
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,hashlib,urllib.request,re
+          def digest(b):return hashlib.sha256(b).hexdigest()[:16]
+          def read(f,p):
+              b=io.BytesIO()
+              try:f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              except ftplib.error_perm:return None
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/')
+              for domain in ['xn----8sbhhqijddjgdebdz2c2o.xn--p1ai','xn--c1adkkdfjbp1a4l.online']:
+                  root=home+'/www/'+domain+'/'
+                  for path in ['pro/index.html','pro/numi-pro-date-age-20261207.js','pro/pro.js','assets/numi-date-mask-20261206.js']:
+                      b=read(f,root+path)
+                      print(domain,path,'MISSING' if b is None else str(len(b))+' '+digest(b))
+                      if b and path.endswith('index.html'):
+                          print('SCRIPT_TAGS',re.findall(r'<script[^>]+src=["\']([^"\']+)',b.decode('utf-8','replace'))[:30])
+                      if b and 'age-' in path:print('AGE_FALLBACK',b'getUTCFullYear' in b)
+          origin='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          for path in ['/pro/','/pro/numi-pro-date-age-20261207.js']:
+              try:
+                  req=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req,timeout=30) as res:b=res.read();print('HTTP',path,res.status,digest(b))
+                  if path=='/pro/':print('HTTP_SCRIPTS',re.findall(r'<script[^>]+src=["\']([^"\']+)',b.decode('utf-8','replace'))[:30])
+                  else:print('HTTP_AGE_FALLBACK',b'getUTCFullYear' in b)
+              except Exception as e:print('HTTP_ERROR',path,type(e).__name__)
+          PY
