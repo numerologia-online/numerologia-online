@@ -34,7 +34,7 @@ jobs:
             };
             console.log('BASE_URI',d.baseURI);
             const scripts=[...d.querySelectorAll('script')].map(s=>({src:s.getAttribute('src'),type:s.type,id:s.id,inline:!s.src&&s.type!=='application/ld+json'?s.textContent:''}));
-            console.log('SCRIPTS_JSON',JSON.stringify(scripts.map(s=>[s.src,s.type,s.id,s.inline.length])));console.log('BOOTSTRAP',scripts.find(s=>s.id==='numi-pro-compat-bootstrap')?.inline);
+            console.log('SCRIPTS_JSON',JSON.stringify(scripts.map(s=>[s.src,s.type,s.id,s.inline.length])));console.log('INLINE_LOADERS',JSON.stringify(scripts.filter(s=>s.inline&&!s.id).map(s=>s.inline)));
             const form=d.querySelector('#pro-form');if(!form)throw Error('FORM_MISSING');
             let handlers=0;let add=form.addEventListener.bind(form);form.addEventListener=(t,f,o)=>{if(t==='submit')handlers++;return add(t,f,o);};
             for(const s of scripts){
