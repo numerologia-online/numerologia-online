@@ -1,0 +1,86 @@
+name: Test fate checkout in isolated database
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/test-home25-checkout-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_quote_fixture
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_quote_fixture;charset=utf8mb4"
+      NUMI_TEST_MYSQL_USER: root
+      NUMI_TEST_MYSQL_PASSWORD: test
+      NUMI_MOMENT_FIXTURE_ONLY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise deployed purchase code with synthetic funds and answers
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,re
+          dest=pathlib.Path('account-service/private')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              for full in f.nlst(root):
+                  name=full.rsplit('/',1)[-1]
+                  if not (re.fullmatch(r'moment-[a-z0-9-]+(?:\.php|\.json|-enabled)',name) or name in ['core.php','club-plans.php','referral-redemptions.php','question-repeat.php','fulfillment.php','wallet.php','wallet-real.php','intimacy-live.php','subscriptions.php']):continue
+                  b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write);(dest/name).write_bytes(b.getvalue())
+          for name in ['moment-love-sales-enabled','intimacy-live-config.php']:
+              (dest/name).unlink(missing_ok=True)
+          test=pathlib.Path('account-service/tests/real-wallet.php')
+          src=test.read_text()
+          anchor='  naRealWalletInvariant($db,$accountC);'
+          assert src.count(anchor)==1
+          extra="""
+          require_once __DIR__.'/../private/moment-home25.php';
+          $home=['product_code'=>'moment_question','question_id'=>'home-001','birth_date'=>'1988-02-14',
+            'question_date'=>(new DateTimeImmutable('today',new DateTimeZone('Europe/Moscow')))->format('Y-m-d')];
+          $today=$home['question_date'];
+          foreach(range(1,25) as $n){
+            $item=array_replace($home,['question_id'=>sprintf('home-%03d',$n)]);
+            $quote=naRealWalletQuote($db,$accC,$item,'momPaidReady');
+            assertReal($quote['ready']&&$quote['price_kopeks']===4900,'home club quote '.$n);
+            assertReal(naCatalogResolve($item,false)['price_kopeks']===10000,'home regular price '.$n);
+          }
+          $fakeHome=static function($p,$title){
+            $messages=momHome25Messages($p['id'],$p['self'],$p['date'],$title);
+            if(count($messages)!==2)throw new Exception('HOME_PROMPT');
+            return str_repeat('Синтетический ответ для проверки. ',12);
+          };
+          $before=naRealWalletBalance($db,$accountC);
+          $result=momPaidPurchase($db,$accC,$good,$home,'home-club-fixture-0001',4900,$fakeHome);
+          assertReal($result['price_kopeks']===4900&&$result['balance_kopeks']===$before-4900,'home club purchase');
+          $again=momPaidPurchase($db,$accC,$good,$home,'home-club-fixture-0002',4900,$fakeHome);
+          assertReal($again['balance_kopeks']===$result['balance_kopeks'],'home repeat no debit');
+          $top=naRealWalletTopupIntent($db,$accB,$good,500,'home-credit-fixture-0001','home@example.test');
+          $q->execute([$top['topup_id']]);$row=$q->fetch();
+          $payment=$pay;$payment['id']='live-payment-home-fixture';$payment['amount']['value']='500.00';
+          $payment['metadata']['numi_real_wallet_topup']=$top['topup_id'];
+          naRealWalletAttachVerifiedProvider($db,$row,$payment,$good);
+          $q->execute([$top['topup_id']]);$row=$q->fetch();
+          assertReal(naRealWalletApplyVerifiedPayment($db,$row,$payment,$good)==='credited','home fixture credit');
+          $before=naRealWalletBalance($db,$accountB);
+          $regular=momPaidPurchase($db,$accB,$good,$home,'home-regular-fixture-0001',10000,$fakeHome);
+          assertReal($regular['price_kopeks']===10000&&$regular['balance_kopeks']===$before-10000,'home regular purchase');
+          naRealWalletInvariant($db,$accountB);
+          echo 'HOME25_SYNTHETIC_PURCHASES_PASS';
+          """
+          test.write_text(src.replace(anchor,anchor+extra))
+          PY
+          php account-service/tests/real-wallet.php
