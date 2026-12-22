@@ -14,7 +14,7 @@ function momFamilyQuestions(): array {
       "w:bottom",
       "m:bottom",
       "s:эмоциональное_взаимодействие"
-    ],
+    ]
   },
   {
     "id": "family-002",
@@ -26,7 +26,7 @@ function momFamilyQuestions(): array {
       "wp:личный_год",
       "m:loveHeart",
       "s:притяжение"
-    ],
+    ]
   },
   {
     "id": "family-003",
@@ -38,7 +38,7 @@ function momFamilyQuestions(): array {
       "m:bottom",
       "s:конфликты",
       "wp:личный_месяц"
-    ],
+    ]
   },
   {
     "id": "family-004",
@@ -50,7 +50,7 @@ function momFamilyQuestions(): array {
       "w:moneyPoint",
       "s:конфликты",
       "m:center"
-    ],
+    ]
   },
   {
     "id": "family-005",
@@ -62,7 +62,7 @@ function momFamilyQuestions(): array {
       "s:суть_пары",
       "w:topNear",
       "m:topNear"
-    ],
+    ]
   },
   {
     "id": "family-006",
@@ -74,7 +74,7 @@ function momFamilyQuestions(): array {
       "w:left",
       "m:left",
       "s:эмоциональные_качели"
-    ],
+    ]
   },
   {
     "id": "family-007",
@@ -86,7 +86,7 @@ function momFamilyQuestions(): array {
       "w:leftNear",
       "m:bottom",
       "w:rightCore"
-    ],
+    ]
   },
   {
     "id": "family-008",
@@ -99,14 +99,20 @@ function momFamilyQuestions(): array {
       "s:суть_пары",
       "wp:личный_месяц",
       "m:loveHeart"
-    ],
+    ]
   },
   {
     "id": "family-009",
     "category": "family",
     "title": "Что сделать, чтобы наш союз был счастливым?",
     "mode": "partner",
-    "indicators": [\n      "s:суть_пары",\n      "s:притяжение",\n      "w:loveHeart",\n      "m:loveHeart",\n      "s:конфликты"\n    ],
+    "indicators": [
+      "s:суть_пары",
+      "s:притяжение",
+      "w:loveHeart",
+      "m:loveHeart",
+      "s:конфликты"
+    ]
   },
   {
     "id": "family-010",
@@ -119,7 +125,7 @@ function momFamilyQuestions(): array {
       "w:rightNear",
       "m:rightCore",
       "s:эмоциональное_взаимодействие"
-    ],
+    ]
   },
   {
     "id": "family-011",
@@ -131,7 +137,7 @@ function momFamilyQuestions(): array {
       "m:wellbeing",
       "wp:личный_год",
       "s:эмоциональное_взаимодействие"
-    ],
+    ]
   },
   {
     "id": "family-012",
@@ -143,7 +149,7 @@ function momFamilyQuestions(): array {
       "w:bottom",
       "m:leftNear",
       "w:tailFirst"
-    ],
+    ]
   },
   {
     "id": "family-013",
@@ -156,7 +162,7 @@ function momFamilyQuestions(): array {
       "m:moneyPoint",
       "wp:личный_месяц",
       "w:wellbeing"
-    ],
+    ]
   },
   {
     "id": "family-014",
@@ -168,7 +174,7 @@ function momFamilyQuestions(): array {
       "m:moneyPoint",
       "w:moneyPoint",
       "s:суть_пары"
-    ],
+    ]
   },
   {
     "id": "family-015",
@@ -180,7 +186,7 @@ function momFamilyQuestions(): array {
       "m:loveHeart",
       "s:притяжение",
       "m:leftNear"
-    ],
+    ]
   },
   {
     "id": "family-016",
@@ -192,7 +198,7 @@ function momFamilyQuestions(): array {
       "s:конфликты",
       "mp:личный_месяц",
       "s:эмоциональные_качели"
-    ],
+    ]
   },
   {
     "id": "family-017",
@@ -204,7 +210,7 @@ function momFamilyQuestions(): array {
       "w:topCore",
       "mp:личный_год",
       "w:rightNear"
-    ],
+    ]
   },
   {
     "id": "family-018",
@@ -217,7 +223,7 @@ function momFamilyQuestions(): array {
       "w:moneyPoint",
       "m:topRight",
       "s:суть_пары"
-    ],
+    ]
   },
   {
     "id": "family-019",
@@ -229,7 +235,7 @@ function momFamilyQuestions(): array {
       "m:tailSecond",
       "w:center",
       "s:суть_пары"
-    ],
+    ]
   },
   {
     "id": "family-020",
@@ -241,7 +247,7 @@ function momFamilyQuestions(): array {
       "m:tailFirst",
       "s:конфликты",
       "mp:личный_год"
-    ],
+    ]
   },
   {
     "id": "family-021",
@@ -254,7 +260,7 @@ function momFamilyQuestions(): array {
       "s:эмоциональные_качели",
       "w:wellbeing",
       "mp:личный_месяц"
-    ],
+    ]
   },
   {
     "id": "family-022",
@@ -266,7 +272,7 @@ function momFamilyQuestions(): array {
       "w:loveHeart",
       "wp:личный_месяц",
       "s:эмоциональное_взаимодействие"
-    ],
+    ]
   },
   {
     "id": "family-023",
@@ -278,7 +284,7 @@ function momFamilyQuestions(): array {
       "m:rightNear",
       "s:суть_пары",
       "mp:личный_год"
-    ],
+    ]
   },
   {
     "id": "family-024",
@@ -290,7 +296,7 @@ function momFamilyQuestions(): array {
       "w:tailSecond",
       "m:center",
       "s:конфликты"
-    ],
+    ]
   },
   {
     "id": "family-025",
@@ -303,7 +309,7 @@ function momFamilyQuestions(): array {
       "s:притяжение",
       "mp:личный_год",
       "w:center"
-    ],
+    ]
   }
 ]
 JSON;
