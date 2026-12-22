@@ -95,6 +95,16 @@ jobs:
           ] as $table)$db->exec('CREATE TABLE IF NOT EXISTS '.$table);
           """
           src=src.replace('function assertReal(',schema+'function assertReal(',1)
+          start=src.index("assertReal(!naRealWalletGate([])")
+          end=src.index("// Moment sale tests")
+          setup="""
+          $ready=static fn(array $item):bool=>true;
+          $q=$db->prepare('SELECT * FROM numi_real_wallet_topups WHERE id=?');
+          $pay=['id'=>'live-payment-fixture','test'=>false,'status'=>'succeeded','paid'=>true,
+            'amount'=>['value'=>'100.00','currency'=>'RUB'],'recipient'=>['account_id'=>'1234567'],
+            'metadata'=>[],'refunded_amount'=>['value'=>'0.00'],'receipt_registration'=>'succeeded'];
+          """
+          src=src[:start]+setup+src[end:]
           test.write_text(src.replace(anchor,anchor+extra))
           PY
           php account-service/tests/real-wallet.php
