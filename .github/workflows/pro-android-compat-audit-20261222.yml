@@ -1,0 +1,21 @@
+name: Audit full report compatibility
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-android-compat-audit-20261222.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check existing date tests
+        run: node --test tests/pro-birth-date-input.test.mjs
+      - name: Check syntax compatibility without editing site
+        run: |
+          npm exec --yes --package=esbuild@0.25.0 -- esbuild pro/pro.js --bundle --format=esm --target=chrome70 --outfile=/tmp/pro-compat-audit.js --log-level=info
+          echo COMPATIBILITY_BUILD_COMPLETED
