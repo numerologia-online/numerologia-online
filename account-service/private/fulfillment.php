@@ -66,6 +66,10 @@ function naMaterialBuild(string $code,string $resource,?string $root=null): arra
         require_once __DIR__.'/moment-love-paid.php';
         return momPaidMaterial($resource);
     }
+    if($code==='moment_question'&&str_starts_with($resource,'moment:dates-')){
+        require_once __DIR__.'/moment-love-paid.php';
+        return momDatesMaterial($resource);
+    }
     if($root===null&&$code==='redflag_question'&&preg_match('/^redflag:money:(?!comic-verdict-money:)/D',$resource)===1){
         require_once __DIR__.'/money-editor-live.php';
         $edited=meMaterial($resource);
