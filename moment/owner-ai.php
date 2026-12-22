@@ -46,17 +46,24 @@ try{
         require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-work25.php';
         $today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Samara')))->format('Y-m-d');
         if($asOf<$today||$birth>$today||($other!==null&&$other!==''&&$other>$today))omReply(400,['ok'=>false,'error'=>'INVALID_DATE']);
-        if($id==='dates-001'){
+        if(in_array($id,['dates-001','dates-002'],true)){
             $first=new DateTimeImmutable(substr($asOf,0,7).'-01',new DateTimeZone('Europe/Samara'));
             $days=[];
             for($d=$first;$d->format('Y-m')===$first->format('Y-m');$d=$d->modify('+1 day')){
                 $iso=$d->format('Y-m-d');
                 $status='past';
                 if($iso>=$today){
+                    if($id==='dates-001'){
                     $nums=[momWorkPeriods($birth,$iso)['day'],momWorkPeriods($other,$iso)['day'],momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))))];
                     $good=count(array_intersect($nums,[1,3,6,8]));
                     $bad=count(array_intersect($nums,[5,7,9]));
                     $status=$good===3?'good':($bad===3?'bad':'neutral');
+                    }else{
+                        $personal=momWorkPeriods($birth,$iso)['day'];
+                        $general=momLoveR9(array_sum(array_map('intval',str_split(str_replace('-','',$iso)))));
+                        $good=[1,5,7];$bad=[4,8,9];
+                        $status=$personal===9?'bad':(in_array($personal,$good,true)&&in_array($general,$good,true)?'good':(in_array($personal,$bad,true)&&in_array($general,$bad,true)?'bad':'neutral'));
+                    }
                 }
                 $days[]=['day'=>(int)$d->format('j'),'weekday'=>(int)$d->format('N'),'status'=>$status];
             }
