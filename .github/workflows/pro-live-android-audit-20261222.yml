@@ -16,7 +16,7 @@ jobs:
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,io,os,pathlib,re,hashlib
+          import ftplib,ssl,io,os,pathlib,re,hashlib,urllib.request,urllib.error
           names=['pro/index.html','pro/pro.js','pro/numi-pro-date-age-20261207.js','pro/compat-20261207-v1/pro/pro.js','assets/numi-date-mask-20261206.js','numerology-core.js']
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
               f.connect('server172.hosting.reg.ru',21)
@@ -29,6 +29,11 @@ jobs:
                   try:
                       f.retrbinary('RETR '+base+'pro/compat-20261207-v1/'+item,b.write)
                       print('COMPAT_DEPENDENCY',item,'present',len(b.getvalue()))
+                      try:
+                          req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/pro/compat-20261207-v1/'+item,headers={'Cache-Control':'no-cache'})
+                          with urllib.request.urlopen(req,timeout=15) as resp: print('COMPAT_HTTP',item,resp.status,resp.headers.get('Content-Type',''))
+                      except urllib.error.HTTPError as e: print('COMPAT_HTTP',item,e.code)
+                      except Exception as e: print('COMPAT_HTTP_ERROR',item,type(e).__name__)
                   except ftplib.error_perm:
                       print('COMPAT_DEPENDENCY',item,'MISSING')
               for name in names:
