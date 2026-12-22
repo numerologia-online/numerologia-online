@@ -745,8 +745,22 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     note.setAttribute('role','status');
     const birth=field('Ваша дата рождения','birth');
     const partner=q.id==='dates-001'?field('Дата рождения второго человека','partner'):null;
-    const date=field('Дата события','event');
-    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='submit';
+    const wedding=q.id==='dates-001';
+    const date=wedding?null:field('Дата события','event');
+    let month=null,year=null;
+    if(wedding){
+      const now=moscowDate().split('-').map(Number);
+      const months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+      function choice(caption,options,value){
+        const label=elem('label','moment-money-field',caption), select=elem('select','moment-money-date');
+        options.forEach(([v,t])=>{const o=elem('option','',t);o.value=String(v);select.append(o);});
+        select.value=String(value);label.append(select);form.append(label);
+        select.addEventListener('change',()=>{result.replaceChildren();note.textContent='';});return select;
+      }
+      month=choice('Месяц',months.map((m,i)=>[i+1,m]),now[1]);
+      year=choice('Год',Array.from({length:6},(_,i)=>[now[0]+i,String(now[0]+i)]),now[0]);
+    }
+    const submit=elem('button','moment-answer-retry',wedding?'Подобрать даты':'Получить ответ');submit.type='submit';
     form.append(submit,note,result);body.append(form);
     form.addEventListener('submit',async e=>{
       e.preventDefault();
@@ -755,20 +769,47 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         if(!validDate(input.value)){note.textContent='Введи корректную дату ДД.ММ.ГГГГ.';input.focus();return;}
       }
       if(isoDate(birth.value)>moscowDate()){note.textContent='Проверь дату рождения.';birth.focus();return;}
+      let eventDate;
+      if(wedding){
+        const prefix=year.value+'-'+month.value.padStart(2,'0');
+        const today=moscowDate();
+        if(prefix<today.slice(0,7)){note.textContent='Выбери текущий или будущий месяц.';return;}
+        eventDate=prefix===today.slice(0,7)?today:prefix+'-01';
+        if(isoDate(partner.value)>today){note.textContent='Проверь дату рождения второго человека.';return;}
+        month.disabled=year.disabled=true;
+      }else eventDate=isoDate(date.value);
       submit.disabled=true;fields.forEach(input=>input.disabled=true);
       note.textContent='Идёт расчёт…';result.replaceChildren();
       try{
         const response=await fetch('./owner-ai.php',{method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json','Accept':'application/json'},
           body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),
-            other_date:partner?isoDate(partner.value):null,moment:isoDate(date.value)+'T12:00'})});
+            other_date:partner?isoDate(partner.value):null,moment:eventDate+'T12:00'})});
         const data=await response.json();
         if(version!==loveRequestVersion||!body.isConnected)return;
+        if(wedding){
+          if(!response.ok||data?.ok!==true||!Array.isArray(data.days)||!data.days.length)throw Error('CALENDAR');
+          note.textContent='Только для владельца';
+          const title=elem('h3','','Благоприятные даты для свадьбы');result.append(title);
+          result.append(elem('p','',month.options[month.selectedIndex].textContent+' '+year.value));
+          const grid=elem('div','');grid.style.cssText='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%;';
+          ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(t=>{const h=elem('span','',t);h.style.cssText='text-align:center;font-size:12px;';grid.append(h);});
+          for(let i=1;i<data.days[0].weekday;i++)grid.append(elem('span',''));
+          const colors={good:['#dcecdf','#21633b'],bad:['#f8dddd','#a82e36'],neutral:['#ececec','#666'],past:['#f5f5f5','#aaa']};
+          const labels={good:'Благоприятная',bad:'Неблагоприятная',neutral:'Допустимая',past:'Прошедшая'};
+          data.days.forEach(d=>{const cell=elem('span','',String(d.day));const c=colors[d.status]||colors.neutral;cell.style.cssText='display:flex;align-items:center;justify-content:center;min-height:36px;border-radius:6px;font-size:14px;background:'+c[0]+';color:'+c[1]+';font-weight:'+(d.weekday===5||d.weekday===6?'700':'400');cell.title=labels[d.status];cell.setAttribute('aria-label',d.day+': '+labels[d.status]);grid.append(cell);});
+          result.append(grid);
+          result.append(elem('p','','🟢 Благоприятные · 🔴 Неблагоприятные · ⚪ Допустимые'));
+          const good=data.days.filter(d=>d.status==='good'), weekends=good.filter(d=>d.weekday===5||d.weekday===6);
+          result.append(elem('p','','Лучшие даты: '+(good.map(d=>d.day).join(', ')||'нет')));
+          result.append(elem('p','','Благоприятные пятницы и субботы: '+(weekends.map(d=>d.day).join(', ')||'нет')));
+          return;
+        }
         if(!response.ok||data?.ok!==true||typeof data.answer!=='string'||!data.answer.trim())throw Error('ANSWER');
         note.textContent='Только для владельца';
         renderMomentAnswer(result,q,data.answer,birth.value,date.value);
       }catch(_){if(version===loveRequestVersion&&body.isConnected)note.textContent='Не удалось получить ответ. Попробуй ещё раз.';}
-      finally{submit.disabled=false;fields.forEach(input=>input.disabled=false);}
+      finally{submit.disabled=false;fields.forEach(input=>input.disabled=false);if(wedding)month.disabled=year.disabled=false;}
     });
   }
   function renderQuestions(){
