@@ -56,11 +56,11 @@ jobs:
               ftp.storbinary("STOR " + path, io.BytesIO(data))
               assert read(path) == data, "FTP readback mismatch"
           def optional_read(path):
-    try: return read(path)
-    except ftplib.error_perm as e:
-        if str(e).startswith("550"): return None
-        raise
-old = {p: optional_read(root + p) for p in files}
+              try: return read(path)
+              except ftplib.error_perm as e:
+                  if str(e).startswith("550"): return None
+                  raise
+          old = {p: optional_read(root + p) for p in files}
           changes = [p for p in files if old[p] != local[p]]
           if not changes:
               print("Already published; FTP byte-for-byte verified")
