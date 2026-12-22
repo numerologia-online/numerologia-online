@@ -460,8 +460,8 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
     return parts.year+'-'+parts.month+'-'+parts.day;
   }
-  const homeDateIds=new Set(['home-003','home-007','home-011','home-015','home-024']);
-  const homeGroups=new Map([['home-001','Ближайшие 30 дней'],['home-005','Следующий год'],['home-004','Выбор лучшего месяца'],['home-003','Конкретная дата']]);
+  const homeDateIds=new Set();
+  const homeGroups=new Map();
   function requireHomeEventDate(q,period,date,event){
     if(q.category!=='home'||!homeDateIds.has(q.id))return false;
     if(period==='date'&&validDate(date.value)&&isoDate(date.value)>=moscowDate())return false;
@@ -532,7 +532,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const {birth,date,current,event}=moneyForm,period=moneyForm.getPeriod();
     if(!validDate(birth.value)){birth.focus();return;}
     if(requireHomeEventDate(q,period,date,event))return;
-    if(period==='date'&&!validDate(date.value)){date.focus();return;}
+    
     const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;const version=++loveRequestVersion;
     if(wasOpen)return;
     item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
@@ -540,11 +540,11 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
     submit.addEventListener('click',async()=>{
       if(version!==loveRequestVersion||submit.disabled)return;
-      const today=moscowDate(),day=period==='date'?isoDate(date.value):today;
-      if(!validDate(birth.value)||day<today){note.textContent='Проверь даты.';return;}
+      
+      if(!validDate(birth.value)){note.textContent='Проверь даты.';return;}
       submit.disabled=true;note.textContent='Готовлю ответ…';result.replaceChildren();
       try{
-        const response=await fetch('./home-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:period==='date'?day:null})});
+        const response=await fetch('./home-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:null})});
         const data=await response.json();
         if(version!==loveRequestVersion||!body.isConnected)return;
         if(!response.ok||data?.ok!==true||typeof data.answer!=='string')throw Error('ANSWER');
@@ -553,7 +553,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         // Preserve the actual scroll position while the answer is inserted;
         // anchoring to the offscreen heading previously caused downward jumps on iOS.
         const scrollTop=window.scrollY;
-        renderMomentAnswer(result,q,data.answer.trim(),birth.value,period==='date'?date.value:'Текущий период');
+        renderMomentAnswer(result,q,data.answer.trim(),birth.value,'');
         const restore=()=>{
           if(version!==loveRequestVersion||!trigger.isConnected)return;
           if(Math.abs(window.scrollY-scrollTop)>1)window.scrollTo({top:scrollTop,behavior:'instant'});
