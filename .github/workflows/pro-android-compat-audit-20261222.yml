@@ -18,5 +18,5 @@ jobs:
       - name: Check syntax compatibility without editing site
         if: always()
         run: |
-          npm exec --yes --package=esbuild@0.25.0 -- esbuild pro/pro.js --bundle --format=esm --target=chrome70 --outfile=/tmp/pro-compat-audit.js --log-level=info
+          npm exec --yes --package=esbuild@0.25.0 -- esbuild pro/pro.js --bundle --external:/* --format=esm --target=chrome70 --outfile=/tmp/pro-compat-audit.js --log-level=info
           echo COMPATIBILITY_BUILD_COMPLETED
