@@ -31,19 +31,11 @@ jobs:
               b=io.BytesIO()
               f.retrbinary('RETR '+base+'fulfillment.php',b.write)
               raw=b.getvalue()
-              m=io.BytesIO()
-              try: f.retrbinary('RETR '+base+'moment-dates25.php',m.write)
-              except ftplib.error_perm: raise SystemExit('CALENDAR_MODULE_NOT_INSTALLED_ON_SERVER')
-              assert b'function momDatesMaterial(' in m.getvalue(), 'CALENDAR_MODULE_NOT_READY'
           print('LIVE_SHA256',hashlib.sha256(raw).hexdigest())
           assert raw.startswith(b'<?php') and len(raw)<1000000
           text=raw.decode('utf-8')
-          marker="    if($code==='moment_question'&&(((str_starts_with($resource,'moment:wedding-')"
-          assert text.count(marker)==1, 'PRODUCTION_LAYOUT_CHANGED'
-          branch="    if($code==='moment_question'&&str_starts_with($resource,'moment:dates-')){\n        require_once __DIR__.'/moment-dates25.php';\n        return momDatesMaterial($resource);\n    }\n"
-          assert 'return momDatesMaterial($resource);' not in text, 'CALENDAR_ALREADY_PRESENT'
           path=pathlib.Path('account-service/private/fulfillment.php')
-          path.write_text(text.replace(marker,branch+marker,1),encoding='utf-8')
+          path.write_bytes(raw)
           subprocess.run(['php','-l',str(path)],check=True)
           print('PREPARED_SINGLE_FILE')
           PY
