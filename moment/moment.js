@@ -451,9 +451,14 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       birth.addEventListener('input',invalidate);date.addEventListener('input',()=>{if(validDate(date.value))clearDateRequired();invalidate();});
       wrap.append(label,modeTitle,modes,dateField.label,elem('div','moment-money-caption','Выберите вопрос ниже.'));
       pairWrap.after(wrap);
-      moneyForm={wrap,birth,date,current,event,getPeriod:()=>period,showDateRequired};
+      moneyForm={wrap,birth,date,current,event,modeTitle,modes,dateLabel:dateField.label,choosePeriod,getPeriod:()=>period,showDateRequired};
       choosePeriod('now');
     }
+    const fateOnly=active==='home';
+    if(fateOnly&&moneyForm.getPeriod()!=='now')moneyForm.choosePeriod('now');
+    moneyForm.modeTitle.style.display=fateOnly?'none':'';
+    moneyForm.modes.style.display=fateOnly?'none':'';
+    moneyForm.dateLabel.hidden=fateOnly||moneyForm.getPeriod()!=='date';
     moneyForm.wrap.hidden=false;
   }
   function moscowDate(){
@@ -537,7 +542,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     if(wasOpen)return;
     item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
     const result=elem('div',''),note=elem('p','moment-answer-loading','Тест владельца');
-    const submit=elem('button','moment-answer-retry','Получить ответ');submit.type='button';
+    const submit=elem('button','moment-answer-retry','Рассчитать');submit.type='button';
     submit.addEventListener('click',async()=>{
       if(version!==loveRequestVersion||submit.disabled)return;
       
