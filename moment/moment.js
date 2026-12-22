@@ -730,7 +730,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     body.replaceChildren();
     const form=elem('form','moment-pair-dates moment-money-form');
     const fields=[];
-    if(['dates-001','dates-002','dates-003','dates-004','dates-005','dates-007','dates-008','dates-009','dates-010','dates-011'].includes(q.id)){
+    if(q.id.startsWith('dates-')){
       form.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;background:transparent;border:0;box-shadow:none;';
       body.style.padding='10px';
     }
@@ -743,14 +743,14 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         input.value=formatDate(input.value);dateSelectionDraft[key]=input.value;
         result.replaceChildren();note.textContent='';
       });
-      if(['dates-001','dates-002','dates-003','dates-004','dates-005','dates-007','dates-008','dates-009','dates-010','dates-011'].includes(q.id)){label.style.cssText='grid-column:1/-1;margin:0;font-size:13px;gap:4px;';input.style.cssText='min-height:42px;height:42px;padding:8px 10px;font-size:16px;';}
+      if(q.id.startsWith('dates-')){label.style.cssText='grid-column:1/-1;margin:0;font-size:13px;gap:4px;';input.style.cssText='min-height:42px;height:42px;padding:8px 10px;font-size:16px;';}
       label.append(input);form.append(label);fields.push(input);return input;
     }
     const result=elem('div',''),note=elem('p','moment-answer-loading');
     note.setAttribute('role','status');
     const birth=field('Ваша дата рождения','birth');
     const partner=q.id==='dates-001'?field('Дата рождения второго человека','partner'):null;
-    const wedding=q.id==='dates-001', calendar=wedding||['dates-002','dates-003','dates-004','dates-005','dates-007','dates-008','dates-009','dates-010','dates-011'].includes(q.id);
+    const wedding=q.id==='dates-001', calendar=wedding||q.id.startsWith('dates-');
     const date=calendar?null:field('Дата события','event');
     let month=null,year=null;
     if(calendar){
@@ -797,7 +797,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
           if(!response.ok||data?.ok!==true||!Array.isArray(data.days)||!data.days.length)throw Error('CALENDAR');
           note.textContent='';
           const board=elem('section','');board.style.cssText='background:#fff;border:1px solid #e4e8e2;border-radius:14px;padding:12px 10px;box-shadow:0 3px 12px #163c2010;';
-          const title=elem('h3','',wedding?'Календарь свадебных дат':q.id==='dates-011'?'Календарь дат первого свидания':q.id==='dates-010'?'Календарь дат продажи квартиры или машины':q.id==='dates-009'?'Календарь дат открытия бизнеса':q.id==='dates-008'?'Календарь дат выхода на новую работу':q.id==='dates-007'?'Календарь дат собеседования':q.id==='dates-005'?'Календарь дат покупки автомобиля':q.id==='dates-004'?'Календарь дат заключения сделки':q.id==='dates-003'?'Календарь дат покупки недвижимости':'Календарь дат переезда');title.style.cssText='margin:0;text-align:center;font-size:17px;color:#174c38;';board.append(title);
+          const title=elem('h3','',wedding?'Календарь свадебных дат':q.title);title.style.cssText='margin:0;text-align:center;font-size:17px;color:#174c38;';board.append(title);
           const heading=elem('p','',month.options[month.selectedIndex].textContent+' '+year.value);heading.style.cssText='margin:5px 0 12px;text-align:center;font-size:14px;font-weight:600;';board.append(heading);
           const grid=elem('div','');grid.style.cssText='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%;';
           ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach((t,i)=>{const h=elem('span','',t);h.style.cssText='text-align:center;font-size:11px;padding:3px 0;color:'+(i===4||i===5?'#94671b;font-weight:700':'#65716a');grid.append(h);});
@@ -812,7 +812,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
           const summary=elem('div','');summary.style.cssText='margin-top:10px;background:#fff;border:1px solid #e4e8e2;border-radius:12px;padding:10px;font-size:13px;line-height:1.45;';
           const label=elem('strong','','Благоприятные пятницы и субботы');label.style.color='#174c38';if(wedding)summary.append(label);
           const dates=elem('p','',weekends.map(d=>d.day).join(', ')||'Нет в выбранном месяце');dates.style.cssText='margin:4px 0 8px;font-size:18px;font-weight:700;color:#16834c;';if(wedding)summary.append(dates);
-          const all=elem('p','','Все благоприятные даты: '+(good.map(d=>d.day).join(', ')||'нет'));all.style.margin='0';summary.append(all);result.append(summary);
+          const all=elem('p','','Все благоприятные даты: '+(good.map(d=>d.day).join(', ')||'нет'));all.style.margin='0';summary.append(all);const counts=elem('p','','Благоприятных: '+good.length+' · Неблагоприятных: '+data.days.filter(d=>d.status==='bad').length+' · Допустимых: '+data.days.filter(d=>d.status==='neutral').length);counts.style.margin='6px 0 0';summary.append(counts);result.append(summary);
           return;
         }
         if(!response.ok||data?.ok!==true||typeof data.answer!=='string'||!data.answer.trim())throw Error('ANSWER');
