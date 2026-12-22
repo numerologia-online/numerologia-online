@@ -1,0 +1,73 @@
+name: Repair full life date validator dependency
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pro-date-inline-20261222.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-school-owner-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish inline date fallback
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,urllib.request,pathlib,subprocess
+          def read(f,p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(f,p,b):
+              f.storbinary('STOR '+p,io.BytesIO(b))
+              assert read(f,p)==b,'READBACK_FAILED'
+          script="""<script id="numi-pro-date-fallback">
+          (function(){
+            function valid(b){
+              if(!b||typeof b.year!=="number"||typeof b.month!=="number"||typeof b.day!=="number")return false;
+              if(b.year%1||b.month%1||b.day%1||b.year<1900||b.year>2099)return false;
+              var d=new Date(Date.UTC(b.year,b.month-1,b.day));
+              return d.getUTCFullYear()===b.year&&d.getUTCMonth()+1===b.month&&d.getUTCDate()===b.day;
+            }
+            function adult(b,now){
+              if(!valid(b))return false;
+              var t=new Date((now===undefined?new Date():now).getTime()+10800000);
+              var cutoff=(t.getUTCFullYear()-18)*10000+(t.getUTCMonth()+1)*100+t.getUTCDate();
+              return b.year*10000+b.month*100+b.day<=cutoff;
+            }
+            if(!window.numiDateFields||typeof window.numiDateFields.isAdult!=="function"){
+              window.numiDateFields={isAdult:adult,isChild:function(b,now){
+                if(!valid(b))return false;
+                var t=new Date((now===undefined?new Date():now).getTime()+10800000);
+                return b.year*10000+b.month*100+b.day<=t.getUTCFullYear()*10000+(t.getUTCMonth()+1)*100+t.getUTCDate()&&!adult(b,now);
+              }};
+            }
+          })();
+          </script>
+          """
+          js=script.split('>',1)[1].rsplit('</script>',1)[0]
+          pathlib.Path('/tmp/check.cjs').write_text("const assert=require('assert');global.window={};"+js+";assert(window.numiDateFields.isAdult({year:1981,month:1,day:8}));assert(!window.numiDateFields.isAdult({year:1981,month:2,day:31}));assert(!window.numiDateFields.isAdult({year:2009,month:1,day:1},new Date('2026-12-22T12:00:00Z')));")
+          subprocess.run(['node','/tmp/check.cjs'],check=True)
+          def public():
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/pro/?verify='+os.environ['RUN_ID'],headers={'Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=30) as r:return r.read()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/');page=home+'/www/xn--c1adkkdfjbp1a4l.online/pro/index.html'
+              before=read(f,page);assert public()==before,'PUBLIC_MISMATCH'
+              text=before.decode();marker='<script defer src="/pro/numi-pro-date-age-20261207.js'
+              assert text.count(marker)==1 and 'numi-pro-date-fallback' not in text,'PAGE_CHANGED'
+              after=text.replace(marker,script+marker,1).encode()
+              put(f,home+'/private/numi-pro-date-inline-'+os.environ['RUN_ID']+'.bak',before)
+              assert read(f,page)==before,'CONCURRENT_CHANGE'
+              try:
+                  put(f,page,after)
+                  assert public()==after,'PUBLIC_VERIFY_FAILED'
+              except BaseException:
+                  put(f,page,before);raise
+              print('DATE_FALLBACK_PUBLISHED_VERIFIED')
+          PY
