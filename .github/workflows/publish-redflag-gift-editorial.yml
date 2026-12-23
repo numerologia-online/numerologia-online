@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'guide/muzhchina-red-flag/voprosy/money/*/index.html'
+      - 'guide/muzhchina-red-flag/voprosy/index.html'
+      - 'guide/muzhchina-red-flag/journal/index.html'
       - 'guide/muzhchina-red-flag/gift-editorial.css'
       - '.github/workflows/publish-redflag-gift-editorial.yml'
   workflow_dispatch:
@@ -30,6 +32,8 @@ jobs:
           files = [
             "guide/muzhchina-red-flag/gift-editorial.css",
             "guide/muzhchina-red-flag/voprosy/money/gift/index.html",
+            "guide/muzhchina-red-flag/voprosy/index.html",
+            "guide/muzhchina-red-flag/journal/index.html",
             "guide/muzhchina-red-flag/voprosy/money/generosity/index.html",
             "guide/muzhchina-red-flag/voprosy/money/courtship/index.html",
             "guide/muzhchina-red-flag/voprosy/money/provider/index.html",
@@ -47,11 +51,13 @@ jobs:
               slug = p.split("/")[-2]
               assert html.count(b"<h1>") == 1, p
               assert b'content="index,follow"' in html, p
-              assert ("question=money:" + slug).encode() in html, p
-              assert b'gift-editorial.css' in html, p
               assert b'rel="canonical"' in html, p
               assert b'application/ld+json' in html, p
-              assert b'gloss-cover' in html, p
+              assert not any(term in html.lower() for term in [b"not scientific", b"not proven"]), p
+              if "/money/" in p:
+                  assert ("question=money:" + slug).encode() in html, p
+                  assert b'gift-editorial.css' in html, p
+                  assert b'gloss-cover' in html, p
           assert len(local[files[0]]) > 3000
           ftp = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=35)
           ftp.connect("server172.hosting.reg.ru", 21)
