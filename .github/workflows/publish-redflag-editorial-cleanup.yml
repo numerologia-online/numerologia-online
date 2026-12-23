@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: reg-ru-manual-publication
+  group: redflag-editorial-cleanup-publication
   cancel-in-progress: false
 jobs:
   publish:
@@ -142,6 +142,17 @@ jobs:
               except ftplib.error_perm as e:
                   if str(e).startswith("550"): return None
                   raise
+          def ensure_parent(path):
+              parent = path.rsplit('/', 1)[0]
+              current = ''
+              for part in parent.strip('/').split('/'):
+                  current += '/' + part
+                  try: ftp.cwd(current)
+                  except ftplib.error_perm:
+                      ftp.mkd(current)
+                      ftp.cwd(current)
+              ftp.cwd(home)
+          for p in files: ensure_parent(root + p)
           old = {p: optional_read(root + p) for p in files}
           changes = [p for p in files if old[p] != local[p]]
           if not changes:
