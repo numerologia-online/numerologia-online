@@ -1,0 +1,182 @@
+name: Publish Red Flag editorial privacy cleanup
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-redflag-editorial-cleanup.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Back up, upload and verify edited editorial pages
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib, io, os, pathlib, ssl, hashlib, time, urllib.request
+          files = [
+            "guide/muzhchina-red-flag/voprosy/money/words-or-deeds/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/solve-or-create/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/generosity/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/family-load/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/courtship/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/provider/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/gift/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/resource/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/comic-verdict-money/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/adult-partner/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/romance/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/relationship-or-comfort/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/responsibility/index.html",
+            "guide/muzhchina-red-flag/voprosy/money/celebration/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/near-him/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/first-step/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/say-no/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/relationship-format/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/care-or-control/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/love-or-attention/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/family-or-triangle/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/hard-moment/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/hero/index.html",
+            "guide/muzhchina-red-flag/voprosy/love/honest-or-disappear/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/jealousy/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/abuse-signal/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/argument/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/apology/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/weak-place/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/support-or-cause/index.html",
+            "guide/muzhchina-red-flag/voprosy/flags/calm-or-swings/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/faithful/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/ex/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/flirt/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/options/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/physical-or-emotional/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/secrecy/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/temptation/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/trust/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/return/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/her-pleasure/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/boundaries/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/fire/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/pace/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/desire-talk/index.html",
+            "guide/muzhchina-red-flag/voprosy/infidelity/after-mistake/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/closeness/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/tenderness/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/independent/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/children/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/after/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/compatibility/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/plans/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/vacation/index.html",
+            "guide/muzhchina-red-flag/voprosy/intimacy/initiative/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/household/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/care/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/love-language/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/accept-love/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/conflict/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/money-at-home/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/home/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/how-to-talk/index.html",
+            "guide/muzhchina-red-flag/voprosy/family/roles/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/show-love/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/hurt/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/compliment/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/ask/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/criticism/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/conflict-style/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/final/index.html",
+            "guide/muzhchina-red-flag/voprosy/language/distance/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/best-side/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/weak-point/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/worth-it/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/his-need/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/check/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/main-advice/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/format/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/beauty-and-flag/index.html",
+            "guide/muzhchina-red-flag/voprosy/verdict/bottom-line/index.html",
+            "guide/muzhchina-red-flag/index.html",
+            "guide/muzhchina-red-flag/voprosy/index.html",
+            "guide/muzhchina-red-flag/journal/index.html"
+          ]
+          local = {p: pathlib.Path(p).read_bytes() for p in files}
+          for p in files:
+              html = local[p]
+              slug = p.split("/")[-2]
+              assert html.count(b"<h1>") == 1, p
+              assert b'content="index,follow"' in html, p
+              assert b'rel="canonical"' in html, p
+              assert b'application/ld+json' in html, p
+              assert not any(term in html.decode() for term in ['В основе авторской трактовки сочетание дня и месяца рождения', 'Трактовка символическая, она не доказывает']), p
+              if "/money/" in p:
+                  assert ("question=money:" + slug).encode() in html, p
+                  assert b'gift-editorial.css' in html, p
+                  assert b'gloss-cover' in html, p
+          ftp = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=35)
+          ftp.connect("server172.hosting.reg.ru", 21)
+          ftp.login(os.environ["REG_FTP_USER"], os.environ["REG_FTP_PASSWORD"])
+          ftp.prot_p()
+          home = ftp.pwd().rstrip("/")
+          root = home + "/www/xn--c1adkkdfjbp1a4l.online/"
+          def read(path):
+              b = io.BytesIO()
+              ftp.retrbinary("RETR " + path, b.write)
+              return b.getvalue()
+          def put(path, data):
+              ftp.storbinary("STOR " + path, io.BytesIO(data))
+              assert read(path) == data, "FTP readback mismatch"
+          def optional_read(path):
+              try: return read(path)
+              except ftplib.error_perm as e:
+                  if str(e).startswith("550"): return None
+                  raise
+          old = {p: optional_read(root + p) for p in files}
+          changes = [p for p in files if old[p] != local[p]]
+          if not changes:
+              print("Already published; FTP byte-for-byte verified")
+          else:
+              backup_dir = home + "/site-safeguard-backups"
+              try: ftp.mkd(backup_dir)
+              except ftplib.error_perm: ftp.cwd(backup_dir); ftp.cwd(home)
+              stamp = str(time.time_ns())
+              for p in changes:
+                  if old[p] is None: continue
+                  name = p.replace("/", "__")
+                  backup = backup_dir + "/" + stamp + "-" + hashlib.sha256(old[p]).hexdigest()[:12] + "-" + name
+                  put(backup, old[p])
+              try:
+                  for p in changes:
+                      assert optional_read(root + p) == old[p], "Concurrent edit detected: " + p
+                  for p in changes: put(root + p, local[p])
+                  for p in files: assert read(root + p) == local[p], "FTP mismatch: " + p
+                  print("SUCCESS: Edited pages published, FTP verified; backups retained")
+              except BaseException:
+                  for p in changes:
+                      if old[p] is None:
+                          try: ftp.delete(root + p)
+                          except ftplib.error_perm: pass
+                      else: put(root + p, old[p])
+                  print("ROLLBACK: Previous versions restored")
+                  raise
+          ftp.quit()
+          for p in files:
+              url = "https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/" + p + "?publish_check=" + os.environ.get("GITHUB_SHA","")[:12]
+              req = urllib.request.Request(url, headers={"Cache-Control":"no-cache","User-Agent":"Mozilla/5.0 (compatible; SEO-Publication-Check/1.0)"})
+              with urllib.request.urlopen(req, timeout=35) as res:
+                  data = res.read()
+                  assert res.status == 200 and data == local[p], "Public version differs: " + p
+                  assert "noindex" not in res.headers.get("X-Robots-Tag", "").lower(), "Index blocked"
+              print("PUBLIC VERIFIED:", p)
+          PY
