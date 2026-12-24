@@ -13,13 +13,13 @@ function naStoreEnabled(array $config): bool {
         && is_string($config['secret_key']??null) && str_starts_with($config['secret_key'],'test_')
         && preg_match('/^[0-9]+$/D',(string)($config['shop_id']??''))===1;
 }
-function naCartResolve(array $inputs,bool $club,callable $owns,array $ready=[],?callable $readyCheck=null,?int $clubQuestionPriceKopeks=null): array {
+function naCartResolve(array $inputs,bool $club,callable $owns,array $ready=[],?callable $readyCheck=null): array {
     if (!array_is_list($inputs) || count($inputs)<1 || count($inputs)>20)
         throw new InvalidArgumentException('INVALID_CART');
     $items=[];$seen=[];$total=0;$hasClub=false;$blocked=false;
     foreach ($inputs as $input) {
         if (!is_array($input)) throw new InvalidArgumentException('INVALID_CART_ITEM');
-        $quote=naCatalogResolve($input,$club,$clubQuestionPriceKopeks);
+        $quote=naCatalogResolve($input,$club);
         $key=$quote['product_code'].'|'.$quote['resource_id'];
         if (isset($seen[$key])) throw new InvalidArgumentException('DUPLICATE_CART_ITEM');
         $seen[$key]=true;
