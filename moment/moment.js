@@ -93,7 +93,7 @@
       const button=group.querySelector('.category');
       if(!state||!button)continue;
       const count=group.querySelector('.category-count');
-    const openCount=moneyTest?25:group.dataset.category==='money'?(money25Sales?25:moneySales?1:0):group.dataset.category==='men'?menSaleIds.size:group.dataset.category==='family'?familySaleIds.size:available?25:0;
+    const openCount=moneyTest?25:group.dataset.category==='yesno'?(year2027Sales?3:0):group.dataset.category==='money'?(money25Sales?25:moneySales?1:0):group.dataset.category==='men'?menSaleIds.size:group.dataset.category==='family'?familySaleIds.size:available?25:0;
     state.textContent=openCount?'Доступно '+openCount+(openCount===1?' вопрос':' вопросов'):pending?'Проверяем':salesCheckFailed&&['love','money','self','future','home'].includes(group.dataset.category)?'Повторить проверку':'В разработке';
     if(count)count.style.display=openCount?'none':'';
     
@@ -147,7 +147,7 @@
   function filtered(){
     const query=norm(search.value),words=query.split(" ").filter(Boolean);
     return catalog.questions.filter(q=>{
-      if(q.category==='yesno'&&!ownerMode&&(!year2027Sales||!['yesno-001','yesno-002','yesno-003'].includes(q.id)))return false;
+      
       if(active!=="all"&&active!==q.category)return false;
       if(!words.length)return true;
       const c=catalog.categories.find(c=>c.id===q.category);
@@ -918,7 +918,12 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         const status=b.querySelector('.moment-question-chevron');
         if(status){status.textContent='В разработке';status.classList.add('men-question-development');}
       }
-      if((ownerMode||year2027Sales)&&['yesno-001','yesno-002','yesno-003'].includes(q.id)){
+      if(q.category==='yesno'&&(!['yesno-001','yesno-002','yesno-003'].includes(q.id)||(!ownerMode&&!year2027Sales))){
+        b.disabled=true;b.classList.add('men-question-closed');
+        const status=b.querySelector('.moment-question-chevron');
+        if(status){status.textContent='В разработке';status.classList.add('men-question-development');}
+        list.append(b);
+      }else if((ownerMode||year2027Sales)&&['yesno-001','yesno-002','yesno-003'].includes(q.id)){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
