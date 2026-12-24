@@ -918,7 +918,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         const status=b.querySelector('.moment-question-chevron');
         if(status){status.textContent='В разработке';status.classList.add('men-question-development');}
       }
-      if(ownerMode&&q.id==='yesno-001'){
+      if(ownerMode&&['yesno-001','yesno-002','yesno-003'].includes(q.id)){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
