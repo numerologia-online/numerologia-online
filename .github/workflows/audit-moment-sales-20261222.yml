@@ -45,7 +45,7 @@ jobs:
             if($q['category']==='yesno')continue;
             $id=$q['id'];$cat=$q['category'];
             try{
-              $input=['product_code'=>'moment_question','question_id'=>$id,'birth_date'=>'1986-09-09','other_date'=>'1985-01-08','question_date'=>$today];
+              $input=['product_code'=>'moment_question','question_id'=>$id,'birth_date'=>'1986-09-09','other_date'=>'1985-01-08','question_date'=>($cat==='yesno'?'2027-01-01':$today)];
               $resource=momPaidResolve($input);$enabled=momPaidResourceEnabled($resource);
               if(!$enabled){$counts[$cat]['disabled']=($counts[$cat]['disabled']??0)+1;continue;}
               foreach([false,true] as $club){
