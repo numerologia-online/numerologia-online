@@ -79,12 +79,12 @@
   let menSaleIds=new Set();
   let familySaleIds=new Set();
   let friends25Sales=false;
-  let dates25Sales=false;
+  let dates25Sales=false,year2027Sales=false;
   let choice25Sales=false;
   let work25Sales=false;
   function updateTopicLabels(){
     for(const group of grid.querySelectorAll('.moment-topic-group')){
-      const available=(group.dataset.category==='dates'&&dates25Sales)||(group.dataset.category==='friends'&&friends25Sales)||((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='home'&&home25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
+      const available=(group.dataset.category==='yesno'&&year2027Sales)||(group.dataset.category==='dates'&&dates25Sales)||(group.dataset.category==='friends'&&friends25Sales)||((group.dataset.category==='love'&&loveSales)||(group.dataset.category==='money'&&moneySales)||(group.dataset.category==='self'&&self25Sales)||(group.dataset.category==='future'&&future25Sales)||(group.dataset.category==='home'&&home25Sales)||(group.dataset.category==='choice'&&choice25Sales)||(group.dataset.category==='work'&&work25Sales))||(group.dataset.category==='men'&&menSaleIds.size>0)||(group.dataset.category==='family'&&familySaleIds.size>0);
       const pending=['love','money','self','future','home','men','family','friends','work','choice','dates'].includes(group.dataset.category)&&!salesChecked;
       const moneyTest=ownerMode&&group.dataset.category==='money';
       group.classList.toggle('is-available',available);
@@ -106,7 +106,7 @@
     explore.append(panel);
     grid.replaceChildren();
     catalog.categories.forEach(cat=>{
-      if(cat.id==='yesno'&&!ownerMode)return;
+      if(cat.id==='yesno'&&!ownerMode&&!year2027Sales)return;
       const expanded=active===cat.id;
       const group=elem("div","moment-topic-group"+(expanded?" is-open":""));
       const button=elem("button","category"+(expanded?" active":""));
@@ -127,7 +127,7 @@
     updateTopicLabels();
   }
   function selectTopic(id,fromClick=false){
-    if(id==='yesno'&&!ownerMode)return;
+    if(id==='yesno'&&!ownerMode&&!year2027Sales)return;
     if(id!==null&&!catalog.categories.some(cat=>cat.id===id))return;
     const previous=active;
     active=id;
@@ -147,7 +147,7 @@
   function filtered(){
     const query=norm(search.value),words=query.split(" ").filter(Boolean);
     return catalog.questions.filter(q=>{
-      if(q.category==='yesno'&&!ownerMode)return false;
+      if(q.category==='yesno'&&!ownerMode)return year2027Sales&&['yesno-001','yesno-002','yesno-003'].includes(q.id);
       if(active!=="all"&&active!==q.category)return false;
       if(!words.length)return true;
       const c=catalog.categories.find(c=>c.id===q.category);
@@ -380,7 +380,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
   }
   let moneyForm=null;
   function showMoneyEntry(){
-    if(!((active==='yesno'&&ownerMode)||(active==='money'&&(ownerMode||moneySales))||(active==='self'&&(ownerMode||self25Sales))||(active==='future'&&(ownerMode||future25Sales))||(active==='home'&&(ownerMode||home25Sales))||(active==='choice'&&(ownerMode||choice25Sales))||(active==='work'&&(ownerMode||work25Sales)))){
+    if(!((active==='yesno'&&(ownerMode||year2027Sales))||(active==='money'&&(ownerMode||moneySales))||(active==='self'&&(ownerMode||self25Sales))||(active==='future'&&(ownerMode||future25Sales))||(active==='home'&&(ownerMode||home25Sales))||(active==='choice'&&(ownerMode||choice25Sales))||(active==='work'&&(ownerMode||work25Sales)))){
       if(moneyForm)moneyForm.wrap.hidden=true;
       return;
     }
@@ -476,7 +476,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     event.click();moneyForm.showDateRequired();date.focus({preventScroll:true});return true;
   }
   async function toggleMoneySale(q,item,body,trigger){
-    if(ownerMode||!moneyForm||!(q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='home'?home25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
+    if(ownerMode||!moneyForm||!(q.category==='yesno'?year2027Sales:q.category==='work'?work25Sales:q.category==='choice'?choice25Sales:q.category==='future'?future25Sales:q.category==='home'?home25Sales:q.category==='self'?self25Sales:q.id==='money-001'?moneySales:money25Sales))return;
     const {birth,date,event}=moneyForm,period=moneyForm.getPeriod(),today=moscowDate();
     if(requireHomeEventDate(q,period,date,event))return;
     if(q.category==='work'&&['work-002','work-011','work-020'].includes(q.id)&&period!=='date'){
@@ -490,7 +490,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
     const self=birth.value,asOf=period==='date'?isoDate(date.value):today;
     const slot=elem('div','moment-paid-purchase');body.append(slot);
     
-    const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),question_date:asOf};
+    const itemForSale={product_code:'moment_question',question_id:q.id,birth_date:isoDate(self),question_date:q.category==='yesno'?'2027-01-01':asOf};
     if(q.category==='choice')itemForSale.period_mode=period==='date'?'date':'current';
     try{
       const {showInlinePurchase}=await import(walletClientUrl);
@@ -499,7 +499,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         if(version!==loveRequestVersion||!slot.isConnected)return;
         const answer=material.sections.flatMap(s=>s.paragraphs||[]).join('\n\n');
         if(!answer.trim()){slot.replaceChildren(elem('p','moment-answer-error','Ответ сохранён. Открой его в личном кабинете.'));return;}
-        renderMomentAnswer(body,q,answer,self,asOf.split('-').reverse().join('.'),entitlement);
+        renderMomentAnswer(body,q,answer,self,q.category==='yesno'?'':asOf.split('-').reverse().join('.'),entitlement);
       });
     }catch(_){if(version===loveRequestVersion&&slot.isConnected)slot.replaceChildren(elem('p','moment-answer-error','Не удалось открыть покупку. Попробуй ещё раз.'));}
   }
@@ -918,11 +918,11 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         const status=b.querySelector('.moment-question-chevron');
         if(status){status.textContent='В разработке';status.classList.add('men-question-development');}
       }
-      if(ownerMode&&['yesno-001','yesno-002','yesno-003'].includes(q.id)){
+      if((ownerMode||year2027Sales)&&['yesno-001','yesno-002','yesno-003'].includes(q.id)){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
-        b.addEventListener('click',()=>toggleDebt2027Owner(q,item,body,b));
+        b.addEventListener('click',()=>{if(ownerMode)toggleDebt2027Owner(q,item,body,b);else void toggleMoneySale(q,item,body,b);});
         item.append(b,body);list.append(item);
       }else if(q.category==='dates'&&q.mode==='event'){
         const item=elem('div','moment-inline-item');
@@ -1084,6 +1084,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       money25Sales=status?.ok===true&&status?.money25===true;
       self25Sales=status?.ok===true&&status?.self25===true;
       future25Sales=status?.ok===true&&status?.future25===true;
+      year2027Sales=status?.ok===true&&status?.year2027===true;
       home25Sales=status?.ok===true&&status?.home25===true;
       dates25Sales=status?.ok===true&&status?.dates25===true;
       if(status?.ok!==true)throw Error('CATALOG_STATUS');
@@ -1095,7 +1096,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       menSaleIds=new Set();
       familySaleIds=new Set();
       choice25Sales=false;
-      work25Sales=false;home25Sales=false;dates25Sales=false;
+      year2027Sales=false;work25Sales=false;home25Sales=false;dates25Sales=false;
       catalogNotice('Не удалось проверить доступ к ответам. Нажми «Повторить загрузку».');
     }
     finally{
