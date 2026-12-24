@@ -30,6 +30,6 @@ try{
         CURLOPT_POSTFIELDS=>json_encode(['chat_id'=>(string)$ids[0],'text'=>$text,'disable_web_page_preview'=>true],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
     $response=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
     $result=is_string($response)?json_decode($response,true):null;
-    if($status!==200||($result['ok']??false)!==true)naReply(503,['ok'=>false,'error'=>'TELEGRAM_SEND_FAILED']);
+    if($status!==200||($result['ok']??false)!==true){$code=(int)($result['error_code']??$status);naReply(503,['ok'=>false,'error'=>'TELEGRAM_SEND_FAILED','telegram_error_code'=>$code]);}
     naReply(200,['ok'=>true]);
 }catch(Throwable $e){error_log('MOMENT_PAID_SAVE:'.get_class($e));naReply(503,['ok'=>false,'error'=>'TELEGRAM_SEND_FAILED']);}
