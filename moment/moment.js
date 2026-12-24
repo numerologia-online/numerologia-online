@@ -1103,8 +1103,8 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       salesChecked=true;
       const note=document.querySelector('.moment-preview-status');
       if(catalog){
-        updateTopicLabels();
-        if(['love','money','self','future','home','friends','dates'].includes(active)&&!panel.hidden)renderQuestions();
+        renderCategories();updateTopicLabels();
+        if(['yesno','love','money','self','future','home','friends','dates'].includes(active)&&!panel.hidden)renderQuestions();
       }
     }
   }
