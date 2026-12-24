@@ -14,7 +14,7 @@ try{
     if(!$e||$e['product_code']!=='moment_question'||!($p=momPaidParse($e['resource_id'])))naReply(403,['ok'=>false,'error'=>'ACCESS_REQUIRED']);
     $material=momPaidMaterial($e['resource_id']);
     $format=static fn(string $d):string=>implode('.',array_reverse(explode('-',$d)));
-    $subject=(str_starts_with($p['id'],'money-')||str_starts_with($p['id'],'self-')||str_starts_with($p['id'],'future-')||str_starts_with($p['id'],'choice-')||str_starts_with($p['id'],'work-'))?"\nПериод: ".$format($p['date']):"\nЕго дата: ".$format($p['other']);
+    $subject=mom2027Id($p['id'])?"\nГод: 2027":(str_starts_with($p['id'],'money-')||str_starts_with($p['id'],'self-')||str_starts_with($p['id'],'future-')||str_starts_with($p['id'],'choice-')||str_starts_with($p['id'],'work-'))?"\nПериод: ".$format($p['date']):"\nЕго дата: ".$format($p['other']);
     $text="✨ 300 вопросов обо всём\nВопрос: ".$material['title']."\nТвоя дата: ".$format($p['self']).$subject."\n\n"
       .implode("\n\n",$material['sections'][0]['paragraphs'])."\n\nНумерология онлайн\nhttps://нумерология-онлайн.рф/moment/";
     if(mb_strlen($text)>3800)naReply(409,['ok'=>false,'error'=>'INVALID_REPORT']);
