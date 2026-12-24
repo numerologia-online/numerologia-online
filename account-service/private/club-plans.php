@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Canonical server-side Club tariff policy, in integer kopeks. */
 function naClubPlans(): array {
     return [
-        'day'=>['id'=>'day','price_kopeks'=>100,'bonus_kopeks'=>0,'period'=>'day','recurring'=>false],
+        'day'=>['id'=>'day','price_kopeks'=>2900,'bonus_kopeks'=>0,'period'=>'day','recurring'=>false],
         'month'=>['id'=>'month','price_kopeks'=>49000,'bonus_kopeks'=>49000,'period'=>'month','recurring'=>true],
         'max'=>['id'=>'max','price_kopeks'=>99000,'bonus_kopeks'=>200000,'period'=>'month','recurring'=>true],
     ];
