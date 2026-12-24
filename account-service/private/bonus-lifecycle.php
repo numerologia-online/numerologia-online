@@ -27,7 +27,7 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
             JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
             WHERE e.account_id=? AND e.product_code='club_month' AND e.status='active'
             AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL
-            AND o.currency='RUB' AND o.amount_kopeks IN (100,49000,99000)
+            AND o.currency='RUB' AND o.amount_kopeks IN (100,2900,49000,99000)
             AND o.provider IN ('real_wallet','real_subscription')");
         $q->execute([$account]);$expiry=$q->fetchColumn()?:null;
         $first=null;
@@ -44,11 +44,31 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
         $q->execute([$account]);$burned=(int)($q->fetchColumn()?:0);
         $raw=nrRawRedemptionBalance($db,$account);
         $balance=max(0,$raw-$burned);
+        $dailyLimit=null;$dailyUsed=0;
+        $q=$db->prepare("SELECT o.verified_at,e.expires_at FROM numi_entitlements e
+            JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
+            WHERE e.account_id=? AND e.product_code='club_month' AND e.status='active'
+              AND e.expires_at>? AND o.product_code='club_month' AND o.status='paid'
+              AND o.verified_at IS NOT NULL AND o.currency='RUB'
+              AND o.amount_kopeks IN (100,2900)
+              AND o.provider IN ('real_wallet','real_subscription')
+            ORDER BY e.expires_at DESC,o.verified_at DESC LIMIT 1");
+        $q->execute([$account,$now->format('Y-m-d H:i:s')]);$dayPlan=$q->fetch(PDO::FETCH_ASSOC);
+        if($dayPlan){
+            $dailyLimit=20000;
+            $q=$db->prepare("SELECT COALESCE(SUM(d.bonus_kopeks),0)
+                FROM numi_referral_redemptions d
+                JOIN numi_orders ro ON ro.id=d.order_id AND ro.account_id=d.account_id
+                WHERE d.account_id=? AND d.created_at>=? AND d.created_at<?
+                  AND ro.status IN ('pending','paid')");
+            $q->execute([$account,$dayPlan['verified_at'],$dayPlan['expires_at']]);
+            $dailyUsed=(int)$q->fetchColumn();
+        }
         $held=false;
         if($window['expired'] && $balance>0){
             if($expiry!==null){
                 $q=$db->prepare("SELECT 1 FROM numi_orders WHERE account_id=? AND product_code='club_month'
-                    AND provider='real_subscription' AND status='pending' AND amount_kopeks IN (100,49000,99000)
+                    AND provider='real_subscription' AND status='pending' AND amount_kopeks IN (100,2900,49000,99000)
                     AND created_at<? AND (? IS NULL OR id<>?) LIMIT 1");
                 $q->execute([$account,$window['deadline'],$settlingOrder,$settlingOrder]);$held=(bool)$q->fetchColumn();
             }
@@ -60,8 +80,11 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
                 $balance=0;
             }
         }
+        $available=$window['active']?$balance:0;
+        if($dailyLimit!==null)$available=min($available,max(0,$dailyLimit-$dailyUsed));
         $result=['active'=>$window['active'],'balance_kopeks'=>$balance,
-            'available_kopeks'=>$window['active']?$balance:0,
+            'available_kopeks'=>$available,'daily_bonus_limit_kopeks'=>$dailyLimit,
+            'daily_bonus_used_kopeks'=>$dailyUsed,
             'deadline'=>$window['active']?null:$window['deadline'],
             'server_now'=>$now->format('Y-m-d H:i:s'),'seconds_remaining'=>$window['active']?0:$window['seconds'],
             'payment_pending'=>$held];
