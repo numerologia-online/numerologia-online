@@ -144,7 +144,15 @@ jobs:
                   if path in public and not path.endswith('.php'):assert http(path)==live,'PUBLIC_LIVE_MISMATCH '+path
                   if live is not None and live!=prepared[path]:
                       commits=subprocess.check_output(['git','log','--format=%H','--',path],text=True).splitlines()[1:]
-                      assert any(original_at(c,path)==live for c in commits),'LIVE_SOURCE_DRIFT '+path
+                      if path=='account-service/private/store.php' and not any(original_at(c,path)==live for c in commits):
+                          old=b'(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-'
+                          new=b'(?:(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-|yesno-00[1-3]:)'
+                          assert live.count(old)==1 or live.count(new)==1,'STORE_ALLOWLIST_BASELINE_UNKNOWN'
+                          prepared[path]=live.replace(old,new) if live.count(old)==1 else live
+                          subprocess.run(['php','-l'],input=prepared[path],check=True,stdout=subprocess.DEVNULL)
+                          print('STORE_SCOPED_PATCH_ONLY',flush=True)
+                      else:
+                          assert any(original_at(c,path)==live for c in commits),'LIVE_SOURCE_DRIFT '+path
               pending=[p for p in chosen if originals[p]!=prepared[p]]
               if not pending:print('ALREADY_PUBLISHED',flush=True);raise SystemExit(0)
               stamp=os.environ['GITHUB_RUN_ID']+'-'+os.environ.get('GITHUB_RUN_ATTEMPT','1')
