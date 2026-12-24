@@ -67,7 +67,7 @@ function naMaterialBuild(string $code,string $resource,?string $root=null): arra
         if($snapshot===null)throw new RuntimeException('MATERIAL_NOT_READY');
         return $snapshot;
     }
-    if($code==='moment_question'&&str_starts_with($resource,'moment:yesno-')){require_once __DIR__.'/moment-love-paid.php';return momPaidMaterial($resource);}
+    if($code==='moment_question'&&str_starts_with($resource,'moment:yesno-')){require_once __DIR__.'/moment-love-paid.php';momPaidEnsure($resource);return momPaidMaterial($resource);}
     if($code==='moment_question'&&(((str_starts_with($resource,'moment:wedding-')||str_starts_with($resource,'moment:love-'))||str_starts_with($resource,'moment:men-')||str_starts_with($resource,'moment:family-'))||str_starts_with($resource,'moment:money-')||str_starts_with($resource,'moment:self-')||str_starts_with($resource,'moment:future-')||str_starts_with($resource,'moment:choice-')||str_starts_with($resource,'moment:work-')||str_starts_with($resource,'moment:home-'))){
         require_once __DIR__.'/moment-love-paid.php';
         return momPaidMaterial($resource);
