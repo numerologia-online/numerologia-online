@@ -386,6 +386,26 @@ function momPaidEnsure(string $resource,?callable $generate=null): string {
     try{
         if(!flock($lock,LOCK_EX|LOCK_NB))throw new RuntimeException('MOMENT_CACHE_BUSY');
         $existing=momPaidRead($resource);if($existing!==null)return $existing;
+        // A repeat purchase has a distinct billing resource but the same question and dates.
+        // Reuse the already prepared base answer instead of generating a second copy.
+        $base=naRepeatBase($resource);
+        if($base!==$resource&&($existing=momPaidRead($base))!==null){
+            $blob=json_encode(['version'=>1,'resource'=>$resource,'answer'=>$existing],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+            $tmp=$path.'.'.bin2hex(random_bytes(6)).'.tmp';
+            $mask=umask(0077);
+            try{
+                if(file_put_contents($tmp,$blob,LOCK_EX)!==strlen($blob))throw new RuntimeException('MOMENT_CACHE_WRITE_FAILED');
+                clearstatcache(true,$tmp);
+                if((fileperms($tmp)&0777)!==0600&&!chmod($tmp,0600))throw new RuntimeException('MOMENT_CACHE_PERMISSION_FAILED');
+                if(!rename($tmp,$path))throw new RuntimeException('MOMENT_CACHE_RENAME_FAILED');
+                clearstatcache(true,$path);
+                if(momPaidRead($resource)!==$existing)throw new RuntimeException('MOMENT_CACHE_READBACK_FAILED');
+            }finally{
+                umask($mask);
+                if(is_file($tmp))@unlink($tmp);
+            }
+            return $existing;
+        }
         if($generate!==null){$answer=$generate($p,$title);}
         elseif(mom2027Id($p['id'])){$answer=mom2027Generate($p['id'],$p['self'],$title);}
         elseif($p['id']==='wedding-001'){
