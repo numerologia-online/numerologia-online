@@ -675,7 +675,19 @@ function naRedFlagCatalog(): array {
 }
 
 require_once __DIR__.'/question-repeat.php';
-function naCatalogResolve(array $input,bool $club): array {
+function naClubQuestionPrice(PDO $db,?array $account): int {
+    if($account===null)return 4900;
+    $providerOnly=naLiveWalletModeSelected()?" AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')":"";
+    $q=$db->prepare("SELECT o.amount_kopeks FROM numi_entitlements e
+        JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
+        WHERE e.account_id=? AND e.product_code='club_month' AND e.resource_id='club'
+          AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
+          AND o.status='paid' AND o.verified_at IS NOT NULL $providerOnly
+        ORDER BY o.verified_at DESC,o.id DESC LIMIT 1");
+    $q->execute([$account['id']]);
+    return (int)$q->fetchColumn()===100?5000:4900;
+}
+function naCatalogResolve(array $input,bool $club,?int $clubQuestionPriceKopeks=null): array {
     $code=$input['product_code']??null;
     if (!is_string($code) || strlen($code)>64) throw new InvalidArgumentException('INVALID_PRODUCT');
     $price=null;
@@ -738,7 +750,7 @@ function naCatalogResolve(array $input,bool $club): array {
         $availability=$club?'CLUB_ACTIVE':'CLUB_REQUIRED';
     } elseif ($code==='moment_question' && isset($input['question_date'])) {
         require_once __DIR__.'/moment-love-paid.php';
-        $resource=momPaidResolve($input);$price=$club?4900:10000;$kind='question';
+        $resource=momPaidResolve($input);$price=$club?($clubQuestionPriceKopeks??4900):10000;$kind='question';
         $availability=momPaidResourceEnabled($resource)?'FULFILLMENT_NOT_CONNECTED':'NOT_LAUNCHED';
     } elseif ($code==='moment_question') {
         $question=$input['question_id']??null;
