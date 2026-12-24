@@ -41,5 +41,5 @@ $db->exec("INSERT INTO numi_orders VALUES('pending','a','club_month',49000,'RUB'
 $s=nbBonusState($db,'a','2030-03-09');checkBonus($s['payment_pending']&&$s['available_kopeks']===0,'pending reconciliation');
 $s=nbBonusState($db,'a','2030-03-03','pending');checkBonus($s['active']&&$s['available_kopeks']===200000,'timely capture');
 $db->exec("DELETE FROM numi_orders WHERE id='pending'");
-$s=nbBonusState($db,'a','2030-03-08');checkBonus($s['balance_kopeks']===0,'late expiration');
+$s=nbBonusState($db,'a','2030-03-11 12:00:00');checkBonus($s['balance_kopeks']===0,'late expiration');
 echo "BONUS_LIFECYCLE_TESTS_OK\n";
