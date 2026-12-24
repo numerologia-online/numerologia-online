@@ -27,7 +27,7 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
             JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
             WHERE e.account_id=? AND e.product_code='club_month' AND e.status='active'
             AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL
-            AND o.currency='RUB' AND o.amount_kopeks IN (49000,99000)
+            AND o.currency='RUB' AND o.amount_kopeks IN (100,49000,99000)
             AND o.provider IN ('real_wallet','real_subscription')");
         $q->execute([$account]);$expiry=$q->fetchColumn()?:null;
         $first=null;
@@ -48,7 +48,7 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
         if($window['expired'] && $balance>0){
             if($expiry!==null){
                 $q=$db->prepare("SELECT 1 FROM numi_orders WHERE account_id=? AND product_code='club_month'
-                    AND provider='real_subscription' AND status='pending' AND amount_kopeks IN (49000,99000)
+                    AND provider='real_subscription' AND status='pending' AND amount_kopeks IN (100,49000,99000)
                     AND created_at<? AND (? IS NULL OR id<>?) LIMIT 1");
                 $q->execute([$account,$window['deadline'],$settlingOrder,$settlingOrder]);$held=(bool)$q->fetchColumn();
             }
