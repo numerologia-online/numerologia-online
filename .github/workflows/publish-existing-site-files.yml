@@ -32,6 +32,7 @@ on:
       - account-service/private/subscriptions.php
       - account-service/private/wallet-real-payment.php
       - account-service/private/wallet-real.php
+      - account-service/private/referral-redemptions.php
       - account-service/private/club-plans.php
       - account-service/private/bonus-lifecycle.php
       - account-service/private/moment-love-paid-questions.json
@@ -92,7 +93,7 @@ jobs:
                   'moment/moment.js','moment/questions.json','moment/owner-situation.php',
                   'moment/owner-ai.php','moment/paid-save.php','moment/choice-answer.php',
                   'moment/future-answer.php','moment/home-answer.php','moment/self-answer.php','moment/work-answer.php','moment/money-owner-test.php','moment/money-owner.php','moment/owner-first-answer.php','moment/owner-queue.php','moment/owner-review.php','moment/owner-save.php','moment/sales-status.php','moment/club-gift-status-20261206.js','moment/numi-date-fields-20261206.js')
-          internal=('core.php','store.php','subscriptions.php','wallet-real-payment.php','wallet-real.php',
+          internal=('core.php','store.php','subscriptions.php','wallet-real-payment.php','wallet-real.php','referral-redemptions.php',
                     'club-plans.php','bonus-lifecycle.php','moment-love-paid-questions.json','moment-choice25.php','moment-love-paid.php','moment-dates25.php','fulfillment.php',
                     'moment-family25.php','moment-men25.php','moment-future25.php','moment-future25-questions.json','moment-money001.php','moment-money25.php','moment-money25-owner-prompts.php','moment-money25-questions.json','moment-home25.php','moment-home25-questions.json','moment-self25.php','moment-self25-questions.json','moment-work25.php',
                     'moment-choice25-sales-enabled','moment-family-sales-enabled.json','moment-future25-sales-enabled','moment-love-sales-enabled','moment-men-sales-enabled.json','moment-money001-sales-enabled','moment-money25-sales-enabled','moment-self25-sales-enabled','moment-work25-sales-enabled')
