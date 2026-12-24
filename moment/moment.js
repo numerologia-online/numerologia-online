@@ -216,7 +216,8 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
           }else if(data?.error==='TELEGRAM_NOT_LINKED'){
             notice.textContent='Привяжи Telegram в личном кабинете или выбери «Отправить».';
           }else if(data?.error==='TELEGRAM_SEND_FAILED'){
-            notice.textContent='Бот не смог отправить сообщение. Открой бота, нажми «Начать» и повтори.';
+            const code=Number(data?.telegram_error_code||0);
+            notice.textContent=code===400?'Telegram не нашёл связанный чат (400). Проверь привязку Telegram в личном кабинете.':code===401?'Ошибка подключения бота со стороны сайта (401).':code===403?'Telegram отклонил отправку (403). Проверь, что чат с ботом не заблокирован.':code?`Telegram отклонил отправку (код ${code}).`:'Не удалось связаться с Telegram. Попробуй позже.';
           }else notice.textContent='Не удалось сохранить. Попробуй ещё раз.';
           return;
         }
