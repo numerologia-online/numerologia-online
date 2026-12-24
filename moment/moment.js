@@ -380,7 +380,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
   }
   let moneyForm=null;
   function showMoneyEntry(){
-    if(!((active==='money'&&(ownerMode||moneySales))||(active==='self'&&(ownerMode||self25Sales))||(active==='future'&&(ownerMode||future25Sales))||(active==='home'&&(ownerMode||home25Sales))||(active==='choice'&&(ownerMode||choice25Sales))||(active==='work'&&(ownerMode||work25Sales)))){
+    if(!((active==='yesno'&&ownerMode)||(active==='money'&&(ownerMode||moneySales))||(active==='self'&&(ownerMode||self25Sales))||(active==='future'&&(ownerMode||future25Sales))||(active==='home'&&(ownerMode||home25Sales))||(active==='choice'&&(ownerMode||choice25Sales))||(active==='work'&&(ownerMode||work25Sales)))){
       if(moneyForm)moneyForm.wrap.hidden=true;
       return;
     }
@@ -457,7 +457,7 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       moneyForm={wrap,birth,date,current,event,modeTitle,modes,dateLabel:dateField.label,choosePeriod,getPeriod:()=>period,showDateRequired};
       choosePeriod('now');
     }
-    const fateOnly=active==='home';
+    const fateOnly=active==='home'||active==='yesno';
     if(fateOnly&&moneyForm.getPeriod()!=='now')moneyForm.choosePeriod('now');
     moneyForm.modeTitle.style.display=fateOnly?'none':'';
     moneyForm.modes.style.display=fateOnly?'none':'';
@@ -553,6 +553,43 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
       submit.disabled=true;note.textContent='Готовлю ответ…';result.replaceChildren();
       try{
         const response=await fetch('./home-answer.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value),event_date:null})});
+        const data=await response.json();
+        if(version!==loveRequestVersion||!body.isConnected)return;
+        if(!response.ok||data?.ok!==true||typeof data.answer!=='string')throw Error('ANSWER');
+        note.textContent='Тест владельца';
+        // The user may be viewing the answer button, not the question heading.
+        // Preserve the actual scroll position while the answer is inserted;
+        // anchoring to the offscreen heading previously caused downward jumps on iOS.
+        const scrollTop=window.scrollY;
+        renderMomentAnswer(result,q,data.answer.trim(),birth.value,'');
+        const restore=()=>{
+          if(version!==loveRequestVersion||!trigger.isConnected)return;
+          if(Math.abs(window.scrollY-scrollTop)>1)window.scrollTo({top:scrollTop,behavior:'instant'});
+        };
+        restore();requestAnimationFrame(restore);
+      }catch(_){note.textContent='Не удалось получить ответ. Проверь даты и повтори.';}
+      finally{submit.disabled=false;}
+    });
+    body.append(submit,note,result);
+  }
+  function toggleDebt2027Owner(q,item,body,trigger){
+    if(!ownerMode||!moneyForm)return;
+    const {birth,date,current,event}=moneyForm,period=moneyForm.getPeriod();
+    if(!validDate(birth.value)){birth.focus();return;}
+
+    
+    const wasOpen=!body.hidden;closeLovePanels();openLoveId=null;const version=++loveRequestVersion;
+    if(wasOpen)return;
+    item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');body.hidden=false;body.replaceChildren();
+    const result=elem('div',''),note=elem('p','moment-answer-loading','Тест владельца');
+    const submit=elem('button','moment-answer-retry','Рассчитать');submit.type='button';
+    submit.addEventListener('click',async()=>{
+      if(version!==loveRequestVersion||submit.disabled)return;
+      
+      if(!validDate(birth.value)){note.textContent='Проверь даты.';return;}
+      submit.disabled=true;note.textContent='Готовлю ответ…';result.replaceChildren();
+      try{
+        const response=await fetch('./owner-ai.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({question_id:q.id,birth_date:isoDate(birth.value)})});
         const data=await response.json();
         if(version!==loveRequestVersion||!body.isConnected)return;
         if(!response.ok||data?.ok!==true||typeof data.answer!=='string')throw Error('ANSWER');
@@ -881,7 +918,13 @@ async function mobileSaveRequest(url,payload,timeoutMs=18000){
         const status=b.querySelector('.moment-question-chevron');
         if(status){status.textContent='В разработке';status.classList.add('men-question-development');}
       }
-      if(q.category==='dates'&&q.mode==='event'){
+      if(ownerMode&&q.id==='yesno-001'){
+        const item=elem('div','moment-inline-item');
+        const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
+        b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
+        b.addEventListener('click',()=>toggleDebt2027Owner(q,item,body,b));
+        item.append(b,body);list.append(item);
+      }else if(q.category==='dates'&&q.mode==='event'){
         const item=elem('div','moment-inline-item');
         const body=elem('div','moment-inline-answer');body.hidden=true;body.id='moment-answer-'+q.id;
         b.setAttribute('aria-controls',body.id);b.setAttribute('aria-expanded','false');
