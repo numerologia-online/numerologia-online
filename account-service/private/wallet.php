@@ -300,10 +300,9 @@ function naWalletBuy(PDO $db,array $account,array $body): never {
     if (!is_array($input)) throw new InvalidArgumentException('INVALID_ITEM');
     naWalletSchema($db);
     $club=naCatalogHasAccess($db,$account,'club_month','club');
-    $clubQuestionPrice=$club?naClubQuestionPrice($db,$account):null;
     require_once __DIR__.'/fulfillment.php';
     $quote=naCartResolve([$input],$club,fn($code,$resource)=>naCatalogHasAccess($db,$account,$code,$resource),[],
-        function($item){try{naMaterialBuild($item['product_code'],$item['resource_id']);return true;}catch(Throwable $e){return false;}},$clubQuestionPrice);
+        function($item){try{naMaterialBuild($item['product_code'],$item['resource_id']);return true;}catch(Throwable $e){return false;}});
     $item=$quote['items'][0];
     if (!$quote['fulfillment_ready'] || !in_array($item['kind'],['question','report','subscription'],true)
         || (int)$item['price_kopeks']<1)
