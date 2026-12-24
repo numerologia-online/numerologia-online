@@ -1,7 +1,7 @@
 // Three real Club offers, visible only when the authenticated live API enables them.
 const names={day:'Клуб на сутки',month:'Клуб',max:'Клуб Премиум'};
 const money=n=>(n/100).toLocaleString('ru-RU')+' ₽';
-const expected={day:[100,0,false,'day'],month:[49000,49000,true,'month'],max:[99000,200000,true,'month']};
+const expected={day:[2900,0,false,'day'],month:[49000,49000,true,'month'],max:[99000,200000,true,'month']};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const memoryKeys=new Map();
 const storage=(key)=>{try{return sessionStorage.getItem(key)||memoryKeys.get(key)||null;}catch(_){return memoryKeys.get(key)||null;}};
@@ -100,7 +100,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
   const stroke=document.createElementNS('http://www.w3.org/2000/svg','path');
   stroke.setAttribute('d','M4 22 Q19 21 17 2 M10 9 L17 2 L24 9');stroke.setAttribute('stroke','currentColor');stroke.setAttribute('stroke-width','2.5');stroke.setAttribute('fill','none');stroke.setAttribute('stroke-linecap','round');stroke.setAttribute('stroke-linejoin','round');arrow.append(stroke);
   warning.append(arrow,el('strong','Экспериментальный тариф'),el('span','Предложение временное и может завершиться в любой момент. Условия сохранения бонусов указаны ниже.'));
-  const trust=el('p','','ncp-trust');trust.append(el('strong','1 бонус = 1 ₽. '),document.createTextNode('Бонусами можно оплатить до 100% стоимости вопросов и разборов на сайте. Подписку бонусами оплатить нельзя. Бонусы доступны при тарифе 490 или 990 ₽. После окончания такого тарифа есть 72 часа на продление, затем бонусы сгорают.'));
+  const trust=el('p','','ncp-trust');trust.append(el('strong','1 бонус = 1 ₽. '),document.createTextNode('Бонусами можно оплатить до 100% стоимости вопросов и разборов на сайте. Подписку бонусами оплатить нельзя. Бонусы доступны при активном тарифе. На тарифе за 29 ₽ можно потратить до 200 бонусов за его 24 часа; новые бонусы он не начисляет. После окончания подписки есть 72 часа на продление, затем бонусы сгорают.'));
   const forms=el('div');
   host.append(style,grid,warning,trust,forms);
   const balance=Number(response.balance_kopeks);
@@ -112,7 +112,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     const card=el('article','','ncp-card'+(id==='max'?' ncp-max':''));
     card.append(el('h4',names[id],'ncp-title'),el('div',money(plan.price_kopeks),'ncp-price'),el('p',id==='day'?'24 часа':'1 месяц','ncp-period'));
     const benefit=el('div','','ncp-benefit');
-    if(id==='day')benefit.append(el('span','Без скрытых платежей и автопродления','ncp-day-copy'));
+    if(id==='day')benefit.append(el('span','До 200 бонусов за 24 часа · 0 начислений','ncp-day-copy'));
     else benefit.append(el('span','Начислим','ncp-small ncp-credit-label'),el('div',money(plan.bonus_kopeks),'ncp-bonus'),el('span','на бонусный счёт','ncp-small'));
     card.append(benefit);
     const choose=el('button',active?(currentClub?.price_kopeks===plan.price_kopeks?'Обновить':'Перейти'):id==='day'?'Попробовать':id==='month'?'Подключить':'Выбрать','ncp-button');choose.type='button';choose.setAttribute('aria-expanded','false');
