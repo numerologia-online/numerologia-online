@@ -147,7 +147,7 @@
   function filtered(){
     const query=norm(search.value),words=query.split(" ").filter(Boolean);
     return catalog.questions.filter(q=>{
-      if(q.category==='yesno'&&!ownerMode)return year2027Sales&&['yesno-001','yesno-002','yesno-003'].includes(q.id);
+      if(q.category==='yesno'&&!ownerMode&&(!year2027Sales||!['yesno-001','yesno-002','yesno-003'].includes(q.id)))return false;
       if(active!=="all"&&active!==q.category)return false;
       if(!words.length)return true;
       const c=catalog.categories.find(c=>c.id===q.category);
