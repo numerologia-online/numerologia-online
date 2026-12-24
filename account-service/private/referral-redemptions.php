@@ -17,7 +17,7 @@ const NR_BONUS_PRODUCTS=['year_full','life_full','compatibility_full','child_ful
 function nrClubSubscriptionGrant(PDO $db,string $account,string $order): void {
     if(!$db->inTransaction())throw new RuntimeException('CLUB_BONUS_TRANSACTION_REQUIRED');
     $q=$db->prepare("SELECT amount_kopeks FROM numi_orders WHERE id=? AND account_id=?
-        AND product_code='club_month' AND amount_kopeks IN (100,49000,99000) AND currency='RUB'
+        AND product_code='club_month' AND amount_kopeks IN (100,2900,49000,99000) AND currency='RUB'
         AND provider IN ('real_wallet','real_subscription') AND status='paid'
         AND verified_at IS NOT NULL FOR UPDATE");
     $q->execute([$order,$account]);
