@@ -257,16 +257,17 @@ function naWalletQuote(PDO $db,array $account,array $body): never {
     if (!is_array($input)) throw new InvalidArgumentException('INVALID_ITEM');
     naWalletSchema($db);
     $club=naCatalogHasAccess($db,$account,'club_month','club');
+    $clubQuestionPrice=$club?naClubQuestionPrice($db,$account):null;
     require_once __DIR__.'/fulfillment.php';
     $quote=naCartResolve([$input],$club,
         fn($code,$resource)=>naCatalogHasAccess($db,$account,$code,$resource),[],
         function($item){try{naMaterialBuild($item['product_code'],$item['resource_id']);return true;}
-            catch(Throwable $e){return false;}});
+            catch(Throwable $e){return false;}},$clubQuestionPrice);
     $item=$quote['items'][0];
     // These prices are independently computed by the server for marketing display only.
     // The actual debit below always recomputes the effective price and entitlements.
     $regular=naCatalogResolve($input,false);
-    $member=naCatalogResolve($input,true);
+    $member=naCatalogResolve($input,true,naClubQuestionPrice($db,$account));
     $entitlement=null;
     if($item['access_active'] && !$item['member_included'] && $item['kind']!=='subscription'){
         $q=$db->prepare("SELECT e.id FROM numi_entitlements e
