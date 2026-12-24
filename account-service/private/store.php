@@ -29,7 +29,7 @@ function naCartResolve(array $inputs,bool $club,callable $owns,array $ready=[],?
         // catalogue. Even if a bank file exists, a draft may not be charged.
         $published=$quote['product_code']!=='redflag_question'
             || $quote['availability']==='FULFILLMENT_NOT_CONNECTED';
-        $quote['sale_ready']=$published && ($quote['product_code']!=='moment_question'||($quote['availability']==='FULFILLMENT_NOT_CONNECTED'&&preg_match('/^moment:(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-/D',(string)$quote['resource_id'])===1)) && $quote['product_code']!=='school_week'
+        $quote['sale_ready']=$published && ($quote['product_code']!=='moment_question'||($quote['availability']==='FULFILLMENT_NOT_CONNECTED'&&preg_match('/^moment:(?:(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-|yesno-00[1-3]:)/D',(string)$quote['resource_id'])===1)) && $quote['product_code']!=='school_week'
             && is_int($quote['price_kopeks']) && $quote['price_kopeks']>0
             && ($readyCheck ? $readyCheck($quote) : (in_array($quote['product_code'],$ready,true) && $quote['availability']==='FULFILLMENT_NOT_CONNECTED'));
         if (($quote['access_active'] && $quote['kind']!=='subscription') || !$quote['sale_ready']) $blocked=true;
