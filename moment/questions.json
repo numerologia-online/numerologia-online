@@ -1738,6 +1738,18 @@
       "mode": "event"
     },
     {
+      "id": "yesno-022",
+      "category": "yesno",
+      "title": "Главный шанс 2027 года, который нельзя упустить",
+      "mode": "self"
+    },
+    {
+      "id": "yesno-024",
+      "category": "yesno",
+      "title": "Главная опасность 2027 года",
+      "mode": "self"
+    },
+    {
       "id": "yesno-001",
       "category": "yesno",
       "title": "Как избавиться от долгов в 2027 году?",
@@ -1864,21 +1876,9 @@
       "mode": "self"
     },
     {
-      "id": "yesno-022",
-      "category": "yesno",
-      "title": "Как найти подходящую работу в 2027 году?",
-      "mode": "self"
-    },
-    {
       "id": "yesno-023",
       "category": "yesno",
       "title": "Как восстановить отношения с близкими в 2027 году?",
-      "mode": "self"
-    },
-    {
-      "id": "yesno-024",
-      "category": "yesno",
-      "title": "Стоит ли начинать строительство дома в 2027 году?",
       "mode": "self"
     },
     {
