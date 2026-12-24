@@ -55,7 +55,7 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
             ORDER BY e.expires_at DESC,o.verified_at DESC LIMIT 1");
         $q->execute([$account,$now->format('Y-m-d H:i:s')]);$dayPlan=$q->fetch(PDO::FETCH_ASSOC);
         if($dayPlan){
-            $dailyLimit=20000;
+            $dailyLimit=10000;
             $q=$db->prepare("SELECT COALESCE(SUM(d.bonus_kopeks),0)
                 FROM numi_referral_redemptions d
                 JOIN numi_orders ro ON ro.id=d.order_id AND ro.account_id=d.account_id
