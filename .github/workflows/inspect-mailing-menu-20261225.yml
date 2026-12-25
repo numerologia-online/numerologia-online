@@ -1,0 +1,29 @@
+name: Inspect owner mailing menu
+on:
+  push:
+    paths: ['.github/workflows/inspect-mailing-menu-20261225.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read mailing menu source
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/owner-mailing.php'
+          b=io.BytesIO();f.retrbinary('RETR '+root,b.write);data=b.getvalue().decode('utf-8')
+          print('SIZE',len(data))
+          lines=data.splitlines()
+          for n,line in enumerate(lines):
+              if any(x in line.lower() for x in ['yesno','да или нет','destination','startapp','mini_app','web_app','вопрос','кнопк','раздел','catalog','callback_data']):
+                  for j in range(max(0,n-2),min(len(lines),n+3)):
+                      if not any(x in lines[j].lower() for x in ['token','password','secret','key=']):print(f'{j+1}: {lines[j][:450]}')
+          f.quit()
+          PY
