@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 // Only the published Love category. Private immutable cache, never a public answer bank.
-function mom2027Id(mixed $id): bool {return in_array($id,['yesno-001','yesno-002','yesno-003'],true);}
-function mom2027Title(string $id): ?string {return ['yesno-001'=>'Как избавиться от долгов в 2027 году?','yesno-002'=>'Как встретить свою любовь в 2027 году?','yesno-003'=>'Как выйти из одиночества в 2027 году?'][$id]??null;}
+function mom2027Id(mixed $id): bool {return in_array($id,['yesno-001','yesno-002','yesno-003','yesno-006'],true);}
+function mom2027Title(string $id): ?string {return ['yesno-001'=>'Как избавиться от долгов в 2027 году?','yesno-002'=>'Как встретить свою любовь в 2027 году?','yesno-003'=>'Как выйти из одиночества в 2027 году?','yesno-006'=>'Как похудеть и привести себя в форму в 2027 году?'][$id]??null;}
 function mom2027Generate(string $id,string $birth,string $title): string {
 $q=['title'=>$title];
 $year2027Guides=static function($bm,$bd,$guides){
@@ -245,7 +245,7 @@ function momPaidQuestions(): array {
 }
 function momPaidParse(string $resource): ?array {
     $resource=naRepeatBase($resource);
-    if(preg_match('/^moment:(yesno-00[1-3]):(\d{4}-\d{2}-\d{2}):2027-01-01$/D',$resource,$y)){
+    if(preg_match('/^moment:(yesno-00[1-3]|yesno-006):(\d{4}-\d{2}-\d{2}):2027-01-01$/D',$resource,$y)){
         if(!naCatalogDate($y[2])||$y[2]>date('Y-m-d'))return null;
         return ['id'=>$y[1],'self'=>$y[2],'other'=>null,'date'=>'2027-01-01'];
     }
