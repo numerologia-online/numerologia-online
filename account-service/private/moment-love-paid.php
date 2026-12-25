@@ -329,7 +329,11 @@ function momPaidResolve(array $input): string {
     return $resource;
 }
 function momPaidReady(array $item): bool {
-    if(str_starts_with((string)($item['resource_id']??''),'moment:yesno-'))return ($item['product_code']??null)==='moment_question'&&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'&&momPaidParse($item['resource_id'])!==null;
+    if(str_starts_with((string)($item['resource_id']??''),'moment:yesno-')){
+        $parsed=momPaidParse((string)$item['resource_id']);
+        if($parsed!==null&&$parsed['id']==='yesno-006')return ($item['product_code']??null)==='moment_question';
+        return ($item['product_code']??null)==='moment_question'&&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'&&$parsed!==null;
+    }
     if(str_starts_with((string)($item['resource_id']??''),'moment:wedding-')){
         $p=momPaidParse((string)$item['resource_id']);
         return ($item['product_code']??null)==='moment_question'&&($item['availability']??null)==='FULFILLMENT_NOT_CONNECTED'&&$p!==null&&$p['id']==='wedding-001'&&is_file(__DIR__.'/intimacy-live-config.php');
