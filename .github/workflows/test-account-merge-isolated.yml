@@ -170,3 +170,68 @@ jobs:
           echo "RENEWAL_PRESERVATION_AND_CONFLICT_PASS\n";
           PHP
           php /tmp/numi-renew-merge-test.php
+      - name: Test full merge with isolated accounts and mocked Telegram
+        run: |
+          mysql -h 127.0.0.1 -uroot -ptest -e 'CREATE DATABASE numi_e2e'
+          mysql -h 127.0.0.1 -uroot -ptest numi_e2e < account-service/schema.sql
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('account-service/private/core.php')
+          s=p.read_text()
+          a=s.index('function naTelegramUser(');b=s.index('function naByIdentity(',a)
+          s=s[:a]+"function naTelegramUser(string $signed): ?array { return $signed==='fixture' ? ['id'=>123456] : null; }\n"+s[b:]
+          a=s.index('function naLiveWalletModeSelected(');b=s.index('// Verification/reset links',a)
+          s=s[:a]+"function naLiveWalletModeSelected(): bool { return true; }\n\n"+s[b:]
+          p.write_text(s)
+          Path('account-service/private/referrals-preview.enabled').touch()
+          PY
+          cat >/tmp/numi-full-merge.php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          require getcwd().'/account-service/private/core.php';
+          require getcwd().'/account-service/private/wallet-real.php';
+          $db=new PDO('mysql:host=127.0.0.1;port=3306;dbname=numi_e2e;charset=utf8mb4','root','test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+          $a='00000000-0000-4000-8000-000000000101';$b='00000000-0000-4000-8000-000000000102';
+          $db->prepare('INSERT INTO numi_accounts(id,email,password_hash,email_verified_at) VALUES(?,NULL,NULL,NULL),(?,?,?,UTC_TIMESTAMP())')->execute([$a,$b,'fixture@example.test',password_hash('fixture-password',PASSWORD_DEFAULT)]);
+          $db->prepare("INSERT INTO numi_identities(provider,provider_user_id,account_id) VALUES('telegram','123456',?)")->execute([$a]);
+          naWalletSchema($db);naRealWalletSchema($db);
+          foreach([
+            'numi_referral_codes(code VARCHAR(64) PRIMARY KEY,owner_id CHAR(36))',
+            'numi_referral_pilot_grants(grant_key VARCHAR(100) PRIMARY KEY,account_id CHAR(36),bonus_kopeks BIGINT,created_at DATETIME)',
+            'numi_referral_rewards(order_id CHAR(36) PRIMARY KEY,invitee_id CHAR(36),reward_kopeks BIGINT,amount_kopeks BIGINT,release_at DATETIME)',
+            'numi_referral_bindings(invitee_id CHAR(36) PRIMARY KEY,inviter_id CHAR(36),state VARCHAR(32))',
+            'numi_referral_redemptions(order_id CHAR(36) PRIMARY KEY,account_id CHAR(36),gross_kopeks BIGINT,cash_kopeks BIGINT,bonus_kopeks BIGINT,club_price INT,created_at DATETIME)',
+            'numi_bonus_burn_totals(account_id CHAR(36) PRIMARY KEY,burned_kopeks BIGINT UNSIGNED NOT NULL)'
+          ] as $t)$db->exec('CREATE TABLE '.$t.' ENGINE=InnoDB');
+          $order='00000000-0000-4000-8000-000000000111';$ent='00000000-0000-4000-8000-000000000112';
+          $db->prepare("INSERT INTO numi_orders(id,account_id,product_code,resource_id,amount_kopeks,currency,provider,status,verified_at) VALUES(?,?,'club_month','club',99000,'RUB','real_wallet','paid',UTC_TIMESTAMP())")->execute([$order,$a]);
+          $db->prepare("INSERT INTO numi_entitlements(id,account_id,order_id,product_code,resource_id,status,expires_at) VALUES(?,?,?,'club_month','club','active',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY))")->execute([$ent,$a,$order]);
+          $db->prepare("INSERT INTO numi_referral_pilot_grants VALUES(?,?,200000,UTC_TIMESTAMP())")->execute(['club-subscription-'.$order,$a]);
+          $db->prepare("INSERT INTO numi_subscription_settings(account_id,product_code,auto_renew,source_order_id,payment_method_id,consent_at,receipt_email) VALUES(?,'club_month',1,?,'fixture-card',UTC_TIMESTAMP(),'fixture@example.test')")->execute([$a,$order]);
+          $db->prepare('INSERT INTO numi_real_wallet_balances(account_id,kopeks) VALUES(?,?),(?,?)')->execute([$a,1600,$b,500]);
+          foreach([[$a,1600],[$b,500]] as [$id,$amount])$db->prepare("INSERT INTO numi_real_wallet_ledger(id,account_id,kind,reference_id,delta_kopeks,balance_after_kopeks) VALUES(?,?,'topup',?,?,?)")->execute([naUuid(),$id,naUuid(),$amount,$amount]);
+          naMergeTelegramEmail($db,['email'=>'fixture@example.test','password'=>'fixture-password','init_data'=>'fixture']);
+          PHP
+          php /tmp/numi-full-merge.php >/tmp/numi-merge-response.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('/tmp/numi-merge-response.json'))
+          assert r.get('ok') is True and r.get('linked')=='telegram',r.get('error')
+          print('MERGE_HANDLER_RETURNED_SUCCESS')
+          PY
+          cat >/tmp/numi-verify-merge.php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          require getcwd().'/account-service/private/core.php';
+          require getcwd().'/account-service/private/wallet-real.php';
+          $db=new PDO('mysql:host=127.0.0.1;port=3306;dbname=numi_e2e;charset=utf8mb4','root','test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+          $a='00000000-0000-4000-8000-000000000101';$b='00000000-0000-4000-8000-000000000102';
+          if(naRealWalletBalance($db,$a)!==0||naRealWalletBalance($db,$b)!==2100)throw new RuntimeException('E2E_BALANCE_FAILED');
+          if(nrRawRedemptionBalance($db,$b)!==200000)throw new RuntimeException('E2E_BONUS_FAILED');
+          $q=$db->prepare("SELECT account_id FROM numi_identities WHERE provider='telegram' AND provider_user_id='123456'");$q->execute();if($q->fetchColumn()!==$b)throw new RuntimeException('E2E_IDENTITY_FAILED');
+          $q=$db->prepare("SELECT account_id FROM numi_entitlements WHERE id='00000000-0000-4000-8000-000000000112'");$q->execute();if($q->fetchColumn()!==$b)throw new RuntimeException('E2E_ACCESS_FAILED');
+          $q=$db->prepare("SELECT auto_renew,payment_method_id,receipt_email FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month'");$q->execute([$b]);$v=$q->fetch();
+          if(!$v||(int)$v['auto_renew']!==1||$v['payment_method_id']!=='fixture-card'||$v['receipt_email']!=='fixture@example.test')throw new RuntimeException('E2E_RENEW_FAILED');
+          echo "FULL_MERGE_FIXTURE_PASS\n";
+          PHP
+          php /tmp/numi-verify-merge.php
