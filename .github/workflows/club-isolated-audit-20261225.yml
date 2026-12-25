@@ -19,6 +19,33 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v4
+      - name: Copy missing public-code dependencies from live server
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib,re,subprocess
+          p=pathlib.Path('account-service/private')
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+          pending=list(p.glob('*.php'));seen=set()
+          while pending:
+              file=pending.pop()
+              if file.name in seen:continue
+              seen.add(file.name)
+              for name in re.findall(r"__DIR__\s*\.\s*['\"]/([a-zA-Z0-9_-]+\.php)['\"]",file.read_text()):
+                  dst=p/name
+                  if dst.exists():continue
+                  if any(w in name.lower() for w in ('config','secret','credential','password')):raise RuntimeError('CONFIG_REFUSED')
+                  b=io.BytesIO()
+                  try:f.retrbinary('RETR '+root+name,b.write)
+                  except ftplib.error_perm:continue
+                  data=b.getvalue();subprocess.run(['php','-l'],input=data,check=True,stdout=subprocess.DEVNULL)
+                  dst.write_bytes(data);pending.append(dst);print('COPIED_CODE',name,flush=True)
+          f.quit()
+          PY
       - name: Run existing tests with current day price in isolated fixture
         env:
           NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_club_test;charset=utf8mb4"
