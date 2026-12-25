@@ -39,5 +39,14 @@ jobs:
                   for n,line in enumerate(data.decode('utf8').splitlines(),1):
                       if 'club_plans' in line or 'naClubPlansEnabled' in line: print('PRIVATE_MATCH',name,n,line[:250],flush=True)
               except Exception as e: print('PRIVATE_ERROR',name,str(e),flush=True)
+          import urllib.request, json
+          site='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          for path in ['/club-plans.js?v=bonus-lifecycle-20261221','/account-browser.js?v=linked-email-fallback-20261225']:
+              try:
+                  req=urllib.request.Request(site+path,headers={'Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      data=r.read()
+                      print('HTTPS',path,'status',r.status,'type',r.headers.get('Content-Type'),'cache',r.headers.get('Cache-Control'),'sha',hashlib.sha256(data).hexdigest(),flush=True)
+              except Exception as e: print('HTTPS_ERROR',path,str(e),flush=True)
           f.quit()
           PY
