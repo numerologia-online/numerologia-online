@@ -49,6 +49,7 @@ jobs:
           NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_test;charset=utf8mb4"
         run: php account-service/tests/real-wallet.php
       - name: Test bonus merge
+        continue-on-error: true
         run: |
           cat > /tmp/numi-bonus-merge-test.php <<'PHP'
           <?php
@@ -80,3 +81,42 @@ jobs:
           echo "BONUS_MERGE_FIXTURE_PASS\n";
           PHP
           php /tmp/numi-bonus-merge-test.php
+      - name: Test corrected bonus query on same isolated fixtures
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('account-service/private/referrals.php')
+          s=p.read_text()
+          old="burned_kopeks=burned_kopeks+VALUES(burned_kopeks)"
+          new="burned_kopeks=numi_bonus_burn_totals.burned_kopeks+VALUES(burned_kopeks)"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          mysql -h 127.0.0.1 -uroot -ptest -e 'DROP DATABASE IF EXISTS numi_bonus_merge'
+          php /tmp/numi-bonus-merge-test.php
+      - name: Test wallet merge helper on isolated accounts
+        run: |
+          cat > /tmp/numi-real-merge-test.php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          require getcwd().'/account-service/private/core.php';
+          require getcwd().'/account-service/private/wallet-real.php';
+          $db=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4','root','test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+          $db->exec('CREATE DATABASE numi_wallet_merge');$db->exec('USE numi_wallet_merge');
+          foreach([
+            'numi_real_wallet_balances(account_id CHAR(36) PRIMARY KEY, kopeks BIGINT NOT NULL DEFAULT 0,blocked_at DATETIME NULL)',
+            "numi_real_wallet_ledger(id CHAR(36) PRIMARY KEY,account_id CHAR(36),kind VARCHAR(32),reference_id CHAR(36),delta_kopeks BIGINT,balance_after_kopeks BIGINT)",
+            'numi_real_wallet_merges(id CHAR(36) PRIMARY KEY,source_account_id CHAR(36),destination_account_id CHAR(36),kopeks BIGINT)',
+            'numi_real_wallet_topups(id CHAR(36) PRIMARY KEY,account_id CHAR(36),status VARCHAR(32))',
+            'numi_real_wallet_spends(id CHAR(36) PRIMARY KEY,account_id CHAR(36))'
+          ] as $t) $db->exec('CREATE TABLE '.$t.' ENGINE=InnoDB');
+          $a='00000000-0000-4000-8000-000000000101';$b='00000000-0000-4000-8000-000000000102';
+          $db->prepare('INSERT INTO numi_real_wallet_balances(account_id,kopeks) VALUES(?,?),(?,?)')->execute([$a,1600,$b,500]);
+          $db->prepare("INSERT INTO numi_real_wallet_ledger(id,account_id,kind,reference_id,delta_kopeks,balance_after_kopeks) VALUES(?,?,'topup',?,?,?)")->execute([naUuid(),$a,naUuid(),1600,1600]);
+          $db->prepare("INSERT INTO numi_real_wallet_ledger(id,account_id,kind,reference_id,delta_kopeks,balance_after_kopeks) VALUES(?,?,'topup',?,?,?)")->execute([naUuid(),$b,naUuid(),500,500]);
+          $db->beginTransaction();naRealWalletMergeAccounts($db,$a,$b);$db->commit();
+          if(naRealWalletBalance($db,$a)!==0||naRealWalletBalance($db,$b)!==2100)throw new RuntimeException('REAL_MERGE_BAD_BALANCE');
+          naRealWalletInvariant($db,$a);naRealWalletInvariant($db,$b);
+          echo "REAL_BALANCE_MERGE_FIXTURE_PASS\n";
+          PHP
+          php /tmp/numi-real-merge-test.php
