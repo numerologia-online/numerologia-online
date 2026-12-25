@@ -264,7 +264,7 @@ function momPaidQuestions(): array {
 }
 function momPaidParse(string $resource): ?array {
     $resource=naRepeatBase($resource);
-    if(preg_match('/^moment:(yesno-00[1-3]|yesno-006):(\d{4}-\d{2}-\d{2}):2027-01-01$/D',$resource,$y)){
+    if(preg_match('/^moment:(yesno-00[1-3]|yesno-006|yesno-024):(\d{4}-\d{2}-\d{2}):2027-01-01$/D',$resource,$y)){
         if(!naCatalogDate($y[2])||$y[2]>date('Y-m-d'))return null;
         return ['id'=>$y[1],'self'=>$y[2],'other'=>null,'date'=>'2027-01-01'];
     }
