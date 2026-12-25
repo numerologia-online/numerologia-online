@@ -45,4 +45,16 @@ jobs:
               print('BOARD_DIFF_BEGIN')
               print(''.join(difflib.unified_diff(repo.decode().splitlines(True),live.decode().splitlines(True),fromfile='github',tofile='production',n=1))[:30000])
               print('BOARD_DIFF_END')
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+              for name in ['core.php','referrals.php','bonus-lifecycle.php','wallet-real.php','subscriptions.php']:
+                  b=io.BytesIO();f.retrbinary('RETR '+home+name,b.write);data=b.getvalue()
+                  local=pathlib.Path('account-service/private/'+name).read_bytes()
+                  print('LIVE_COMPARE',name,hashlib.sha256(data).hexdigest(),hashlib.sha256(local).hexdigest(),'SAME',data==local)
+                  if name=='core.php':
+                      text=data.decode('utf-8');start=text.find('function naMergeTelegramEmail(');end=text.find('\nfunction ',start+10)
+                      print('LIVE_MERGE_BEGIN');print(text[start:end if end>0 else None]);print('LIVE_MERGE_END')
+              try: print('REFERRALS_ENABLED',bool(f.size(home+'referrals-preview.enabled') is not None))
+              except ftplib.error_perm: print('REFERRALS_ENABLED',False)
           PY
