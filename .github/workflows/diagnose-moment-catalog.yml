@@ -32,4 +32,17 @@ jobs:
                       except Exception as e:print('JSON_ERROR',repr(e))
                   if path.endswith('.js'):
                       print('JS_HOME_GROUPS',b'homeGroups' in data,'JS_HOME_REQUIRE',b'requireHomeEventDate' in data)
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              path=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/index.php'
+              buf=io.BytesIO();f.retrbinary('RETR '+path,buf.write);live=buf.getvalue()
+              import pathlib,difflib
+              repo=pathlib.Path('vision-board/index.php').read_bytes()
+              print('BOARD_LIVE_SHA256',hashlib.sha256(live).hexdigest())
+              print('BOARD_GIT_SHA256',hashlib.sha256(repo).hexdigest())
+              print('BOARD_LIVE_NATIVE_SHARE',b'navigator.canShare({files:[exportFile]})' in live)
+              print('BOARD_LIVE_DOWNLOAD_FALLBACK',b'tryBoardDownload' in live)
+              print('BOARD_DIFF_BEGIN')
+              print(''.join(difflib.unified_diff(repo.decode().splitlines(True),live.decode().splitlines(True),fromfile='github',tofile='production',n=1))[:30000])
+              print('BOARD_DIFF_END')
           PY
