@@ -57,6 +57,7 @@ jobs:
           for old,new in [('naClubPlanExpiry(100,$now)','naClubPlanExpiry(2900,$now)'),("'day'=>[100,0,false]","'day'=>[2900,0,false]"),("'day'=>[100,0]","'day'=>[2900,0]")]:
               assert s.count(old)==1,(old,s.count(old))
               s=s.replace(old,new)
+          s=s.replace("verify($paid['subscription_check']==='paid'", "if(($paid['subscription_check']??'')!=='paid'){try{naLiveSubscriptionSync($db,$config,$order['checkout_id'],$a['id'],$read);}catch(Throwable $e){echo 'DIAG_ERROR '.get_class($e).' '.$e->getMessage().PHP_EOL;}} verify($paid['subscription_check']==='paid'")
           p.write_text(s)
           PY
           php account-service/tests/club-three-plans-integration.php
