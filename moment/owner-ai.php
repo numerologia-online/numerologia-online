@@ -110,7 +110,7 @@ try{
         omReply(200,['ok'=>true,'test'=>true,'provider'=>'cloudru','model'=>'google/gemini-3-flash-preview',
           'question_id'=>$id,'question'=>$q['title'],'answer'=>$answer]);
     }
-    if($id==='yesno-006'){
+    if(in_array($id,['yesno-006','yesno-024'],true)){
         require_once dirname(__DIR__,3).'/private/numi-account-20261031/moment-love-paid.php';
         if(function_exists('set_time_limit'))@set_time_limit(125);
         $answer=mom2027Generate($id,$birth,(string)$q['title']);
