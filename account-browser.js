@@ -1281,7 +1281,7 @@ const html = [
     const label=document.getElementById("numi-account-linked-email");
     if(!label)return;
     const email=typeof current?.email==="string"?current.email.trim():"";
-    label.textContent=current?(email?"Почта для входа: "+email:"Подтверждённая почта для входа не привязана."):"Не удалось загрузить почту. Откройте личный кабинет ещё раз.";
+    label.textContent=current?(email?"Почта для входа: "+email:"Здесь появится почта после привязки к личному кабинету."):"Не удалось загрузить почту. Откройте личный кабинет ещё раз.";
     label.hidden=false;
   }
   document.querySelectorAll('[data-account-panel="settings"]').forEach(button=>button.addEventListener("click",()=>{
