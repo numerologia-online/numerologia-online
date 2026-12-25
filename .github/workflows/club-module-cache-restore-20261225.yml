@@ -1,0 +1,53 @@
+name: Restore Club module loading safely
+on:
+  push:
+    paths: ['.github/workflows/club-module-cache-restore-20261225.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Back up and refresh Club module URLs
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,hashlib,time,urllib.request
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=40)
+          f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data))
+              if read(p)!=data: raise RuntimeError('READBACK_FAILED')
+          a=read(root+'account-browser.js');i=read(root+'index.html')
+          old=b'/club-plans.js?v=bonus-lifecycle-20261221';new=b'/club-plans.js?v=club-restore-20261225a'
+          oldi=b'account-browser.js?v=linked-email-fallback-20261225';newi=b'account-browser.js?v=club-restore-20261225a'
+          assert a.count(old)==1 and i.count(oldi)==1,'LIVE_CHANGED_STOP'
+          na=a.replace(old,new,1);ni=i.replace(oldi,newi,1)
+          backup=home+'/private/club-cache-restore-'+os.environ['GITHUB_RUN_ID'];f.mkd(backup)
+          put(backup+'/account-browser.js',a);put(backup+'/index.html',i)
+          try:
+              assert read(root+'account-browser.js')==a and read(root+'index.html')==i,'CONCURRENT_CHANGE'
+              put(root+'account-browser.js.tmp-club-restore',na);f.rename(root+'account-browser.js.tmp-club-restore',root+'account-browser.js')
+              put(root+'index.html.tmp-club-restore',ni);f.rename(root+'index.html.tmp-club-restore',root+'index.html')
+              assert read(root+'account-browser.js')==na and read(root+'index.html')==ni
+              base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+              for path,expected in [('account-browser.js?v=club-restore-20261225a',na),('index.html?club_restore='+str(time.time_ns()),ni)]:
+                  with urllib.request.urlopen(urllib.request.Request(base+path,headers={'Cache-Control':'no-cache'}),timeout=30) as res: assert res.read()==expected,'HTTPS_MISMATCH'
+              with urllib.request.urlopen(base+'club-plans.js?v=club-restore-20261225a',timeout=30) as res:
+                  data=res.read();assert b'export function renderClubPlans' in data and b'99000' in data,'MODULE_INVALID'
+              print('RESTORED_MODULE_URLS_AND_HTTPS_VERIFIED',flush=True)
+          except BaseException:
+              put(root+'account-browser.js.rollback-club',a);f.rename(root+'account-browser.js.rollback-club',root+'account-browser.js')
+              put(root+'index.html.rollback-club',i);f.rename(root+'index.html.rollback-club',root+'index.html')
+              print('ROLLBACK_COMPLETED',flush=True);raise
+          finally:f.quit()
+          PY
