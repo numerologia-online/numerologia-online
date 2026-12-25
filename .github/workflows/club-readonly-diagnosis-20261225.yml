@@ -48,5 +48,12 @@ jobs:
                       data=r.read()
                       print('HTTPS',path,'status',r.status,'type',r.headers.get('Content-Type'),'cache',r.headers.get('Cache-Control'),'sha',hashlib.sha256(data).hexdigest(),flush=True)
               except Exception as e: print('HTTPS_ERROR',path,str(e),flush=True)
+          print('BACKUP_NAMES',flush=True)
+          for directory in [f.pwd().rstrip('/')+'/private',f.pwd().rstrip('/')+'/site-safeguard-backups']:
+              try:
+                  names=f.nlst(directory)
+                  for name in names:
+                      if any(word in name.lower() for word in ['club','publish','backup']):print('BACKUP',name,flush=True)
+              except Exception as e: print('LIST_ERROR',str(e),flush=True)
           f.quit()
           PY
