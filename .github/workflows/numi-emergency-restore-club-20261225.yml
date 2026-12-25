@@ -1,0 +1,51 @@
+name: Emergency restore three Club tariff cards
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/numi-emergency-restore-club-20261225.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify live API and restore only missing Club enable flag
+        env:
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,os,json,urllib.request,io
+          domain='нумерология-онлайн.рф'
+          url='https://'+domain+'/api/numi-account.php'
+          def health():
+              req=urllib.request.Request(url,data=b'{"action":"health"}',headers={'Content-Type':'application/json','Origin':'https://'+domain,'Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)
+          h=health()
+          print('Health:',{k:h.get(k) for k in ('ok','database','club_plans_ready','club_plans_enabled')})
+          if h.get('database') is not True:raise SystemExit('STOP: database not healthy')
+          if h.get('club_plans_enabled') is True:
+              print('Already enabled; no change');raise SystemExit(0)
+          if h.get('club_plans_ready') is not True:raise SystemExit('STOP: backend not ready; no changes')
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20)
+          ftp.connect('31.31.198.55',21)
+          ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+          ftp.prot_p();ftp.set_pasv(True)
+          flag=ftp.pwd().rstrip('/')+'/private/numi-account-20261031/club-plans.enabled'
+          try:
+              b=io.BytesIO();ftp.retrbinary('RETR '+flag,b.write)
+              print('Flag already present; no change')
+          except ftplib.error_perm as e:
+              if not str(e).startswith('550'):raise
+              ftp.storbinary('STOR '+flag,io.BytesIO(b'club plans release enabled\n'))
+              print('Enabled Club plans flag')
+          ftp.quit()
+          h=health()
+          if h.get('club_plans_enabled') is not True:raise SystemExit('Verification failed: flag not reflected by API')
+          print('SUCCESS: three Club plans enabled')
+          PY
