@@ -53,7 +53,9 @@ jobs:
           cat > /tmp/numi-bonus-merge-test.php <<'PHP'
           <?php
           declare(strict_types=1);
-          $db=new PDO('mysql:host=127.0.0.1;port=3306;dbname=numi_test;charset=utf8mb4','root','test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+          $db=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4','root','test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+          $db->exec('CREATE DATABASE numi_bonus_merge');
+          $db->exec('USE numi_bonus_merge');
           foreach ([
             'numi_referral_codes(code VARCHAR(64) PRIMARY KEY, owner_id VARCHAR(64))',
             'numi_referral_pilot_grants(grant_key VARCHAR(100) PRIMARY KEY,account_id VARCHAR(64),bonus_kopeks BIGINT,created_at DATETIME)',
@@ -61,8 +63,8 @@ jobs:
             'numi_referral_bindings(invitee_id VARCHAR(64) PRIMARY KEY,inviter_id VARCHAR(64),state VARCHAR(32))',
             'numi_referral_redemptions(order_id VARCHAR(64) PRIMARY KEY,account_id VARCHAR(64),gross_kopeks BIGINT,cash_kopeks BIGINT,bonus_kopeks BIGINT,club_price INT,created_at DATETIME)',
             'numi_bonus_burn_totals(account_id VARCHAR(64) PRIMARY KEY,burned_kopeks BIGINT UNSIGNED NOT NULL)'
-          ] as $table) $db->exec('CREATE TEMPORARY TABLE '.$table);
-          $db->exec("CREATE TEMPORARY TABLE numi_orders (id VARCHAR(64) PRIMARY KEY, account_id VARCHAR(64),product_code VARCHAR(64),amount_kopeks BIGINT,currency VARCHAR(3),provider VARCHAR(32),status VARCHAR(32),verified_at DATETIME,created_at DATETIME)");
+          ] as $table) $db->exec('CREATE TABLE '.$table);
+          $db->exec("CREATE TABLE numi_orders (id VARCHAR(64) PRIMARY KEY, account_id VARCHAR(64),product_code VARCHAR(64),amount_kopeks BIGINT,currency VARCHAR(3),provider VARCHAR(32),status VARCHAR(32),verified_at DATETIME,created_at DATETIME)");
           require getcwd().'/account-service/private/referral-redemptions.php';
           $db->exec("INSERT INTO numi_orders VALUES('order1','telegram','club_month',99000,'RUB','real_wallet','paid',UTC_TIMESTAMP(),UTC_TIMESTAMP())");
           $db->exec("INSERT INTO numi_referral_pilot_grants VALUES('club-subscription-order1','telegram',200000,UTC_TIMESTAMP())");
