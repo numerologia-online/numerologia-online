@@ -1,0 +1,55 @@
+name: Add yes-no to broadcast blocks
+on:
+  push:
+    paths: ['.github/workflows/owner-mailing-yesno-20261225.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Back up and add one broadcast block
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,subprocess,tempfile,pathlib,urllib.request
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=40)
+          f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/');target=home+'/www/xn--c1adkkdfjbp1a4l.online/api/owner-mailing.php'
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,d):
+              f.storbinary('STOR '+p,io.BytesIO(d));assert read(p)==d,'READBACK_FAILED'
+          old=read(target);text=old.decode('utf-8')
+          start=text.index('function blockRoutes(): array {')
+          end=text.index('function blockPicker(',start)
+          block=text[start:end]
+          line="    $routes['blockyesno']=['❓ Да или нет?','moment/yes-no/'];\n"
+          assert "'blockyesno'" not in text,'ALREADY_EXISTS'
+          assert block.count('    return $routes;')==1,'ANCHOR_CHANGED'
+          newblock=block.replace('    return $routes;',line+'    return $routes;',1)
+          new=(text[:start]+newblock+text[end:]).encode('utf-8')
+          with tempfile.NamedTemporaryFile(suffix='.php') as tmp:
+              tmp.write(new);tmp.flush()
+              subprocess.run(['php','-l',tmp.name],check=True)
+          assert new.replace(line.encode(),b'',1)==old,'UNEXPECTED_CHANGE'
+          backup=home+'/private/owner-mailing-yesno-backup-'+os.environ['GITHUB_RUN_ID'];f.mkd(backup);put(backup+'/owner-mailing.php',old)
+          assert read(target)==old,'CONCURRENT_CHANGE'
+          stage=target+'.yesno-stage-'+os.environ['GITHUB_RUN_ID'];put(stage,new)
+          f.rename(stage,target)
+          try:
+              assert read(target)==new,'POST_PUBLISH_MISMATCH'
+              url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/moment/yes-no/'
+              with urllib.request.urlopen(url,timeout=30) as r:
+                  assert r.status==200,'DESTINATION_UNAVAILABLE'
+              print('BROADCAST_YESNO_BLOCK_PUBLISHED_AND_DESTINATION_HTTP_OK',flush=True)
+          except BaseException:
+              stage=target+'.yesno-rollback-'+os.environ['GITHUB_RUN_ID'];put(stage,old);f.rename(stage,target)
+              print('BACKUP_RESTORED',flush=True);raise
+          finally:f.quit()
+          PY
