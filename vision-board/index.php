@@ -638,22 +638,35 @@ async function checkBoardAccess(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkBoardAccess()});
 async function prepareExport(){if(!await checkBoardAccess())return;if(!boardFinished){message('Сначала заверши девятый шаг.');return}if(busy){message('Дождитесь загрузки фотографий.');return}clearExport();const v=version;try{const out=document.createElement('canvas'),sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height),ratio=[6,7,8].includes(layoutStyle)?19.5/9:(sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9);out.width=[6,7,8].includes(layoutStyle)?1440:1080;out.height=Math.round(out.width*ratio);const g=out.getContext('2d');if(layoutStyle===8){drawRectMosaic(g,out.width,out.height);drawCenterLabel(g,out.width,out.height)}else if(layoutStyle===6||layoutStyle===7){drawSoftCollage(g,out.width,out.height,layoutStyle===7);drawCenterLabel(g,out.width,out.height)}else{const theme=boardTheme(),bg=g.createLinearGradient(0,0,0,out.height);bg.addColorStop(0,layoutStyle===5?'#fffaf0':theme.bg);bg.addColorStop(1,layoutStyle===5?'#e5d4b8':theme.surface);g.fillStyle=bg;g.fillRect(0,0,out.width,out.height);const scale=Math.min(out.width/canvas.width,out.height/canvas.height)*0.92,dw=canvas.width*scale,dh=canvas.height*scale;g.drawImage(canvas,(out.width-dw)/2,(out.height-dh)/2,dw,dh);}const b=await new Promise((ok,bad)=>out.toBlob(x=>x?ok(x):bad(Error('PNG')),'image/png'));if(v!==version)return;exportURL=URL.createObjectURL(b);exportFile=new File([b],'karta-zhelaniy-2027.png',{type:'image/png'});$('output').src=exportURL;$('download').href=exportURL;try{$('share').hidden=!(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){$('share').hidden=true}$('exportStatus').textContent='';$('export').hidden=false;$('export').scrollIntoView({behavior:'smooth',block:'start'});persist()}catch(e){message('Не удалось создать PNG. Попробуйте ещё раз.')}}$('save').onclick=()=>{if(!boardFinished){message('Сначала заверши девятый шаг.');return}prepareExport()};
+function tryBoardDownload(){
+  if(!exportURL)return false;
+  const link=document.createElement('a');
+  link.href=exportURL;
+  link.download='karta-zhelaniy-2027.png';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  return true;
+}
 $('download').addEventListener('click',async e=>{
-  if(!exportFile)return;
-  // Android Telegram WebView often ignores blob: downloads. Use the native
-  // Android file-sharing sheet while the tap's user activation is available.
+  if(!exportFile||!exportURL){e.preventDefault();return;}
   const android=/Android/i.test(navigator.userAgent||'');
+  if(!android)return;
+  // Telegram's Android WebView can silently discard downloads of blob URLs.
+  // Prefer the OS file chooser, which receives the actual PNG bytes.
   let canShare=false;
-  try{canShare=android&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[exportFile]})}catch(_){}
-  if(!canShare)return;
+  try{canShare=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[exportFile]})}catch(_){}
+  if(!canShare){
+    // Retain the normal anchor download on browsers without native file sharing.
+    // Avoid cancelling the user gesture, which is essential in Android WebView.
+    return;
+  }
   e.preventDefault();
-  try{await navigator.share({files:[exportFile]})}
-  catch(err){
+  try{
+    await navigator.share({files:[exportFile],title:'Карта желаний 2027'});
+  }catch(err){
     if(err?.name==='AbortError')return;
-    // Keep the already-rendered image visible and retry the regular download.
-    const link=document.createElement('a');
-    link.href=exportURL;link.download='karta-zhelaniy-2027.png';
-    document.body.append(link);link.click();link.remove();
+    tryBoardDownload();
   }
 });
 $('share').onclick=async()=>{if(!exportFile)return;try{await navigator.share({files:[exportFile]})}catch(e){if(e.name!=='AbortError')$('exportStatus').textContent='Не удалось открыть меню. Сохраните через изображение или скачайте PNG.'}};
