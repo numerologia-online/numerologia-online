@@ -1277,21 +1277,17 @@ const html = [
     }catch(_){if(generation===refGeneration)referralLoaded=null;}
   }
   refReload.addEventListener("click",()=>void refreshReferral(true));
-  function maskLinkedEmail(value){
-    const email=String(value||"").trim();
-    const at=email.lastIndexOf("@");
-    if(at<1||at===email.length-1)return "";
-    const local=email.slice(0,at),domain=email.slice(at+1);
-    const visible=local.length<=2?1:Math.min(3,local.length-1);
-    return local.slice(0,visible)+"***@"+domain;
-  }
   function renderLinkedEmail(){
     const label=document.getElementById("numi-account-linked-email");
     if(!label)return;
-    const masked=current?maskLinkedEmail(current.email):"";
-    label.textContent=masked?"Почта для входа: "+masked:(current?"Почта для входа не привязана":"");
-    label.hidden=!current;
+    const email=typeof current?.email==="string"?current.email.trim():"";
+    label.textContent=current?(email?"Почта для входа: "+email:"Подтверждённая почта для входа не привязана."):"Не удалось загрузить почту. Откройте личный кабинет ещё раз.";
+    label.hidden=false;
   }
+  document.querySelectorAll('[data-account-panel="settings"]').forEach(button=>button.addEventListener("click",()=>{
+    if(!current)void refresh();
+    else renderLinkedEmail();
+  }));
   function render() {
     renderLinkedEmail();
     void refreshReferral();
