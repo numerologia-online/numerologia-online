@@ -33,7 +33,7 @@ jobs:
               print('Already enabled; no change');raise SystemExit(0)
           if h.get('club_plans_ready') is not True:raise SystemExit('STOP: backend not ready; no changes')
           ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20)
-          ftp.connect('31.31.198.55',21)
+          ftp.connect('server172.hosting.reg.ru',21)
           ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
           ftp.prot_p();ftp.set_pasv(True)
           flag=ftp.pwd().rstrip('/')+'/private/numi-account-20261031/club-plans.enabled'
