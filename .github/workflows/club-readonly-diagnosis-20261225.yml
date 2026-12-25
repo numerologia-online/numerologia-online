@@ -30,5 +30,14 @@ jobs:
                       if any(x in line for x in ['account-browser.js?v=','club-plans.js?v=','numi-club-plan-list','renderClubPlans','club_plans','account-show-offer']):
                           print('MATCH',name,n,line[:400],flush=True)
               except Exception as e: print('ERROR',name,str(e),flush=True)
+          for name in ['core.php','club-plans.php','wallet-real.php','wallet-real-payment.php','subscriptions.php','bonus-lifecycle.php']:
+              b=io.BytesIO()
+              try:
+                  f.retrbinary('RETR '+f.pwd().rstrip('/')+'/private/numi-account-20261031/'+name,b.write)
+                  data=b.getvalue(); local=pathlib.Path('account-service/private/'+name).read_bytes()
+                  print('PRIVATE',name,'equal',data==local,flush=True)
+                  for n,line in enumerate(data.decode('utf8').splitlines(),1):
+                      if 'club_plans' in line or 'naClubPlansEnabled' in line: print('PRIVATE_MATCH',name,n,line[:250],flush=True)
+              except Exception as e: print('PRIVATE_ERROR',name,str(e),flush=True)
           f.quit()
           PY
