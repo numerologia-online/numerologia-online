@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 // Only the published Love category. Private immutable cache, never a public answer bank.
-function mom2027Id(mixed $id): bool {return in_array($id,['yesno-001','yesno-002','yesno-003','yesno-006'],true);}
-function mom2027Title(string $id): ?string {return ['yesno-001'=>'Как избавиться от долгов в 2027 году?','yesno-002'=>'Как встретить свою любовь в 2027 году?','yesno-003'=>'Как выйти из одиночества в 2027 году?','yesno-006'=>'Как похудеть и привести себя в форму в 2027 году?'][$id]??null;}
+function mom2027Id(mixed $id): bool {return in_array($id,['yesno-001','yesno-002','yesno-003','yesno-006','yesno-024'],true);}
+function mom2027Title(string $id): ?string {return ['yesno-001'=>'Как избавиться от долгов в 2027 году?','yesno-002'=>'Как встретить свою любовь в 2027 году?','yesno-003'=>'Как выйти из одиночества в 2027 году?','yesno-006'=>'Как похудеть и привести себя в форму в 2027 году?','yesno-024'=>'Главная опасность 2027 года'][$id]??null;}
 function mom2027Generate(string $id,string $birth,string $title): string {
 $q=['title'=>$title];
 $year2027Guides=static function($bm,$bd,$guides){
