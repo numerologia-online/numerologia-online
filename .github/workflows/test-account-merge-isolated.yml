@@ -118,5 +118,26 @@ jobs:
           if(naRealWalletBalance($db,$a)!==0||naRealWalletBalance($db,$b)!==2100)throw new RuntimeException('REAL_MERGE_BAD_BALANCE');
           naRealWalletInvariant($db,$a);naRealWalletInvariant($db,$b);
           echo "REAL_BALANCE_MERGE_FIXTURE_PASS\n";
+          require getcwd().'/account-service/private/fulfillment.php';
+          $db->exec("CREATE TABLE numi_orders (id CHAR(36) PRIMARY KEY,account_id CHAR(36),status VARCHAR(32),verified_at DATETIME,provider VARCHAR(32)) ENGINE=InnoDB");
+          $db->exec("CREATE TABLE numi_entitlements (id CHAR(36) PRIMARY KEY,account_id CHAR(36),order_id CHAR(36),product_code VARCHAR(64),resource_id VARCHAR(128),status VARCHAR(32),expires_at DATETIME) ENGINE=InnoDB");
+          $db->exec("CREATE TABLE numi_subscription_settings (account_id CHAR(36),product_code VARCHAR(64),auto_renew INT,source_order_id CHAR(36),payment_method_id VARCHAR(191),consent_at DATETIME,cancelled_at DATETIME,PRIMARY KEY(account_id,product_code)) ENGINE=InnoDB");
+          $order=naUuid();$entitlement=naUuid();
+          $db->prepare("INSERT INTO numi_orders VALUES(?,?,'paid',UTC_TIMESTAMP(),'real_wallet')")->execute([$order,$a]);
+          $db->prepare("INSERT INTO numi_entitlements VALUES(?,?,?,'moment_question','moment:fixture:answer','active',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 YEAR))")->execute([$entitlement,$a,$order]);
+          $db->prepare("INSERT INTO numi_subscription_settings(account_id,product_code,auto_renew,source_order_id,payment_method_id,consent_at) VALUES(?,'club_month',1,?,'fixture-payment-method',UTC_TIMESTAMP())")->execute([$a,$order]);
+          if(naMaterialEntitlement($db,['id'=>$a],$entitlement)===null)throw new RuntimeException('SAVED_FIXTURE_SETUP_FAILED');
+          $db->beginTransaction();
+          $db->prepare('UPDATE numi_orders SET account_id=? WHERE account_id=?')->execute([$b,$a]);
+          $db->prepare('UPDATE numi_entitlements SET account_id=? WHERE account_id=?')->execute([$b,$a]);
+          naSubscriptionMergeAccounts($db,$a,$b);
+          $db->commit();
+          $saved=naMaterialEntitlement($db,['id'=>$b],$entitlement);
+          if(!$saved||$saved['resource_id']!=='moment:fixture:answer')throw new RuntimeException('SAVED_ACCESS_NOT_PRESERVED');
+          if(naMaterialEntitlement($db,['id'=>$a],$entitlement)!==null)throw new RuntimeException('OLD_ACCOUNT_STILL_HAS_SAVED_ACCESS');
+          echo "SAVED_ACCESS_MERGE_FIXTURE_PASS\n";
+          $q=$db->prepare("SELECT auto_renew,payment_method_id FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month'");$q->execute([$b]);$sub=$q->fetch();
+          if(!$sub)throw new RuntimeException('SUBSCRIPTION_SETTING_MISSING');
+          echo ((int)$sub['auto_renew']===1 && $sub['payment_method_id']==='fixture-payment-method'?'AUTORENEW_PRESERVED':'AUTORENEW_DISABLED')."\n";
           PHP
           php /tmp/numi-real-merge-test.php
