@@ -1288,8 +1288,7 @@ const html = [
   function renderLinkedEmail(){
     const label=document.getElementById("numi-account-linked-email");
     if(!label)return;
-    const verified=Boolean(current&&(current.email_verified_at||current.email_verified));
-    const masked=verified?maskLinkedEmail(current.email):"";
+    const masked=current?maskLinkedEmail(current.email):"";
     label.textContent=masked?"Почта для входа: "+masked:(current?"Почта для входа не привязана":"");
     label.hidden=!current;
   }
