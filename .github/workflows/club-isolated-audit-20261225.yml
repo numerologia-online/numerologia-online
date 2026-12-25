@@ -57,8 +57,9 @@ jobs:
           for old,new in [('naClubPlanExpiry(100,$now)','naClubPlanExpiry(2900,$now)'),("'day'=>[100,0,false]","'day'=>[2900,0,false]"),("'day'=>[100,0]","'day'=>[2900,0]")]:
               assert s.count(old)==1,(old,s.count(old))
               s=s.replace(old,new)
+          s=s.replace("naRealWalletSchema($db);", "naRealWalletSchema($db); $db->exec(\"CREATE TABLE numi_bonus_burn_totals(account_id CHAR(36) PRIMARY KEY,burned_kopeks BIGINT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB\"); $db->exec(\"ALTER TABLE numi_referral_redemptions ADD gross_kopeks BIGINT DEFAULT 0, ADD cash_kopeks BIGINT DEFAULT 0, ADD club_price INT DEFAULT 0, ADD created_at DATETIME DEFAULT CURRENT_TIMESTAMP\");")
           s=s.replace("verify($paid['subscription_check']==='paid'", "if(($paid['subscription_check']??'')!=='paid'){try{naLiveSubscriptionSync($db,$config,$order['checkout_id'],$a['id'],$read);}catch(Throwable $e){echo 'DIAG_ERROR '.get_class($e).' '.$e->getMessage().PHP_EOL;}} verify($paid['subscription_check']==='paid'")
           p.write_text(s)
           PY
           php account-service/tests/club-three-plans-integration.php
-          php account-service/tests/bonus-lifecycle-test.php
+          mysql -h127.0.0.1 -uroot -ptest -e 'CREATE DATABASE numi_bonus_test'\n          NUMI_TEST_MYSQL_DSN='mysql:host=127.0.0.1;port=3306;dbname=numi_bonus_test;charset=utf8mb4' php account-service/tests/bonus-lifecycle-test.php
