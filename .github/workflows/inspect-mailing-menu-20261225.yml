@@ -22,7 +22,7 @@ jobs:
           print('SIZE',len(data))
           lines=data.splitlines()
           for n,line in enumerate(lines):
-              if any(x in line.lower() for x in ['yesno','да или нет','destination','startapp','mini_app','web_app','вопрос','кнопк','раздел','catalog','callback_data']):
+              if 140 <= n+1 <= 198 or 360 <= n+1 <= 385:
                   for j in range(max(0,n-2),min(len(lines),n+3)):
                       if not any(x in lines[j].lower() for x in ['token','password','secret','key=']):print(f'{j+1}: {lines[j][:450]}')
           f.quit()
