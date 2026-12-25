@@ -62,4 +62,5 @@ jobs:
           p.write_text(s)
           PY
           php account-service/tests/club-three-plans-integration.php
-          mysql -h127.0.0.1 -uroot -ptest -e 'CREATE DATABASE numi_bonus_test'\n          NUMI_TEST_MYSQL_DSN='mysql:host=127.0.0.1;port=3306;dbname=numi_bonus_test;charset=utf8mb4' php account-service/tests/bonus-lifecycle-test.php
+          mysql -h127.0.0.1 -uroot -ptest -e 'CREATE DATABASE numi_bonus_test'
+          NUMI_TEST_MYSQL_DSN='mysql:host=127.0.0.1;port=3306;dbname=numi_bonus_test;charset=utf8mb4' php account-service/tests/bonus-lifecycle-test.php
