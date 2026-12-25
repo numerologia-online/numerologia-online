@@ -1278,7 +1278,18 @@ const html = [
   }
   refReload.addEventListener("click",()=>void refreshReferral(true));
   function renderLinkedEmail(){
-    const label=document.getElementById("numi-account-linked-email");
+    let label=document.getElementById("numi-account-linked-email");
+    if(!label && accountSettings){
+      const birth=accountSettings.querySelector(".account-birth-section");
+      if(birth){
+        label=document.createElement("p");
+        label.id="numi-account-linked-email";
+        label.className="account-muted";
+        label.setAttribute("aria-label","Почта для входа в аккаунт");
+        label.style.cssText="font-size:13px;line-height:1.45;margin:8px 0 16px;overflow-wrap:anywhere";
+        birth.insertAdjacentElement("afterend",label);
+      }
+    }
     if(!label)return;
     const email=typeof current?.email==="string"?current.email.trim():"";
     label.textContent=current?(email?"Почта для входа: "+email:"Здесь появится почта после привязки к личному кабинету."):"Не удалось загрузить почту. Откройте личный кабинет ещё раз.";
