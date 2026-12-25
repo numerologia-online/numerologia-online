@@ -87,8 +87,8 @@ jobs:
           from pathlib import Path
           p=Path('account-service/private/referrals.php')
           s=p.read_text()
-          old="burned_kopeks=burned_kopeks+VALUES(burned_kopeks)"
-          new="burned_kopeks=numi_bonus_burn_totals.burned_kopeks+VALUES(burned_kopeks)"
+          old="    $db->prepare('INSERT INTO numi_bonus_burn_totals(account_id,burned_kopeks)\n        SELECT ?,burned_kopeks FROM numi_bonus_burn_totals WHERE account_id=?\n        ON DUPLICATE KEY UPDATE burned_kopeks=burned_kopeks+VALUES(burned_kopeks)')->execute([$to,$from]);\n    $db->prepare('DELETE FROM numi_bonus_burn_totals WHERE account_id=?')->execute([$from]);"
+          new="    $burnQuery=$db->prepare('SELECT burned_kopeks FROM numi_bonus_burn_totals WHERE account_id=? FOR UPDATE');\n    $burnQuery->execute([$from]);$burnAmount=$burnQuery->fetchColumn();\n    if($burnAmount!==false) {\n        $db->prepare('INSERT INTO numi_bonus_burn_totals(account_id,burned_kopeks) VALUES(?,?) ON DUPLICATE KEY UPDATE burned_kopeks=burned_kopeks+VALUES(burned_kopeks)')->execute([$to,$burnAmount]);\n        $db->prepare('DELETE FROM numi_bonus_burn_totals WHERE account_id=?')->execute([$from]);\n    }"
           assert s.count(old)==1
           p.write_text(s.replace(old,new))
           PY
