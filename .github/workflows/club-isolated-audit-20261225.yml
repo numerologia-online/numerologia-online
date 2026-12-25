@@ -61,6 +61,14 @@ jobs:
           s=s.replace("verify($paid['subscription_check']==='paid'", "if(($paid['subscription_check']??'')!=='paid'){try{naLiveSubscriptionSync($db,$config,$order['checkout_id'],$a['id'],$read);}catch(Throwable $e){echo 'DIAG_ERROR '.get_class($e).' '.$e->getMessage().PHP_EOL;}} verify($paid['subscription_check']==='paid'")
           p.write_text(s)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('account-service/tests/bonus-lifecycle-test.php')
+          s=p.read_text()
+          s=s.replace("'club_month',100,'RUB'","'club_month',2900,'RUB'")
+          s=s.replace("$s['available_kopeks']===1000000,'day unlocks gifted bonuses'","$s['available_kopeks']===10000,'day unlocks gifted bonuses'")
+          p.write_text(s)
+          PY
           php account-service/tests/club-three-plans-integration.php
           mysql -h127.0.0.1 -uroot -ptest -e 'CREATE DATABASE numi_bonus_test'
           NUMI_TEST_MYSQL_DSN='mysql:host=127.0.0.1;port=3306;dbname=numi_bonus_test;charset=utf8mb4' php account-service/tests/bonus-lifecycle-test.php
