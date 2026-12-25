@@ -1,4 +1,4 @@
-name: Diagnose live Moment catalog
+name: Apply scoped Android board download fix
 on:
   push:
     branches: [main]
@@ -45,4 +45,35 @@ jobs:
               print('BOARD_DIFF_BEGIN')
               print(''.join(difflib.unified_diff(repo.decode().splitlines(True),live.decode().splitlines(True),fromfile='github',tofile='production',n=1))[:30000])
               print('BOARD_DIFF_END')
+          import subprocess
+          expected='39fbf69f096cf470ada04358e66972336d7e792bf6bf1bc67ff923adce8c81e9'
+          assert hashlib.sha256(live).hexdigest()==expected,'LIVE_BOARD_CHANGED'
+          start=repo.index(b'function tryBoardDownload(){')
+          end=repo.index(b"$('share').onclick",start)
+          patch=repo[start:end]
+          anchor=b"$('share').onclick"
+          assert live.count(anchor)==1 and b'function tryBoardDownload(){' not in live,'UNEXPECTED_BOARD'
+          updated=live.replace(anchor,patch+anchor,1)
+          assert updated.replace(patch,b'',1)==live and updated.count(patch)==1,'PATCH_NOT_ISOLATED'
+          subprocess.run(['php','-l'],input=updated,check=True)
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+              home=f.pwd().rstrip('/')
+              target=home+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/index.php'
+              def read(p):
+                  b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+              assert read(target)==live,'CONCURRENT_BOARD_CHANGE'
+              backup=home+'/private/vision-board-before-android-'+os.environ['GITHUB_RUN_ID']+'.php'
+              f.storbinary('STOR '+backup,io.BytesIO(live));assert read(backup)==live,'BACKUP_FAILED'
+              staged=target+'.android-'+os.environ['GITHUB_RUN_ID']
+              f.storbinary('STOR '+staged,io.BytesIO(updated));assert read(staged)==updated,'STAGE_FAILED'
+              assert read(target)==live,'CONCURRENT_BOARD_CHANGE'
+              f.rename(staged,target)
+              try:
+                  assert read(target)==updated,'READBACK_FAILED'
+              except BaseException:
+                  f.storbinary('STOR '+staged,io.BytesIO(live));f.rename(staged,target)
+                  assert read(target)==live,'ROLLBACK_FAILED'
+                  raise
+              print('ANDROID_PATCH_VERIFIED',hashlib.sha256(updated).hexdigest(),flush=True)
           PY
