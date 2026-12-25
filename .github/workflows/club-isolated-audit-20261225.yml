@@ -68,6 +68,7 @@ jobs:
           s=s.replace("'club_month',100,'RUB'","'club_month',2900,'RUB'")
           s=s.replace("$s['available_kopeks']===1000000,'day unlocks gifted bonuses'","$s['available_kopeks']===10000,'day unlocks gifted bonuses'")
           s=s.replace("$split=nrCheckoutSplit", "$db->exec(\"UPDATE numi_orders SET verified_at=UTC_TIMESTAMP() WHERE id='new'\"); $db->exec(\"UPDATE numi_entitlements SET expires_at=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY) WHERE id='newe'\"); $db->exec(\"DELETE FROM numi_entitlements WHERE id='daye'\"); $split=nrCheckoutSplit")
+          s=s.replace('$db->exec("INSERT INTO numi_orders VALUES(\'pending\'', '$db->exec("UPDATE numi_orders SET verified_at=\'2030-02-08 12:00:00\' WHERE id=\'new\'"); $db->exec("UPDATE numi_entitlements SET expires_at=\'2030-03-08 12:00:00\' WHERE id=\'newe\'"); $db->exec("INSERT INTO numi_orders VALUES(\'pending\'')
           p.write_text(s)
           PY
           php account-service/tests/club-three-plans-integration.php
