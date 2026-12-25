@@ -141,3 +141,32 @@ jobs:
           echo ((int)$sub['auto_renew']===1 && $sub['payment_method_id']==='fixture-payment-method'?'AUTORENEW_PRESERVED':'AUTORENEW_DISABLED')."\n";
           PHP
           php /tmp/numi-real-merge-test.php
+      - name: Test renewal preservation candidate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('account-service/private/subscriptions.php')
+          s=p.read_text()
+          start=s.index('function naSubscriptionMergeAccounts(')
+          end=s.index('function naSubscriptionCancel(',start)
+          candidate="function naSubscriptionMergeAccounts(PDO $db,string $from,string $to): void {\n    if($from===$to)return;\n    if(!$db->inTransaction())throw new RuntimeException('SUBSCRIPTION_MERGE_REQUIRES_TRANSACTION');\n    $q=$db->prepare('SELECT * FROM numi_subscription_settings WHERE account_id=? FOR UPDATE');\n    $q->execute([$from]);\n    foreach($q->fetchAll() as $setting){\n        $code=$setting['product_code'];\n        if(!naSubscriptionCode($code))continue;\n        $get=$db->prepare('SELECT * FROM numi_subscription_settings WHERE account_id=? AND product_code=? FOR UPDATE');\n        $get->execute([$to,$code]);$target=$get->fetch();\n        $fromRenew=(int)$setting['auto_renew']===1;\n        $targetRenew=$target && (int)$target['auto_renew']===1;\n        if($fromRenew && $targetRenew)throw new RuntimeException('SUBSCRIPTION_MERGE_CONFLICT');\n        if($target && ($targetRenew || !$fromRenew)){\n            $db->prepare('DELETE FROM numi_subscription_settings WHERE account_id=? AND product_code=?')->execute([$from,$code]);\n        } else {\n            if($target)$db->prepare('DELETE FROM numi_subscription_settings WHERE account_id=? AND product_code=?')->execute([$to,$code]);\n            $db->prepare('UPDATE numi_subscription_settings SET account_id=? WHERE account_id=? AND product_code=?')->execute([$to,$from,$code]);\n        }\n    }\n}\n"
+          p.write_text(s[:start]+candidate+s[end:])
+          PY
+          cat > /tmp/numi-renew-merge-test.php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          require getcwd().'/account-service/private/subscriptions.php';
+          $db=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4','root','test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+          $db->exec('CREATE DATABASE numi_renew_merge');$db->exec('USE numi_renew_merge');
+          $db->exec("CREATE TABLE numi_subscription_settings(account_id VARCHAR(64),product_code VARCHAR(64),auto_renew INT,source_order_id VARCHAR(64),payment_method_id VARCHAR(191),consent_at DATETIME,cancelled_at DATETIME,receipt_email VARCHAR(254),PRIMARY KEY(account_id,product_code)) ENGINE=InnoDB");
+          $db->exec("INSERT INTO numi_subscription_settings VALUES('tg','club_month',1,'order','card',UTC_TIMESTAMP(),NULL,'receipt@example.test'),('email','club_month',0,NULL,NULL,NULL,NULL,NULL)");
+          $db->beginTransaction();naSubscriptionMergeAccounts($db,'tg','email');$db->commit();
+          $q=$db->query("SELECT * FROM numi_subscription_settings WHERE account_id='email' AND product_code='club_month'");$v=$q->fetch();
+          if(!$v||(int)$v['auto_renew']!==1||$v['payment_method_id']!=='card'||$v['source_order_id']!=='order'||$v['receipt_email']!=='receipt@example.test'||!$v['consent_at'])throw new RuntimeException('RENEWAL_DATA_LOST');
+          $db->exec("INSERT INTO numi_subscription_settings VALUES('tg2','club_month',1,'order2','card2',UTC_TIMESTAMP(),NULL,'second@example.test')");
+          $db->beginTransaction();$conflict=false;
+          try{naSubscriptionMergeAccounts($db,'tg2','email');}catch(RuntimeException $e){$conflict=$e->getMessage()==='SUBSCRIPTION_MERGE_CONFLICT';}
+          $db->rollBack();if(!$conflict)throw new RuntimeException('DUPLICATE_RENEWAL_NOT_BLOCKED');
+          echo "RENEWAL_PRESERVATION_AND_CONFLICT_PASS\n";
+          PHP
+          php /tmp/numi-renew-merge-test.php
