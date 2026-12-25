@@ -30,7 +30,7 @@ jobs:
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
           f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
-          pending=list(p.glob('*.php'));seen=set()
+          pending=[p/name for name in ['core.php','club-plans.php','wallet-real.php','wallet-real-payment.php','subscriptions.php','referral-redemptions.php']];seen=set()
           while pending:
               file=pending.pop()
               if file.name in seen:continue
