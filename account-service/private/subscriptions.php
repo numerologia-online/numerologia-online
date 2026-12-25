@@ -67,21 +67,27 @@ function naSubscriptionList(PDO $db,array $account,array $config): array {
             'cancelled_at'=>$setting['cancelled_at']??null];
     },$periods);
 }
-/** Merge active subscription records by entitlements; never inherit recurring consent silently. */
+/** Preserve the existing renewal choice and payment consent when identities are merged. */
 function naSubscriptionMergeAccounts(PDO $db,string $from,string $to): void {
     if($from===$to)return;
-    $q=$db->prepare('SELECT product_code,source_order_id FROM numi_subscription_settings WHERE account_id=? FOR UPDATE');
+    if(!$db->inTransaction())throw new RuntimeException('SUBSCRIPTION_MERGE_REQUIRES_TRANSACTION');
+    $q=$db->prepare('SELECT * FROM numi_subscription_settings WHERE account_id=? FOR UPDATE');
     $q->execute([$from]);
     foreach($q->fetchAll() as $setting){
-        if(!naSubscriptionCode($setting['product_code']))continue;
-        $db->prepare('INSERT IGNORE INTO numi_subscription_settings(account_id,product_code,auto_renew,source_order_id) VALUES(?,?,0,?)')
-            ->execute([$to,$setting['product_code'],$setting['source_order_id']]);
-        // After joining identities, explicit new consent is required for any future auto-payment.
-        $db->prepare('UPDATE numi_subscription_settings SET auto_renew=0,payment_method_id=NULL,
-                consent_at=NULL,cancelled_at=UTC_TIMESTAMP() WHERE account_id=? AND product_code=?')
-            ->execute([$to,$setting['product_code']]);
+        $code=$setting['product_code'];
+        if(!naSubscriptionCode($code))continue;
+        $get=$db->prepare('SELECT * FROM numi_subscription_settings WHERE account_id=? AND product_code=? FOR UPDATE');
+        $get->execute([$to,$code]);$target=$get->fetch();
+        $fromRenew=(int)$setting['auto_renew']===1;
+        $targetRenew=$target && (int)$target['auto_renew']===1;
+        if($fromRenew && $targetRenew)throw new RuntimeException('SUBSCRIPTION_MERGE_CONFLICT');
+        if($target && ($targetRenew || !$fromRenew)){
+            $db->prepare('DELETE FROM numi_subscription_settings WHERE account_id=? AND product_code=?')->execute([$from,$code]);
+        } else {
+            if($target)$db->prepare('DELETE FROM numi_subscription_settings WHERE account_id=? AND product_code=?')->execute([$to,$code]);
+            $db->prepare('UPDATE numi_subscription_settings SET account_id=? WHERE account_id=? AND product_code=?')->execute([$to,$from,$code]);
+        }
     }
-    $db->prepare('DELETE FROM numi_subscription_settings WHERE account_id=?')->execute([$from]);
 }
 function naSubscriptionCancel(PDO $db,array $account,mixed $code): void {
     if(!naSubscriptionCode($code))throw new InvalidArgumentException('INVALID_SUBSCRIPTION');

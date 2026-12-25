@@ -468,7 +468,7 @@ function naMergeTelegramEmail(PDO $db,array $body): never {
         $db->commit();
     } catch (Throwable $e) {
         if ($db->inTransaction()) $db->rollBack();
-        if ($e instanceof PDOException && (string)$e->getCode()==='23000') {
+        if ($e instanceof PDOException && (string)$e->getCode()==='23000' && (int)($e->errorInfo[1]??0)===1062) {
             naReply(409,['ok'=>false,'error'=>'IDENTITY_ALREADY_LINKED']);
         }
         throw $e;
