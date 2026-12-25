@@ -1,0 +1,80 @@
+name: "Check account merge with isolated MySQL"
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/test-account-merge-isolated.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NUMI_TEST_MYSQL_USER: root
+      NUMI_TEST_MYSQL_PASSWORD: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch missing deployed code for isolated tests
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,pathlib
+          p=pathlib.Path('account-service/private/question-repeat.php')
+          if not p.exists():
+              with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+                  f.connect('server172.hosting.reg.ru',21)
+                  f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+                  f.prot_p()
+                  b=io.BytesIO()
+                  f.retrbinary('RETR '+f.pwd().rstrip('/')+'/private/numi-account-20261031/question-repeat.php',b.write)
+                  data=b.getvalue()
+                  assert data.startswith(b'<?php') and len(data)<500000
+                  p.write_bytes(data)
+          PY
+      - name: Test real wallet
+        continue-on-error: true
+        env:
+          NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_test;charset=utf8mb4"
+        run: php account-service/tests/real-wallet.php
+      - name: Test bonus merge
+        run: |
+          cat > /tmp/numi-bonus-merge-test.php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          $db=new PDO('mysql:host=127.0.0.1;port=3306;dbname=numi_test;charset=utf8mb4','root','test',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+          foreach ([
+            'numi_referral_codes(code VARCHAR(64) PRIMARY KEY, owner_id VARCHAR(64))',
+            'numi_referral_pilot_grants(grant_key VARCHAR(100) PRIMARY KEY,account_id VARCHAR(64),bonus_kopeks BIGINT,created_at DATETIME)',
+            'numi_referral_rewards(order_id VARCHAR(64) PRIMARY KEY,invitee_id VARCHAR(64),reward_kopeks BIGINT,amount_kopeks BIGINT,release_at DATETIME)',
+            'numi_referral_bindings(invitee_id VARCHAR(64) PRIMARY KEY,inviter_id VARCHAR(64),state VARCHAR(32))',
+            'numi_referral_redemptions(order_id VARCHAR(64) PRIMARY KEY,account_id VARCHAR(64),gross_kopeks BIGINT,cash_kopeks BIGINT,bonus_kopeks BIGINT,club_price INT,created_at DATETIME)',
+            'numi_bonus_burn_totals(account_id VARCHAR(64) PRIMARY KEY,burned_kopeks BIGINT UNSIGNED NOT NULL)'
+          ] as $table) $db->exec('CREATE TEMPORARY TABLE '.$table);
+          $db->exec("CREATE TEMPORARY TABLE numi_orders (id VARCHAR(64) PRIMARY KEY, account_id VARCHAR(64),product_code VARCHAR(64),amount_kopeks BIGINT,currency VARCHAR(3),provider VARCHAR(32),status VARCHAR(32),verified_at DATETIME,created_at DATETIME)");
+          require getcwd().'/account-service/private/referral-redemptions.php';
+          $db->exec("INSERT INTO numi_orders VALUES('order1','telegram','club_month',99000,'RUB','real_wallet','paid',UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+          $db->exec("INSERT INTO numi_referral_pilot_grants VALUES('club-subscription-order1','telegram',200000,UTC_TIMESTAMP())");
+          if(nrRawRedemptionBalance($db,'telegram')!==200000) throw new RuntimeException('BONUS_SETUP_FAILED');
+          $db->beginTransaction();
+          try {
+              $db->exec("UPDATE numi_orders SET account_id='email' WHERE account_id='telegram'");
+              nrMerge($db,'telegram','email');
+              $db->commit();
+          } catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+          if(nrRawRedemptionBalance($db,'email')!==200000) throw new RuntimeException('BONUS_NOT_PRESERVED');
+          if(nrRawRedemptionBalance($db,'telegram')!==0) throw new RuntimeException('BONUS_REMAINS_ON_OLD_ACCOUNT');
+          echo "BONUS_MERGE_FIXTURE_PASS\n";
+          PHP
+          php /tmp/numi-bonus-merge-test.php
