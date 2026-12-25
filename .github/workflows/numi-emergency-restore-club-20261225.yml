@@ -29,6 +29,21 @@ jobs:
           h=health()
           print('Health:',{k:h.get(k) for k in ('ok','database','club_plans_ready','club_plans_enabled')})
           if h.get('database') is not True:raise SystemExit('STOP: database not healthy')
+          import hashlib
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=20)
+          ftp.connect('server172.hosting.reg.ru',21)
+          ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+          ftp.prot_p();ftp.set_pasv(True)
+          home=ftp.pwd().rstrip('/')
+          root=home+'/www/'+domain+'/'
+          for name in ('account-browser.js','club-plans.js','index.html'):
+              b=io.BytesIO()
+              try:
+                  ftp.retrbinary('RETR '+root+name,b.write)
+                  data=b.getvalue()
+                  print('LIVE_FILE',name,len(data),hashlib.sha256(data).hexdigest(), 'club-plan-list',b'numi-club-plan-list' in data, 'renderClubPlans',b'renderClubPlans' in data)
+              except Exception as e:print('LIVE_FILE_ERROR',name,str(e))
+          ftp.quit()
           if h.get('club_plans_enabled') is True:
               print('Already enabled; no change');raise SystemExit(0)
           if h.get('club_plans_ready') is not True:raise SystemExit('STOP: backend not ready; no changes')
