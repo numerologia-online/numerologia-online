@@ -1,0 +1,73 @@
+name: Restore Club tariff loading
+on:
+  push:
+    paths: ['.github/workflows/club-tariff-loading-repair-20261225.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install guarded tariff reload
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,subprocess,urllib.request,time
+          script=b"""import {walletRequest} from '/wallet-client.js?v=bonus-lifecycle-20261221';
+          import {renderClubPlans,validPlans} from '/club-plans.js?v=club-restore-20261225a';
+          let loading=false;
+          async function load(){
+            const host=document.getElementById('numi-club-plan-list');
+            if(!host||loading||host.dataset.enabled==='1')return;
+            loading=true;
+            try{
+              const session=await walletRequest('session');
+              if(session.authenticated!==true||!session.account?.id)return;
+              const status=await walletRequest('wallet_status');
+              if(status.test!==false||!validPlans(status.club_plans))throw Error('CLUB_PLANS_UNAVAILABLE');
+              renderClubPlans(status,{request:walletRequest,accountId:session.account.id,onPaid:async()=>{
+                window.dispatchEvent(new Event('numi:wallet-updated'));
+                window.dispatchEvent(new Event('numi:club-activated'));
+              }});
+            }catch(e){console.error('Club tariff loading failed',e);}
+            finally{loading=false;}
+          }
+          document.addEventListener('click',e=>{
+            if(e.target.closest?.('[data-account-panel="prices"],.numi-club-join'))setTimeout(load,150);
+          });
+          window.addEventListener('numi:account-session-changed',()=>setTimeout(load,300));
+          """
+          subprocess.run(['node','--input-type=module','--check'],input=script,check=True)
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=40)
+          f.connect('server172.hosting.reg.ru',21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/');root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,d):
+              f.storbinary('STOR '+p,io.BytesIO(d));assert read(p)==d
+          old=read(root+'index.html')
+          marker=b'<script type="module" src="/club-tariff-recovery-20261225.js?v=1"></script>'
+          assert old.count(b'</body>')==1 and marker not in old and b'numi-club-plan-list' in old,'BASELINE_CONFLICT'
+          new=old.replace(b'</body>',marker+b'\n</body>',1)
+          backup=home+'/private/club-recovery-'+os.environ['GITHUB_RUN_ID'];f.mkd(backup);put(backup+'/index.html',old)
+          try:
+              try:read(root+'club-tariff-recovery-20261225.js');raise RuntimeError('TARGET_EXISTS')
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              put(root+'club-tariff-recovery-20261225.js',script)
+              assert read(root+'index.html')==old,'CONCURRENT_CHANGE'
+              put(root+'index.html.club-recovery-stage',new);f.rename(root+'index.html.club-recovery-stage',root+'index.html')
+              base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'
+              for path,expected in [('index.html?recovery='+str(time.time_ns()),new),('club-tariff-recovery-20261225.js?v=1',script)]:
+                  with urllib.request.urlopen(urllib.request.Request(base+path,headers={'Cache-Control':'no-cache'}),timeout=30) as r:assert r.read()==expected
+              print('TARIFF_RELOAD_INSTALLED_AND_HTTPS_VERIFIED',flush=True)
+          except BaseException:
+              put(root+'index.html.club-recovery-rollback',old);f.rename(root+'index.html.club-recovery-rollback',root+'index.html')
+              print('INDEX_RESTORED',flush=True);raise
+          finally:f.quit()
+          PY
