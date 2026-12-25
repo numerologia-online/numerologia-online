@@ -1,0 +1,36 @@
+name: Club tariff isolated audit
+on:
+  push:
+    paths: ['.github/workflows/club-isolated-audit-20261225.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_club_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run existing tests with current day price in isolated fixture
+        env:
+          NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_club_test;charset=utf8mb4"
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('account-service/tests/club-three-plans-integration.php')
+          s=p.read_text()
+          for old,new in [('naClubPlanExpiry(100,$now)','naClubPlanExpiry(2900,$now)'),("'day'=>[100,0,false]","'day'=>[2900,0,false]"),("'day'=>[100,0]","'day'=>[2900,0]")]:
+              assert s.count(old)==1,(old,s.count(old))
+              s=s.replace(old,new)
+          p.write_text(s)
+          PY
+          php account-service/tests/club-three-plans-integration.php
+          php account-service/tests/bonus-lifecycle-test.php
