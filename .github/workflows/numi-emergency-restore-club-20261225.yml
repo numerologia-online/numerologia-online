@@ -21,7 +21,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import ftplib,ssl,os,json,urllib.request,io
-          domain='нумерология-онлайн.рф'
+          domain='xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
           url='https://'+domain+'/api/numi-account.php'
           def health():
               req=urllib.request.Request(url,data=b'{"action":"health"}',headers={'Content-Type':'application/json','Origin':'https://'+domain,'Cache-Control':'no-cache'})
