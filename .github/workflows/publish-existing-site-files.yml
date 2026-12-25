@@ -148,9 +148,10 @@ jobs:
                       commits=subprocess.check_output(['git','log','--format=%H','--',path],text=True).splitlines()[1:]
                       if path=='account-service/private/store.php' and not any(original_at(c,path)==live for c in commits):
                           old=b'(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-'
-                          new=b'(?:(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-|yesno-00[1-3]:)'
-                          assert live.count(old)==1 or live.count(new)==1,'STORE_ALLOWLIST_BASELINE_UNKNOWN'
-                          prepared[path]=live.replace(old,new) if live.count(old)==1 else live
+                          prior=b'(?:(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-|yesno-00[1-3]:)'
+                          new=b'(?:(?:love|friends|wedding|men|family|money|self|future|choice|work|home|dates)-|(?:yesno-00[1-3]|yesno-006|yesno-024):)'
+                          assert live.count(prior)==1 or live.count(new)==1 or live.count(old)==1,'STORE_ALLOWLIST_BASELINE_UNKNOWN'
+                          prepared[path]=live.replace(prior,new) if live.count(prior)==1 else (live if live.count(new)==1 else live.replace(old,new))
                           subprocess.run(['php','-l'],input=prepared[path],check=True,stdout=subprocess.DEVNULL)
                           print('STORE_SCOPED_PATCH_ONLY',flush=True)
                       else:
