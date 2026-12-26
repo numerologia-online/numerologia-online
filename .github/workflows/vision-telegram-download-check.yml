@@ -42,7 +42,7 @@ jobs:
           test "${#token}" = 64
           curl -fsS "$url?board_file=$token" -o "$root/result.png"
           cmp "$root/test.png" "$root/result.png"
-          file=$(find "${TMPDIR:-/tmp}" -path '*/numi-board-*/*.png' -name "$token.png" -print -quit)
+          file=$(find "${TMPDIR:-/tmp}" -maxdepth 2 -path '*/numi-board-*/*.png' -name "$token.png" -print -quit 2>/dev/null || true)
           test -n "$file"
           touch -d '11 minutes ago' "$file"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$url?board_file=$token")" = 404
