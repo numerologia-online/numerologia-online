@@ -1,0 +1,55 @@
+name: Vision board Telegram download checks and cleanup
+on:
+  push:
+    branches: [main, 'fix/telegram-vision-png']
+    paths: ['vision-board/index.php', '.github/workflows/vision-telegram-download-check.yml']
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP and PNG transfer
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l vision-board/index.php
+          root="$RUNNER_TEMP/vision-test"
+          mkdir -p "$root/www/site/vision-board" "$root/private/numi-account-20261031"
+          cp vision-board/index.php "$root/www/site/vision-board/index.php"
+          cat > "$root/private/numi-account-20261031/core.php" <<'PHP'
+          <?php
+          function naHeaders(): void {}
+          function naDB() { return null; }
+          function naCurrent($db) { return ['id' => 1]; }
+          function naTestOwner($account) { return true; }
+          PHP
+          php -S 127.0.0.1:18765 -t "$root/www/site" > "$RUNNER_TEMP/php-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..20}; do curl -s http://127.0.0.1:18765/vision-board/?board_cleanup=1 -o /dev/null && break; sleep 0.2; done
+          printf '\211PNG\r\n\032\nexample' > "$root/test.png"
+          url=http://127.0.0.1:18765/vision-board/
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url?board_file=bad")" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @"$root/test.png" "$url?board_upload=1")" = 403
+          response=$(curl -fsS -X POST -H 'X-Board-Upload: 1' -H 'Content-Type: image/png' --data-binary @"$root/test.png" "$url?board_upload=1")
+          token=$(php -r '$x=json_decode($argv[1],true); if (empty($x["ok"])) exit(1); echo $x["id"];' "$response")
+          test "${#token}" = 64
+          curl -fsS "$url?board_file=$token" -o "$root/result.png"
+          cmp "$root/test.png" "$root/result.png"
+          file=$(find "${TMPDIR:-/tmp}" -path '*/numi-board-*/*.png' -name "$token.png" -print -quit)
+          test -n "$file"
+          touch -d '11 minutes ago' "$file"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url?board_file=$token")" = 404
+          test ! -e "$file"
+  cleanup:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove expired temporary maps
+        run: curl --fail --silent --show-error --max-time 30 'https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?board_cleanup=1' -o /dev/null
