@@ -24,7 +24,7 @@ const loadStylesheet = (href) => new Promise((resolve, reject) => {
 });
 
 const getYearFeature = () => {
-    if (!yearFeatureLoading) yearFeatureLoading = import("./year-feature.js?v=telegram-android-pdf-20261226");
+    if (!yearFeatureLoading) yearFeatureLoading = import("./year-feature.js?v=year-pdf-bot-20261226");
   return yearFeatureLoading;
 };
 
