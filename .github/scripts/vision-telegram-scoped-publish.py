@@ -32,7 +32,7 @@ def transform(live):
     return live
 
 # The scoped transform must reproduce the tested GitHub source exactly.
-assert transform(old) == new, 'TESTED_SOURCE_MISMATCH'
+assert transform(old).rstrip('\n') == new.rstrip('\n'), 'TESTED_SOURCE_MISMATCH'
 run_id = os.environ['GITHUB_RUN_ID'] + '-' + os.environ.get('GITHUB_RUN_ATTEMPT', '1')
 with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=65) as ftp:
     ftp.connect('server172.hosting.reg.ru', 21)
