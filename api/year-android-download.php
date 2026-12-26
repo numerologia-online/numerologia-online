@@ -54,13 +54,16 @@ if (isset($_GET['send_bot'])) {
         } finally { flock($lock, LOCK_UN); fclose($lock); }
         $token = numiBotToken(numiConfig());
         if (!is_string($token) || !preg_match('/\A[0-9]{5,15}:[A-Za-z0-9_-]{30,100}\z/', $token)) throw new RuntimeException('BOT');
+        $encodedName = (string)($_SERVER['HTTP_X_YEAR_FILENAME'] ?? '');
+        $requestedName = strlen($encodedName) <= 600 ? rawurldecode($encodedName) : '';
+        $filename = strlen($requestedName) <= 200 && preg_match('/\\A[\\p{L}\\p{N} ._()\\-]+\\.pdf\\z/ui', $requestedName) ? $requestedName : 'razbor-goda.pdf';
         $request = curl_init('https://api.telegram.org/bot' . $token . '/sendDocument');
         if (!$request) throw new RuntimeException('BOT');
         curl_setopt_array($request, [
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => [
                 'chat_id' => (string)$telegram['id'],
-                'document' => new CURLFile($path, 'application/pdf', 'razbor-goda.pdf'),
+                'document' => new CURLFile($path, 'application/pdf', $filename),
                 'caption' => 'Ваш разбор года в PDF.',
             ],
             CURLOPT_RETURNTRANSFER => true,
