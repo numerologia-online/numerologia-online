@@ -709,7 +709,7 @@ const ensureAnswerResolved = (question, state, {forceNew = false} = {}) => {
       state.answers.set(id,{answer:paragraphs.join("\n"),paragraphs});
       renderCategories({type:"question",id});
     };
-    const task=import("./wallet-client.js?v=redflag-sales-20261125").then(async ({showInlinePurchase,walletOwnerMaterial})=>{
+    const task=import("./wallet-client.js?v=day-bonus-note-20261226").then(async ({showInlinePurchase,walletOwnerMaterial})=>{
       // Family and Love Languages owner errors must NEVER be disguised as a wallet paywall.
       // All authorization still happens in the existing authenticated REG.RU endpoints.
       if(category==="family"||category==="language"||(category==="money"&&id!=="comic-verdict-money")){
