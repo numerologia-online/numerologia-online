@@ -1,7 +1,7 @@
 name: Test vision board bot delivery
 on:
   push:
-    branches: ['fix/vision-board-save-to-bot']
+    branches: [main, 'fix/vision-board-save-to-bot']
     paths: ['vision-board/index.php', '.github/workflows/vision-board-bot-tests.yml']
 permissions:
   contents: read
