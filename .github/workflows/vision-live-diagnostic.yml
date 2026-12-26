@@ -1,0 +1,40 @@
+name: Diagnose live vision page
+on:
+  push:
+    branches: ['fix/telegram-vision-png']
+    paths: ['.github/workflows/vision-live-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare live page to original repository source
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,subprocess,difflib,re,hashlib
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p()
+              path=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/index.php'
+              buf=io.BytesIO()
+              f.retrbinary('RETR '+path,buf.write)
+          live=buf.getvalue()
+          old=subprocess.check_output(['git','show','47be0879fb2b53b38fed864511d87be804f88497:vision-board/index.php'])
+          print('LIVE_HASH',hashlib.sha256(live).hexdigest())
+          print('ORIGINAL_HASH',hashlib.sha256(old).hexdigest())
+          diff=list(difflib.unified_diff(old.decode().splitlines(),live.decode().splitlines(),n=1))
+          print('DIFF_LINES',len(diff))
+          if len(diff)>200 or any(re.search(r'(?i)(password|secret|api[_-]?key|base64_decode)',line) for line in diff):
+              print('DIFF_WITHHELD_FOR_REVIEW')
+          else:
+              for line in diff:
+                  print(line[:2000])
+          PY
