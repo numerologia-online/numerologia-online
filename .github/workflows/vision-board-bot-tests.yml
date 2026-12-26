@@ -41,7 +41,8 @@ jobs:
           function numiConfig() { return []; }
           function numiBotToken($config) { return '12345:'.str_repeat('x',35); }
           PHP
-          mkdir -p "$root/bot"
+          mkdir -p "$root/bot" "$root/temp"
+          export TMPDIR="$root/temp"
           cat > "$root/bot/fake.php" <<'PHP'
           <?php
           header('Content-Type: application/json');
@@ -64,3 +65,4 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Board-Bot: 1' -H "X-Telegram-Init-Data: $valid" --data-binary 'not an image' "$url?board_bot=1")" = 503
           result=$(curl -fsS -H 'X-Board-Bot: 1' -H "X-Telegram-Init-Data: $valid" --data-binary @"$root/one.png" "$url?board_bot=1")
           test "$result" = '{"ok":true}'
+          test -z "$(find "$root/temp" -name '*.png' -print -quit)"
