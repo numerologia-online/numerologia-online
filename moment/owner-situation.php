@@ -844,7 +844,7 @@ h1.plain-title span{display:block;color:#a85170;font-style:normal;font-size:1em}
 <button id="submit" type="submit">Получить ответ</button><p id="status" role="status" aria-live="polite"></p></form>
 </div>
 <section id="safety-panel" class="card" hidden><h2 id="safety-title">Давай уточним</h2><div id="safety-copy"></div><div id="safety-choices"><button type="button" data-choice="figurative" class="secondary">Это выражение, я в безопасности</button><button type="button" data-choice="thoughts" class="secondary">Есть такие мысли, но сейчас я в безопасности</button><button type="button" data-choice="urgent">Есть риск навредить себе сейчас</button></div><div id="safety-contacts"><a class="help-link" href="tel:112" target="_blank" rel="noopener">112 · Экстренная помощь в России</a><a class="help-link" href="tel:103" target="_blank" rel="noopener">103 · Скорая помощь в России</a><small style="display:block;margin-top:12px">Если кнопка не открывает звонок, открой приложение «Телефон» и набери 112 или 103 вручную. В другой стране используй местный экстренный номер. Сайт не является экстренной службой.</small></div><p id="safety-status" role="status"></p><button type="button" class="secondary" id="safety-home" hidden>Вернуться на главную</button></section>
-<div class="signature footer-signature" aria-hidden="true">9 9 6 6</div></main><?php if($saleOffer!==null): ?><dialog id="ariel-sale-topup" class="ariel-topup-dialog"><p>Недостаточно средств</p><div style="margin-bottom:20px">Пополните баланс, чтобы продолжить консультацию.</div><a href="/?wallet_add=1">Пополнить баланс</a><button type="button" id="ariel-sale-topup-close">Закрыть</button></dialog><?php endif; ?>
+<div class="signature footer-signature" aria-hidden="true">9 9 6 6</div></main><?php if($saleOffer!==null): ?><dialog id="ariel-sale-topup" class="ariel-topup-dialog"><p>Недостаточно средств</p><div id="ariel-topup-reason" style="margin-bottom:20px">Пополните баланс, чтобы продолжить консультацию.</div><a href="/?wallet_add=1">Пополнить баланс</a><button type="button" id="ariel-sale-topup-close">Закрыть</button></dialog><?php endif; ?>
 <script>
 'use strict';
 const get=id=>document.getElementById(id);
@@ -944,7 +944,7 @@ async function request(payload){
     restore();
     const msg=d.error==='INVALID_BIRTH'?'Проверь дату рождения.':d.error==='CONSULTATION_COMPLETE'?'Все 10 шагов завершены.':d.error==='OWNER_LOGIN_REQUIRED'?'Войди в аккаунт владельца.':'Не удалось получить ответ. Попробуй ещё раз.';
     if(saleMode&&d.offer)renderSaleOffer(d.offer);
-    if(saleMode&&d.error==='REAL_INSUFFICIENT_BALANCE'){get('ariel-sale-topup').showModal();status.textContent='';return;}
+    if(saleMode&&d.error==='REAL_INSUFFICIENT_BALANCE'){get('ariel-topup-reason').textContent=saleOffer?.daily_bonus_limited?'На суточной подписке можно потратить не более 100 бонусных баллов за время её действия. Пополните денежный баланс, чтобы продолжить консультацию.':'Пополните баланс, чтобы продолжить консультацию.';get('ariel-sale-topup').showModal();status.textContent='';return;}
     if(saleMode&&d.error==='REAL_PRICE_CHANGED'){saleRetry=null;status.textContent='Тариф изменился. Проверь стоимость и повтори запрос.';return;}
     if(saleMode&&d.error==='STALE_CONSULTATION'){saleRestoreFailed=true;status.textContent='Консультация обновилась. Обнови страницу, чтобы восстановить ответы.';return;}
     if(saleMode&&d.error==='ARIEL_BUSY'){status.textContent='Предыдущий запрос ещё обрабатывается. Повтори попытку.';return;}
