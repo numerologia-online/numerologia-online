@@ -4,6 +4,43 @@ require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
 naHeaders();
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Robots-Tag: noindex, nofollow');
+// Short-lived download bridge for the finished PNG. Data stays outside the web root.
+function visionTempDir(): string {
+    $path = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . '/numi-board-' . substr(hash('sha256', __FILE__), 0, 20);
+    if (!is_dir($path) && !@mkdir($path, 0700, true) && !is_dir($path)) throw new RuntimeException('TEMP_UNAVAILABLE');
+    if (is_link($path) || !is_writable($path)) throw new RuntimeException('TEMP_UNAVAILABLE');
+    return $path;
+}
+function visionTempCleanup(string $dir): void {
+    foreach (glob($dir . '/*.png') ?: [] as $file) {
+        $mtime = @filemtime($file);
+        if ($mtime !== false && $mtime < time() - 600) @unlink($file);
+    }
+}
+if (isset($_GET['board_file'])) {
+    $id = (string)$_GET['board_file'];
+    if (!preg_match('/\\A[a-f0-9]{64}\\z/', $id)) { http_response_code(404); exit; }
+    try {
+        $dir = visionTempDir();
+        $path = $dir . '/' . $id . '.png';
+        clearstatcache(true, $path);
+        if (!is_file($path) || filemtime($path) < time() - 600) {
+            @unlink($path); http_response_code(404); exit;
+        }
+        header('Content-Type: image/png');
+        header('Content-Disposition: attachment; filename="karta-zhelaniy-2027.png"');
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: no-referrer');
+        header('Content-Length: ' . filesize($path));
+        if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') readfile($path);
+    } catch (Throwable $e) { http_response_code(503); }
+    exit;
+}
+if (isset($_GET['board_cleanup'])) {
+    try { visionTempCleanup(visionTempDir()); http_response_code(204); }
+    catch (Throwable $e) { http_response_code(503); }
+    exit;
+}
 // Vision board access
 function visionBoardAllowed($db, $account): bool {
     if ($account === null) return false;
@@ -26,6 +63,37 @@ try {
     $allowed = visionBoardAllowed($db, naCurrent($db));
 } catch (Throwable $e) {
     $accessError = true;
+}
+if (isset($_GET['board_upload'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$allowed || ($_SERVER['HTTP_X_BOARD_UPLOAD'] ?? '') !== '1') {
+        http_response_code($accessError ? 503 : 403); echo '{"ok":false}'; exit;
+    }
+    try {
+        $length = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+        if ($length < 8 || $length > 20 * 1024 * 1024) throw new RuntimeException('SIZE');
+        $data = file_get_contents('php://input', false, null, 0, 20 * 1024 * 1024 + 1);
+        if ($data === false || strlen($data) !== $length || substr($data, 0, 8) !== "\x89PNG\r\n\x1a\n") throw new RuntimeException('PNG');
+        $dir = visionTempDir();
+        $lock = fopen($dir . '/.lock', 'c');
+        if (!$lock || !flock($lock, LOCK_EX)) throw new RuntimeException('LOCK');
+        try {
+            visionTempCleanup($dir);
+            $total = 0;
+            foreach (glob($dir . '/*.png') ?: [] as $entry) $total += (int)filesize($entry);
+            if ($total + $length > 256 * 1024 * 1024) throw new RuntimeException('CAPACITY');
+            $id = bin2hex(random_bytes(32));
+            $path = $dir . '/' . $id . '.png';
+            $out = fopen($path, 'x');
+            if (!$out) throw new RuntimeException('CREATE');
+            chmod($path, 0600);
+            $written = fwrite($out, $data);
+            fclose($out);
+            if ($written !== $length) { @unlink($path); throw new RuntimeException('WRITE'); }
+        } finally { flock($lock, LOCK_UN); fclose($lock); }
+        echo json_encode(['ok' => true, 'id' => $id]);
+    } catch (Throwable $e) { http_response_code(503); echo '{"ok":false}'; }
+    exit;
 }
 if (isset($_GET['access_check'])) {
     http_response_code($allowed ? 200 : ($accessError ? 503 : 403));
@@ -139,6 +207,7 @@ body{background:#fbf8f2}main{max-width:980px}.brand-header{color:#235443}.master
 <section id="export" class="paper" hidden style="margin-top:20px"><h2>Ваша готовая карта</h2><p class="small">Для заставки оставлено место под часы. Сохраните картинку, затем выберите её в настройках обоев телефона.</p><img id="output" class="export-image" alt="Готовая карта желаний"><div class="controls"><a id="download" download="karta-zhelaniy-2027.png" class="primary" style="text-align:center;padding:11px;border-radius:10px;text-decoration:none">Скачать PNG</a><button id="share" hidden>Поделиться / сохранить фото</button></div><p class="small">На iPhone можно также удержать палец на изображении и выбрать сохранение в «Фото». Если встроенный браузер Telegram не сохраняет, откройте страницу в Safari или Chrome.</p><div id="exportStatus" class="status" role="status"></div>
 </section>
 <div class="footer small">Нумерология онлайн • 2027</div></main>
+<script src="/assets/telegram-web-app-20261102.js"></script>
 <script>
 'use strict';
 const boardAccess = <?= $allowed ? 'true' : 'false' ?>;
@@ -637,37 +706,52 @@ async function checkBoardAccess(){
   return false;
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkBoardAccess()});
-async function prepareExport(){if(!await checkBoardAccess())return;if(!boardFinished){message('Сначала заверши девятый шаг.');return}if(busy){message('Дождитесь загрузки фотографий.');return}clearExport();const v=version;try{const out=document.createElement('canvas'),sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height),ratio=[6,7,8].includes(layoutStyle)?19.5/9:(sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9);out.width=[6,7,8].includes(layoutStyle)?1440:1080;out.height=Math.round(out.width*ratio);const g=out.getContext('2d');if(layoutStyle===8){drawRectMosaic(g,out.width,out.height);drawCenterLabel(g,out.width,out.height)}else if(layoutStyle===6||layoutStyle===7){drawSoftCollage(g,out.width,out.height,layoutStyle===7);drawCenterLabel(g,out.width,out.height)}else{const theme=boardTheme(),bg=g.createLinearGradient(0,0,0,out.height);bg.addColorStop(0,layoutStyle===5?'#fffaf0':theme.bg);bg.addColorStop(1,layoutStyle===5?'#e5d4b8':theme.surface);g.fillStyle=bg;g.fillRect(0,0,out.width,out.height);const scale=Math.min(out.width/canvas.width,out.height/canvas.height)*0.92,dw=canvas.width*scale,dh=canvas.height*scale;g.drawImage(canvas,(out.width-dw)/2,(out.height-dh)/2,dw,dh);}const b=await new Promise((ok,bad)=>out.toBlob(x=>x?ok(x):bad(Error('PNG')),'image/png'));if(v!==version)return;exportURL=URL.createObjectURL(b);exportFile=new File([b],'karta-zhelaniy-2027.png',{type:'image/png'});$('output').src=exportURL;$('download').href=exportURL;try{$('share').hidden=!(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){$('share').hidden=true}$('exportStatus').textContent='';$('export').hidden=false;$('export').scrollIntoView({behavior:'smooth',block:'start'});persist()}catch(e){message('Не удалось создать PNG. Попробуйте ещё раз.')}}$('save').onclick=()=>{if(!boardFinished){message('Сначала заверши девятый шаг.');return}prepareExport()};
-function tryBoardDownload(){
-  if(!exportURL)return false;
-  const link=document.createElement('a');
-  link.href=exportURL;
-  link.download='karta-zhelaniy-2027.png';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  return true;
+async function prepareExport(){if(!await checkBoardAccess())return;if(!boardFinished){message('Сначала заверши девятый шаг.');return}if(busy){message('Дождитесь загрузки фотографий.');return}clearExport();const v=version;try{const out=document.createElement('canvas'),sw=Math.min(screen.width,screen.height),sh=Math.max(screen.width,screen.height),ratio=[6,7,8].includes(layoutStyle)?19.5/9:(sw>0?Math.max(16/9,Math.min(2.4,sh/sw)):16/9);out.width=[6,7,8].includes(layoutStyle)?1440:1080;out.height=Math.round(out.width*ratio);const g=out.getContext('2d');if(layoutStyle===8){drawRectMosaic(g,out.width,out.height);drawCenterLabel(g,out.width,out.height)}else if(layoutStyle===6||layoutStyle===7){drawSoftCollage(g,out.width,out.height,layoutStyle===7);drawCenterLabel(g,out.width,out.height)}else{const theme=boardTheme(),bg=g.createLinearGradient(0,0,0,out.height);bg.addColorStop(0,layoutStyle===5?'#fffaf0':theme.bg);bg.addColorStop(1,layoutStyle===5?'#e5d4b8':theme.surface);g.fillStyle=bg;g.fillRect(0,0,out.width,out.height);const scale=Math.min(out.width/canvas.width,out.height/canvas.height)*0.92,dw=canvas.width*scale,dh=canvas.height*scale;g.drawImage(canvas,(out.width-dw)/2,(out.height-dh)/2,dw,dh);}const b=await new Promise((ok,bad)=>out.toBlob(x=>x?ok(x):bad(Error('PNG')),'image/png'));if(v!==version)return;exportURL=URL.createObjectURL(b);exportFile=new File([b],'karta-zhelaniy-2027.png',{type:'image/png'});$('output').src=exportURL;$('download').href=exportURL;beginStage(exportFile);try{$('share').hidden=!(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportFile]}))}catch(e){$('share').hidden=true}$('exportStatus').textContent='';$('export').hidden=false;$('export').scrollIntoView({behavior:'smooth',block:'start'});persist()}catch(e){message('Не удалось создать PNG. Попробуйте ещё раз.')}}$('save').onclick=()=>{if(!boardFinished){message('Сначала заверши девятый шаг.');return}prepareExport()};
+// Stage a real HTTPS file for Telegram, whose Android WebView may not save blob URLs.
+let stagedBoard = null;
+let stagePromise = null;
+function beginStage(file) {
+  stagePromise=stageBoard(file).then(result => { if (file===exportFile) stagedBoard=result; return result; }).finally(() => { stagePromise=null; });
+  stagePromise.catch(()=>{});
+  return stagePromise;
 }
-$('download').addEventListener('click',async e=>{
-  if(!exportFile||!exportURL){e.preventDefault();return;}
-  const android=/Android/i.test(navigator.userAgent||'');
-  if(!android)return;
-  // Telegram's Android WebView can silently discard downloads of blob URLs.
-  // Prefer the OS file chooser, which receives the actual PNG bytes.
-  let canShare=false;
-  try{canShare=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[exportFile]})}catch(_){}
-  if(!canShare){
-    // Retain the normal anchor download on browsers without native file sharing.
-    // Avoid cancelling the user gesture, which is essential in Android WebView.
-    return;
-  }
+async function stageBoard(file) {
+  const response = await fetch(location.pathname + '?board_upload=1', {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: {'Content-Type':'image/png', 'X-Board-Upload':'1'}, body: file
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok || !/^[a-f0-9]{64}$/.test(data.id)) throw new Error('upload');
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('board_file', data.id);
+  return {url:url.href, expires:Date.now()+9*60*1000, file};
+}
+$('download').addEventListener('click', async e => {
+  if (!exportFile || !exportURL) { e.preventDefault(); return; }
   e.preventDefault();
-  try{
-    await navigator.share({files:[exportFile],title:'Карта желаний 2027'});
-  }catch(err){
-    if(err?.name==='AbortError')return;
-    tryBoardDownload();
-  }
+  const file=exportFile;
+  const button=$('download');
+  if (button.dataset.busy==='1') return;
+  button.dataset.busy='1';
+  $('exportStatus').textContent='Готовим файл для сохранения…';
+  try {
+    if (!stagedBoard || stagedBoard.file!==file || stagedBoard.expires<Date.now()) {
+      await (stagePromise || beginStage(file));
+      if (file===exportFile) $('exportStatus').textContent='Файл готов. Нажмите «Скачать PNG» ещё раз.';
+      return;
+    }
+    if (file!==exportFile) return;
+    const tg=window.Telegram && window.Telegram.WebApp;
+    if (tg && tg.initData && typeof tg.downloadFile==='function' && typeof tg.isVersionAtLeast==='function' && tg.isVersionAtLeast('8.0')) {
+      tg.downloadFile({url:stagedBoard.url,file_name:'karta-zhelaniy-2027.png'});
+    } else {
+      const a=document.createElement('a'); a.href=stagedBoard.url; a.download='karta-zhelaniy-2027.png';
+      document.body.append(a); a.click(); a.remove();
+    }
+    $('exportStatus').textContent='';
+  } catch (err) {
+    $('exportStatus').textContent='Не удалось подготовить скачивание. Попробуйте ещё раз или воспользуйтесь кнопкой «Поделиться / сохранить фото».';
+  } finally { delete button.dataset.busy; }
 });
 $('share').onclick=async()=>{if(!exportFile)return;try{await navigator.share({files:[exportFile]})}catch(e){if(e.name!=='AbortError')$('exportStatus').textContent='Не удалось открыть меню. Сохраните через изображение или скачайте PNG.'}};
 $('designOptions').onclick=e=>{const b=e.target.closest('[data-design]');if(!b)return;design=Number(b.dataset.design);changed();show()};$('layoutOptions').onclick=e=>{const b=e.target.closest('[data-layout]');if(!b)return;layoutStyle=+b.dataset.layout;changed();show()};$('reset').onclick=()=>{if(busy||!confirm('Удалить все фотографии и желания из черновика?'))return;state=blank();step=0;format='phone';design=0;layoutStyle=0;moneyCode='';titles=true;showWishes=true;photoGap=20;boardFinished=false;photoFilter='original';labelEnabled=false;labelText='2027 год';labelFont='serif';labelTone='light';labelShade=35;changed();show();persist()};$('codeLink').addEventListener('click',()=>{clearTimeout(saveTimer);persist()});window.addEventListener('pagehide',persist);
