@@ -950,15 +950,15 @@ pdfSave.addEventListener("click", async () => {
   try {
     const {blob,filename}=await prepareChildPdf(date);
     const url=URL.createObjectURL(blob);
-    const link=document.createElement("a");
-    link.href=url;
-    link.download=filename;
-    link.target="_blank";
-    link.rel="noopener";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(()=>URL.revokeObjectURL(url),120000);
+    try {
+      const {openFullReportPdfPanel}=await import("../pro/full-report-pdf-panel.js?v=child-pdf-bot-20261226");
+      const file=new File([blob],filename,{type:"application/pdf"});
+      pdfDialog.close();
+      openFullReportPdfPanel({file,url,filename,enableBot:true,product:"child",revokeUrlOnClose:true});
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
     pdfStatus.textContent="PDF готов. Повторное скачивание не потребует новой сборки.";
   } catch (error) {
     pdfStatus.textContent=error?.message || "Не удалось создать PDF. Попробуйте ещё раз.";
@@ -982,3 +982,4 @@ if(savedChildUrl.searchParams.get("saved_report")==="1"){
   savedChildUrl.searchParams.delete("saved_report");
   history.replaceState(null,"",savedChildUrl.pathname+savedChildUrl.search+savedChildUrl.hash);
 }
+
