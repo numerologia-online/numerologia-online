@@ -200,7 +200,7 @@ function showPaymentInfo() {
 }
 async function previewCheckout(choice) {
   try {
-    const {openStore,storeDate}=await import("../store-entry.js?v=native-report-20261215");
+    const {openStore,storeDate}=await import("../store-entry.js?v=day-bonus-note-20261226");
     const item={product_code:"life_full",birth_date:storeDate(input.value)};
     await openStore(item,choice==="club"?"club":"once",{onReportPaid:async()=>{
       if(storeDate(input.value)!==item.birth_date)return;
