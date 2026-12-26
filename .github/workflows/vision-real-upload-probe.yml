@@ -1,0 +1,54 @@
+name: Diagnose live photo upload
+on:
+  push:
+    branches: ['fix/telegram-vision-png']
+    paths: ['.github/workflows/vision-real-upload-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test production code with synthetic photo
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,secrets,urllib.request,urllib.error,json
+          name='probe-'+secrets.token_hex(16)+'.php'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p(); f.set_pasv(True)
+              root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/'
+              buf=io.BytesIO(); f.retrbinary('RETR '+root+'index.php',buf.write)
+              source=buf.getvalue().decode('utf-8')
+              needle="require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';"
+              mock="""if ($_SERVER['REQUEST_METHOD']!=='POST' || !isset($_GET['board_upload'])) { http_response_code(404); exit; }
+              function naHeaders(): void {}
+              function naDB() { return null; }
+              function naCurrent($db) { return ['id'=>1]; }
+              function naTestOwner($account) { return true; }
+              register_shutdown_function(function() {
+                  $dir=rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR).'/numi-board-'.substr(hash('sha256', __FILE__), 0, 20);
+                  foreach (glob($dir.'/*.png') ?: [] as $file) @unlink($file);
+                  @unlink($dir.'/.lock'); @rmdir($dir);
+              });"""
+              assert source.count(needle)==1
+              source=source.replace(needle,mock,1)
+              path=root+name
+              try:
+                  f.storbinary('STOR '+path,io.BytesIO(source.encode()))
+                  url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/'+name+'?board_upload=1'
+                  data=bytes([137,80,78,71,13,10,26,10])+bytes(8*1024*1024)
+                  req=urllib.request.Request(url,data=data,headers={'Content-Type':'image/png','X-Board-Upload':'1'},method='POST')
+                  try:
+                      with urllib.request.urlopen(req,timeout=60) as response:
+                          answer=json.loads(response.read())
+                          print('UPLOAD_STATUS',response.status,'SUCCESS',answer.get('ok') is True)
+                  except urllib.error.HTTPError as error:
+                      print('UPLOAD_STATUS',error.code,'BODY',error.read().decode()); raise
+              finally:
+                  f.delete(path)
+          PY
