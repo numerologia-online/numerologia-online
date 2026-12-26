@@ -1,0 +1,48 @@
+name: Check bot photo prerequisites
+on:
+  push:
+    branches: ['fix/telegram-vision-png']
+    paths: ['.github/workflows/vision-bot-prerequisites.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check bot identity and image capabilities
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,secrets,urllib.request,json
+          name='probe-'+secrets.token_hex(16)+'.php'
+          script="""<?php
+          error_reporting(0);
+          header('Content-Type: application/json');
+          try {
+              require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+              require_once dirname(__DIR__,3).'/private/numi-content-reg-20261031/core.php';
+              $token=numiBotToken(numiConfig());
+              if (!$token || !function_exists('curl_init')) throw new Exception('UNAVAILABLE');
+              $c=curl_init('https://api.telegram.org/bot'.$token.'/getMe');
+              curl_setopt_array($c,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>15]);
+              $response=curl_exec($c); $status=curl_getinfo($c,CURLINFO_HTTP_CODE); curl_close($c);
+              $result=json_decode((string)$response,true);
+              echo json_encode(['ok'=>!empty($result['ok']) && strtolower((string)($result['result']['username']??''))==='numerologiaonline_bot','status'=>$status,'curlfile'=>class_exists('CURLFile'),'imageinfo'=>function_exists('getimagesizefromstring')]);
+          } catch (Throwable $e) { echo json_encode(['ok'=>false,'error'=>'UNAVAILABLE']); }
+          ?>""".encode()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p(); f.set_pasv(True)
+              path=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/'+name
+              try:
+                  f.storbinary('STOR '+path,io.BytesIO(script))
+                  url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/'+name
+                  with urllib.request.urlopen(url,timeout=35) as response:
+                      result=json.loads(response.read())
+                      print('PREREQUISITES',result)
+                      assert result.get('ok') and result.get('curlfile') and result.get('imageinfo')
+              finally: f.delete(path)
+          PY
