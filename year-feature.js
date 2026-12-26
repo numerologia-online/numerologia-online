@@ -924,6 +924,53 @@ const renderPdfPreview = async (preview, file, viewer) => {
   pages.forEach((page) => preview.observer.observe(page));
 };
 
+// Telegram for Android may discard downloads of browser-local blob URLs.
+// Prepare a short-lived HTTPS link only for that environment.
+const isTelegramAndroid = () => /Android/i.test(navigator.userAgent || '') &&
+  (/Telegram/i.test(navigator.userAgent || '') || Boolean(signedYearInitData()));
+const stageTelegramYearPdf = async (pdfReport) => {
+  const existing = pdfReport.telegramStage;
+  if (existing && existing.expires > Date.now()) return existing;
+  if (!pdfReport.telegramStageLoading) {
+    pdfReport.telegramStageLoading = (async () => {
+      const initData = signedYearInitData();
+      const headers = { 'Content-Type': 'application/pdf', 'X-Year-Download': '1' };
+      if (initData) headers['X-Telegram-Init-Data'] = initData;
+      const response = await fetch('/api/year-android-download.php', {
+        method:'POST', credentials:'same-origin', cache:'no-store', headers, body:pdfReport.file
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true || !/^[a-f0-9]{64}$/.test(result.id)) throw new Error('YEAR_PDF_STAGE_FAILED');
+      const url = new URL('/api/year-android-download.php', window.location.origin);
+      url.searchParams.set('file', result.id);
+      const stage = { url:url.href, expires:Date.now()+9*60*1000 };
+      if (pdfReport === currentPdfReport) pdfReport.telegramStage = stage;
+      return stage;
+    })().finally(() => { pdfReport.telegramStageLoading = null; });
+  }
+  return pdfReport.telegramStageLoading;
+};
+const downloadTelegramYearPdf = async (pdfReport) => {
+  if (pdfReport.telegramDownloading) return;
+  pdfReport.telegramDownloading = true;
+  try {
+    let stage = pdfReport.telegramStage;
+    if (!stage || stage.expires <= Date.now()) stage = await stageTelegramYearPdf(pdfReport);
+    if (pdfReport !== currentPdfReport || !hasVerifiedYearAccess()) return;
+    const tg = window.Telegram?.WebApp;
+    if (tg && typeof tg.downloadFile === 'function' && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast('8.0')) {
+      tg.downloadFile({url:stage.url,file_name:pdfReport.file.name});
+    } else {
+      const link=document.createElement('a');
+      link.href=stage.url;link.download=pdfReport.file.name;
+      document.body.append(link);link.click();link.remove();
+    }
+  } catch (error) {
+    console.error('Не удалось подготовить PDF для Telegram:', error);
+    alert('Не удалось сохранить PDF. Проверьте подключение к интернету и попробуйте ещё раз.');
+  } finally { pdfReport.telegramDownloading = false; }
+};
+
 const openPdfPreview = async () => {
   if (!hasVerifiedYearAccess() || !currentPdfReport) return showYearPaywall();
   if (pdfPreviewDialog.open) return;
@@ -944,8 +991,14 @@ const openPdfPreview = async () => {
   try {
     const file = await preparePdf(pdfReport);
     if (preview !== activePdfPreview || !pdfPreviewDialog.open) return;
-    const canShare = Boolean(pdfShareButton) && typeof navigator.share === "function" &&
-      typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+    if (isTelegramAndroid()) {
+      try { await stageTelegramYearPdf(pdfReport); } catch (error) { console.warn("Подготовка PDF для Telegram:", error); }
+      if (preview !== activePdfPreview || !pdfPreviewDialog.open) return;
+    }
+    let canShare = false;
+    if (Boolean(pdfShareButton) && typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+      try { canShare = navigator.canShare({ files: [file] }); } catch (_) {}
+    }
     if (canShare) {
       pdfShareButton.hidden = false;
       pdfShareButton.disabled = false;
@@ -980,8 +1033,12 @@ const sharePdf = async () => {
     await navigator.share({ files: [file] });
   } catch (error) {
     if (error.name !== "AbortError") {
-      pdfDownloadButton.hidden = false;
-      alert("Не удалось открыть меню отправки. Можно нажать «Скачать PDF».");
+      if (isTelegramAndroid() && currentPdfReport?.file) {
+        await downloadTelegramYearPdf(currentPdfReport);
+      } else {
+        pdfDownloadButton.hidden = false;
+        alert("Не удалось открыть меню отправки. Можно нажать «Скачать PDF».");
+      }
     }
   } finally {
     pdfShareButton.disabled = false;
@@ -995,6 +1052,7 @@ const downloadPdf = () => {
     pdfPreviewDialog.close();
     return openPdfPreview();
   }
+  if (isTelegramAndroid()) { void downloadTelegramYearPdf(pdfReport); return; }
   pdfReport.url ??= URL.createObjectURL(pdfReport.file);
   const link = document.createElement("a");
   link.href = pdfReport.url;
@@ -1012,3 +1070,4 @@ pdfShareButton?.addEventListener("click", sharePdf);
 pdfPreviewDialog.addEventListener("close", () => {
   if (!pdfPreviewDialog.open) closePdfPreview();
 });
+
