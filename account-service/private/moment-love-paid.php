@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 // Only the published Love category. Private immutable cache, never a public answer bank.
-function mom2027Id(mixed $id): bool {return in_array($id,['yesno-001','yesno-002','yesno-003','yesno-006','yesno-024'],true);}
-function mom2027Title(string $id): ?string {return ['yesno-001'=>'Как избавиться от долгов в 2027 году?','yesno-002'=>'Как встретить свою любовь в 2027 году?','yesno-003'=>'Как выйти из одиночества в 2027 году?','yesno-006'=>'Как похудеть и привести себя в форму в 2027 году?','yesno-024'=>'Главная опасность 2027 года'][$id]??null;}
+function mom2027Id(mixed $id): bool {return in_array($id,['yesno-001','yesno-002','yesno-003','yesno-006','yesno-024','yesno-022'],true);}
+function mom2027Title(string $id): ?string {return ['yesno-001'=>'Как избавиться от долгов в 2027 году?','yesno-002'=>'Как встретить свою любовь в 2027 году?','yesno-003'=>'Как выйти из одиночества в 2027 году?','yesno-006'=>'Как похудеть и привести себя в форму в 2027 году?','yesno-024'=>'Главная опасность 2027 года','yesno-022'=>'Главный шанс 2027 года, который нельзя упустить'][$id]??null;}
 function mom2027Generate(string $id,string $birth,string $title): string {
 $q=['title'=>$title];
 $year2027Guides=static function($bm,$bd,$guides){
@@ -23,6 +23,15 @@ $year2027Guides=static function($bm,$bd,$guides){
         unset($part);
         return $parts;
     };
+    if($id==='yesno-022'){
+        require_once __DIR__.'/moment-love001.php';
+        if($birth>(new DateTimeImmutable('today'))->format('Y-m-d'))throw new InvalidArgumentException('INVALID_BIRTH_DATE');
+        [$by,$bm,$bd]=momLoveDate($birth);
+        $guides=json_decode((string)file_get_contents(__DIR__.'/moment-2027-chance-guides.json'),true,64,JSON_THROW_ON_ERROR);
+        $messages=[['role'=>'system','content'=>'Ты мудрый нумеролог с сильным литературным голосом. Ответь на вопрос «Главный шанс 2027 года, который нельзя упустить» через возможности переданного личного периода и общую тему объединения людей. Используй только переданные авторские трактовки. Если период один, раскрывай только его. Если два, раскрой оба хронологически и назови дату перехода обычными словами, уделяя больше внимания основному, при равном приоритете раскрой сопоставимо. Не смешивай возможности разных периодов. Начни сразу с главного шанса конкретного периода и объясни, в чём состоит возможность, как её заметить и использовать. Приводи конкретные примеры из переданной трактовки, адаптируя их к смыслу, не придумывай фактов биографии и не обещай неизбежных событий. Не подменяй шанс общими советами, не смешивай его с вопросом о главной опасности. Ровно два содержательных абзаца, ориентир до 1500 символов. Без заголовков, списков, отдельного блока шагов и повторов. Обращайся на вы. Живой красивый русский язык, без длинных тире, канцеляризмов, приветствий, портрета личности, названий чисел расчёта, слов энергия и ИИ.'],['role'=>'user','content'=>json_encode(['вопрос'=>$q['title'],'личные_периоды_2027'=>$year2027Guides($bm,$bd,$guides)],JSON_UNESCAPED_UNICODE)]];
+        if(function_exists('set_time_limit'))@set_time_limit(125);
+        return niCloudCall($messages,2800,'google/gemini-3-flash-preview','momLoveValidate');
+    }
     if($id==='yesno-024'){
         require_once __DIR__.'/moment-love001.php';
         if($birth>(new DateTimeImmutable('today'))->format('Y-m-d'))throw new InvalidArgumentException('INVALID_BIRTH_DATE');
@@ -264,7 +273,7 @@ function momPaidQuestions(): array {
 }
 function momPaidParse(string $resource): ?array {
     $resource=naRepeatBase($resource);
-    if(preg_match('/^moment:(yesno-00[1-3]|yesno-006|yesno-024):(\d{4}-\d{2}-\d{2}):2027-01-01$/D',$resource,$y)){
+    if(preg_match('/^moment:(yesno-00[1-3]|yesno-006|yesno-024|yesno-022):(\d{4}-\d{2}-\d{2}):2027-01-01$/D',$resource,$y)){
         if(!naCatalogDate($y[2])||$y[2]>date('Y-m-d'))return null;
         return ['id'=>$y[1],'self'=>$y[2],'other'=>null,'date'=>'2027-01-01'];
     }
@@ -620,3 +629,4 @@ function momPaidPurchase(PDO $db,array $account,array $config,array $input,strin
         return $result;
     }finally{flock($lock,LOCK_UN);fclose($lock);}
 }
+
