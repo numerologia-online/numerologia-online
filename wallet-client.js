@@ -189,7 +189,7 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
      Math.max(0,dayLimit-dayUsed)<Math.min(amount,bonusBalance)){
     const remaining=Math.max(0,dayLimit-dayUsed)/100;
     container.append(el("p","На суточной подписке можно потратить не более 100 бонусных баллов за время её действия. "+
-      (remaining>0?"Сейчас доступно "+remaining+" баллов. Остальную сумму можно оплатить с денежного баланса.":"Лимит исчерпан. Ответ можно оплатить с денежного баланса.")));
+      (remaining>0?"Доступные баллы можно использовать, а остальную сумму оплатить с денежного баланса.":"Лимит исчерпан. Ответ можно оплатить с денежного баланса.")));
   }
   const buyButton=action(container,(quote.kind==="subscription"?"Подключить подписку за "+rub(amount):"Списать "+rub(amount)+" и открыть ответ"),async function(){
     if(Number(quote.balance_kopeks)<amount-selectedBonus){
