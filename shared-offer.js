@@ -1,4 +1,4 @@
-import { openStore } from "./store-entry.js?v=native-report-20261215";
+import { openStore } from "./store-entry.js?v=day-bonus-note-20261226";
 /* Один общий шаблон предложения из полного разбора.
    HTML берём из pro/index.html только по запросу; стили тоже загружаются только
    при открытии. Никакой платёж или предоставление доступа этим кодом не выполняется. */
