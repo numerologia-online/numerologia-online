@@ -1,0 +1,32 @@
+name: Diagnose vision upload statuses
+on:
+  push:
+    branches: ['fix/telegram-vision-png']
+    paths: ['.github/workflows/vision-upload-status.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize download errors without personal data
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,re,collections
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p()
+              path=f.pwd().rstrip('/')+'/logs/xn--c1adkkdfjbp1a4l.online.access.log'
+              buf=io.BytesIO(); f.retrbinary('RETR '+path,buf.write)
+          matches=[]
+          for line in buf.getvalue().decode('utf-8','replace').splitlines():
+              if 'board_upload=1' not in line: continue
+              m=re.search(r'"(?:POST|GET) [^"]*board_upload=1[^"]*"\\s+(\\d{3})',line)
+              if m: matches.append((m.group(1),'Android' if 'Android' in line else 'iPhone' if 'iPhone' in line else 'other'))
+          print('LAST_UPLOAD_STATUSES',matches[-30:])
+          print('UPLOAD_STATUS_COUNTS',dict(collections.Counter(matches)))
+          PY
