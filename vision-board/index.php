@@ -64,6 +64,73 @@ try {
 } catch (Throwable $e) {
     $accessError = true;
 }
+// Send the finished map only to the Telegram user whose signed session was verified.
+if (isset($_GET['board_bot'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$allowed || ($_SERVER['HTTP_X_BOARD_BOT'] ?? '') !== '1') {
+        http_response_code($accessError ? 503 : 403); echo '{"ok":false,"error":"ACCESS"}'; exit;
+    }
+    $path = null;
+    try {
+        $signed = (string)($_SERVER['HTTP_X_TELEGRAM_INIT_DATA'] ?? '');
+        if (strlen($signed) < 60 || strlen($signed) > 4096) {
+            http_response_code(401); echo '{"ok":false,"error":"TELEGRAM"}'; exit;
+        }
+        $telegram = naTelegramUser($signed);
+        if (!$telegram || empty($telegram['id']) || !preg_match('/\A[0-9]{1,20}\z/', (string)$telegram['id'])) {
+            http_response_code(401); echo '{"ok":false,"error":"TELEGRAM"}'; exit;
+        }
+        $maxBytes = 10 * 1024 * 1024;
+        $declared = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+        if ($declared > $maxBytes) throw new RuntimeException('SIZE');
+        $image = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+        if ($image === false || strlen($image) < 8 || strlen($image) > $maxBytes || ($declared > 0 && strlen($image) !== $declared)) throw new RuntimeException('SIZE');
+        $info = @getimagesizefromstring($image);
+        if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true) || $info[0] < 1 || $info[1] < 1 || $info[0] + $info[1] > 10000 || max($info[0], $info[1]) > 20 * min($info[0], $info[1])) throw new RuntimeException('IMAGE');
+        $mime = $info[2] === IMAGETYPE_PNG ? 'image/png' : 'image/jpeg';
+        $filename = $mime === 'image/png' ? 'karta-zhelaniy.png' : 'karta-zhelaniy.jpg';
+        $dir = visionTempDir();
+        $lock = fopen($dir . '/.lock', 'c');
+        if (!$lock || !flock($lock, LOCK_EX)) throw new RuntimeException('STORAGE');
+        try {
+            visionTempCleanup($dir);
+            $total = 0;
+            foreach (glob($dir . '/*.png') ?: [] as $entry) $total += (int)filesize($entry);
+            if ($total + strlen($image) > 256 * 1024 * 1024) throw new RuntimeException('STORAGE');
+            // Same private directory and cleanup policy as the existing PNG transfer.
+            $path = $dir . '/' . bin2hex(random_bytes(32)) . '.png';
+            $out = fopen($path, 'x');
+            if (!$out) throw new RuntimeException('STORAGE');
+            chmod($path, 0600);
+            $written = fwrite($out, $image); fclose($out);
+            if ($written !== strlen($image)) throw new RuntimeException('STORAGE');
+        } finally { flock($lock, LOCK_UN); fclose($lock); }
+        $token = numiBotToken(numiConfig());
+        if (!is_string($token) || !preg_match('/\A[0-9]{5,15}:[A-Za-z0-9_-]{30,100}\z/', $token)) throw new RuntimeException('BOT');
+        $request = curl_init('https://api.telegram.org/bot' . $token . '/sendPhoto');
+        if (!$request) throw new RuntimeException('BOT');
+        curl_setopt_array($request, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => [
+                'chat_id' => (string)$telegram['id'],
+                'photo' => new CURLFile($path, $mime, $filename),
+                'caption' => 'Ваша карта желаний. Откройте фотографию и сохраните её в галерею.',
+            ],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 45,
+        ]);
+        $response = curl_exec($request);
+        $status = (int)curl_getinfo($request, CURLINFO_HTTP_CODE);
+        curl_close($request);
+        $result = is_string($response) ? json_decode($response, true) : null;
+        if ($status !== 200 || !is_array($result) || ($result['ok'] ?? false) !== true) throw new RuntimeException('BOT');
+        echo '{"ok":true}';
+    } catch (Throwable $e) {
+        http_response_code(503); echo '{"ok":false,"error":"DELIVERY"}';
+    } finally { if ($path !== null) @unlink($path); }
+    exit;
+}
 if (isset($_GET['board_upload'])) {
     header('Content-Type: application/json; charset=utf-8');
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$allowed || ($_SERVER['HTTP_X_BOARD_UPLOAD'] ?? '') !== '1') {
@@ -204,7 +271,7 @@ body{background:#fbf8f2}main{max-width:980px}.brand-header{color:#235443}.master
 <p>И кто знает? Возможно, в следующее Рождество ты будешь смотреть на эту карту уже совсем другими глазами. Потому что многое из того, о чём ты сегодня только мечтаешь, станет частью твоей жизни. ✨</p><?php endif; ?></details></section>
 <div class="layout"><section class="paper preview-panel" id="finalBoard" hidden><div class="topnav"><div class="eyebrow">Ваша карта</div><button id="editJump">К текущему шагу ↓</button></div><div class="design-picker"><div class="eyebrow">Стиль твоей карты</div><div class="design-options" id="designOptions"><button type="button" data-design="0" aria-pressed="true">Изумруд</button><button type="button" data-design="1" aria-pressed="false">Чёрно-белый</button><button type="button" data-design="2" aria-pressed="false">Синий бархат</button><button type="button" data-design="3" aria-pressed="false">Бежевый</button><button type="button" data-design="4" aria-pressed="false">Розовый</button><button type="button" data-design="5" aria-pressed="false">Коричневый</button><button type="button" data-design="6" aria-pressed="false">Голубой</button><button type="button" data-design="7" aria-pressed="false">Бургундия</button><button type="button" data-design="8" aria-pressed="false">Лавандовый</button><button type="button" data-design="9" aria-pressed="false">Кобальтовый</button><button type="button" data-design="10" aria-pressed="false">Аквамариновый</button></div><div class="eyebrow" style="margin-top:12px">Шаблон композиции</div><div class="design-options" id="layoutOptions"><button type="button" data-layout="0" aria-pressed="true">Классика</button><button type="button" data-layout="1">Polaroid</button><button type="button" data-layout="2">Мягкие формы</button><button type="button" data-layout="3">Бумажные мечты</button><button type="button" data-layout="4">Журнал моей жизни</button><button type="button" data-layout="5">Версаль</button><button type="button" data-layout="6">Мягкий полноэкранный коллаж</button><button type="button" data-layout="7">Фотоколлаж со смещением</button></div></div><div class="preview"><canvas class="board" id="board" width="1080" height="1920" aria-label="Предварительный вид карты желаний"></canvas></div><div class="grid" id="grid" aria-label="Выбор сектора" hidden style="display:none!important"></div><div id="collageOptions"><label class="switch"><input id="titles" type="checkbox" checked> Показывать названия секторов</label><label class="switch"><input id="showWishes" type="checkbox" checked> Показывать текст желаний</label><label for="photoGap" style="display:block;margin:12px 0 4px">Расстояние между фотографиями</label><input id="photoGap" type="range" min="0" max="40" value="20" style="width:100%;accent-color:#28513f"><div style="display:flex;justify-content:space-between;font-size:12px;color:#526357"><span>Ближе</span><span>Дальше</span></div></div><div class="controls"><button id="save" class="primary">Готовая карта</button></div><p class="draft" id="draftStatus">Черновик сохраняется только на этом устройстве.</p><details><summary>Управление черновиком</summary><p class="small">Фото не отправляются на сервер. Если очистить данные браузера, черновик исчезнет.</p><button id="reset">Начать заново</button></details></section>
 <section class="paper editor-anchor" id="editor"><div class="step" id="step"></div><div class="progress"><span id="bar"></span></div><h2 id="heading"></h2><p id="where" class="where"></p><p id="sectorIntro" class="sector-intro"></p><div id="miniMap" class="mini-map" aria-label="Расположение сектора"></div><div class="lesson" id="lesson" hidden aria-hidden="true"><div class="lesson-top"><span id="lessonNumber">Урок 1 из 9</span><span id="lessonSymbol" aria-hidden="true">✦</span></div><h3 id="lessonQuestion"></h3><p id="lessonStory"></p><div class="lesson-action"><strong>Твоё задание</strong><p id="lessonTask"></p></div><div class="lesson-choices" id="lessonChoices" aria-label="Подсказки для выбора мечты"></div></div><div hidden aria-hidden="true"><p id="why"></p><p id="masterclassLead"></p><p id="colorNote"></p></div><div class="sector-color-row" hidden aria-hidden="true"><span>Цвет сектора</span><div id="swatches" class="swatches"></div></div><div hidden aria-hidden="true"><p id="ideas"></p><p id="tip"></p></div><section id="photoLibrary" class="photo-library" aria-label="Библиотека фотографий"><h3 id="galleryTitle">Библиотека фотографий</h3><p class="small" id="galleryHint">Выбери фото из библиотеки или загрузи своё.</p><div id="gallery" class="gallery"></div><div class="photo-control"><label for="upload">+ Загрузить своё фото</label><input id="upload" type="file" accept="image/*"><p class="small">Можно загрузить фотографии из галереи телефона или заранее созданные изображения. JPG, PNG, WebP; HEIC зависит от браузера.</p><div id="selected" class="selected"></div><div id="photoOptions" hidden><div hidden aria-hidden="true"><input id="zoom" type="range" min="1" max="3" step=".05"><input id="panX" type="range" min="-1" max="1" step=".05"><input id="panY" type="range" min="-1" max="1" step=".05"></div><button id="remove" type="button">Убрать выбранное фото</button></div></div></section><label for="wish">Подпиши своё желание</label><p class="small wish-hint">Напиши коротко, от первого лица, или выбери готовую фразу.</p><textarea id="wish" maxlength="75" placeholder="Напиши своё желание"></textarea><div class="examples" id="examples" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px"></div><div id="money" hidden><label for="code">Ваш код богатства</label><input type="text" id="code" maxlength="4" inputmode="numeric" placeholder="Четыре цифры"><p class="small">Если не знаешь свой код, рассчитай его на главной странице. Карта желаний сохранится здесь, и ты сможешь вернуться к ней.</p><a href="/" id="codeLink" class="code-link" role="button">Рассчитать свой код богатства</a></div><div class="controls"><button id="prev">← Назад</button><button id="next" class="primary">Готово, дальше →</button></div><div id="status" class="status" role="status"></div></section></div>
-<section id="export" class="paper" hidden style="margin-top:20px"><h2>Ваша готовая карта</h2><p class="small">Для заставки оставлено место под часы. Сохраните картинку, затем выберите её в настройках обоев телефона.</p><img id="output" class="export-image" alt="Готовая карта желаний"><div class="controls"><a id="download" download="karta-zhelaniy-2027.png" class="primary" style="text-align:center;padding:11px;border-radius:10px;text-decoration:none">Скачать PNG</a><button id="share" hidden>Поделиться / сохранить фото</button></div><div id="exportStatus" class="status" role="status"></div>
+<section id="export" class="paper" hidden style="margin-top:20px"><h2>Ваша готовая карта</h2><p class="small">Для заставки оставлено место под часы. Сохраните картинку, затем выберите её в настройках обоев телефона.</p><img id="output" class="export-image" alt="Готовая карта желаний"><div class="controls"><a id="download" download="karta-zhelaniy-2027.png" class="primary" style="text-align:center;padding:11px;border-radius:10px;text-decoration:none">Скачать PNG</a><button id="share" hidden>Поделиться / сохранить фото</button><button id="saveBot" type="button">Сохранить в бот</button></div><div id="exportStatus" class="status" role="status"></div>
 </section>
 <div class="footer small">Нумерология онлайн • 2027</div></main>
 <script src="/assets/telegram-web-app-20261102.js"></script>
@@ -249,7 +316,7 @@ if (!boardAccess) {
   dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
   document.addEventListener('click',e=>{
     const t=e.target;if(!(t instanceof Element)||dlg.contains(t))return;
-    if(t.closest('.intro-details summary, #gallery button, .photo-control label, #upload, #lessonChoices button, #examples button, #save, #reset, #remove, #share, #download, #wish, #code, #codeLink, #photoOptions button')){
+    if(t.closest('.intro-details summary, #gallery button, .photo-control label, #upload, #lessonChoices button, #examples button, #save, #reset, #remove, #share, #saveBot, #download, #wish, #code, #codeLink, #photoOptions button')){
       e.preventDefault();e.stopImmediatePropagation();offer();return;
     }
     if(t.closest('#next')){
@@ -753,7 +820,37 @@ $('download').addEventListener('click', async e => {
     $('exportStatus').textContent='Не удалось подготовить фото. Попробуйте ещё раз.';
   } finally { delete button.dataset.busy; }
 });
+$('saveBot').onclick=async()=>{
+  const button=$('saveBot'), file=exportFile;
+  if(!file||button.disabled)return;
+  const initData=window.Telegram?.WebApp?.initData;
+  if(!initData){$('exportStatus').textContent='Чтобы отправить карту в бот, откройте карту через нашего Telegram-бота.';return}
+  button.disabled=true;
+  $('exportStatus').textContent='Отправляем карту в бот…';
+  try{
+    let image=file;
+    if(image.size>10*1024*1024){
+      const img=await decode(exportURL), c=document.createElement('canvas');
+      c.width=img.naturalWidth||img.width;c.height=img.naturalHeight||img.height;
+      const ctx=c.getContext('2d');if(!ctx)throw new Error('canvas');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0);
+      image=await new Promise((resolve,reject)=>c.toBlob(blob=>blob?resolve(blob):reject(new Error('image')),'image/jpeg',0.94));
+    }
+    if(file!==exportFile)return;
+    if(image.size>10*1024*1024)throw new Error('size');
+    const response=await fetch(location.pathname+'?board_bot=1',{
+      method:'POST',credentials:'same-origin',cache:'no-store',
+      headers:{'Content-Type':image.type,'X-Board-Bot':'1','X-Telegram-Init-Data':initData},body:image
+    });
+    const result=await response.json();
+    if(!response.ok||result.ok!==true)throw new Error(result.error||'delivery');
+    const status=$('exportStatus');status.textContent='Карта отправлена в чат с ботом. Откройте фото и сохраните его в галерею. ';const link=document.createElement('a');link.href='https://t.me/Numerologiaonline_bot';link.textContent='Открыть бот';link.target='_blank';link.rel='noopener';link.onclick=event=>{const tg=window.Telegram?.WebApp;if(typeof tg?.openTelegramLink==='function'){event.preventDefault();tg.openTelegramLink(link.href)}};status.append(link);
+  }catch(e){
+    $('exportStatus').textContent=e?.message==='TELEGRAM'?'Не удалось подтвердить Telegram. Откройте карту через нашего бота и попробуйте ещё раз.':'Не удалось отправить карту в бот. Попробуйте ещё раз.';
+  }finally{button.disabled=false}
+};
 $('share').onclick=async()=>{if(!exportFile)return;try{if(typeof navigator.share!=='function')throw new Error('share unavailable');await navigator.share({files:[exportFile]})}catch(e){if(e.name!=='AbortError')$('exportStatus').textContent='Не удалось открыть сохранение фото на этом устройстве.'}};
 $('designOptions').onclick=e=>{const b=e.target.closest('[data-design]');if(!b)return;design=Number(b.dataset.design);changed();show()};$('layoutOptions').onclick=e=>{const b=e.target.closest('[data-layout]');if(!b)return;layoutStyle=+b.dataset.layout;changed();show()};$('reset').onclick=()=>{if(busy||!confirm('Удалить все фотографии и желания из черновика?'))return;state=blank();step=0;format='phone';design=0;layoutStyle=0;moneyCode='';titles=true;showWishes=true;photoGap=20;boardFinished=false;photoFilter='original';labelEnabled=false;labelText='2027 год';labelFont='serif';labelTone='light';labelShade=35;changed();show();persist()};$('codeLink').addEventListener('click',()=>{clearTimeout(saveTimer);persist()});window.addEventListener('pagehide',persist);
 const shortWishes={"Я свободно выражаю свои мысли и не боюсь высказывать своё мнение":"Я свободно выражаю свои мысли","Моё дело невероятно успешно и с каждым днём всё больше процветает":"Моё дело невероятно успешно","Я радую себя и близких своими блюдами":"Я вкусно готовлю","У меня получается создавать красоту своими руками":"Я создаю красоту своими руками","В моей жизни есть любимое занятие, которое приносит мне удовольствие":"У меня есть любимое занятие","Я обнаруживаю в себе новые таланты":"Я раскрываю новые таланты","Я смело проявляю свои способности":"Я не боюсь проявляться","Я занимаюсь любимым делом и получаю удовольствие от работы":"Я занимаюсь любимым делом","Я получаю заслуженное повышение и успешно развиваю свою карьеру":"Я получила повышение","Моё любимое увлечение приносит мне стабильный и растущий доход":"Моё хобби приносит доход","Я самостоятельно распоряжаюсь своим рабочим временем":"Я сама управляю своим временем","У меня надёжная работа, и я уверена в завтрашнем дне":"У меня надёжная работа","Я путешествую с палаткой, наслаждаюсь природой и свободой":"Я наслаждаюсь отдыхом на природе","Я свободно путешествую, открываю новые страны и культуры":"Я открываю новые страны","Я путешествую по самым интересным городам мира":"Я путешествую по городам мира","Я регулярно читаю книги и расширяю свой кругозор":"Я читаю и расширяю кругозор","В моих отношениях есть романтика и страсть":"В моих отношениях есть страсть","Я получила награду за свои достижения":"Я получила заслуженную награду","Я открываю удивительные уголки нашей планеты":"Я открываю мир"};async function init(){if(!boardAccess){busy=true;layoutStyle=8;photoFilter='cinema';labelEnabled=true;labelText="Всё получится\nМОЙ 2027";labelFont='italic';labelTone='light';labelShade=0;photoGap=0;titles=false;showWishes=false;state.forEach((a,i)=>{a.wish=String(data[i][6][0]||'')});const ids=[20270001,20270101,20270201,20270301,6697377,20270701,20270601,20270501,20270402];await Promise.all(ids.map(async(id,i)=>{try{const src='photos/'+id+'.jpg',img=await decode(src);state[i].pics=[{src,img,zoom:1,x:0,y:0}];state[i].active=0}catch(e){}}));busy=false;show();return}busy=true;try{const raw=localStorage.getItem(key);if(raw){const p=JSON.parse(raw);if(Array.isArray(p.state)&&p.state.length===9){for(let i=0;i<9;i++){const a=p.state[i],d=state[i];d.wish=shortWishes[String(a.wish||'')]||String(a.wish||'').slice(0,75);d.tone=data[i][4][0];for(const q of (Array.isArray(a.pics)?a.pics:[]).slice(0,1)){if(typeof q.src!=='string'||!(/^(data:image\/(jpeg|png|webp);base64,|photos\/[0-9]+\.jpg$|https:\/\/images\.pexels\.com\/photos\/)/.test(q.src)))continue;try{d.pics.push({src:q.src,img:await decode(q.src),zoom:Math.min(3,Math.max(1,+q.zoom||1)),x:Math.min(1,Math.max(-1,+q.x||0)),y:Math.min(1,Math.max(-1,+q.y||0))})}catch(e){}}d.active=Math.min(d.pics.length-1,Math.max(0,+a.active||0));if(d.active<0)d.active=0}step=Math.min(8,Math.max(0,Math.floor(+p.step||0)));format='phone';design=Number.isInteger(+p.design)&&+p.design>=0&&+p.design<11?+p.design:0;layoutStyle=Number.isInteger(+p.layoutStyle)&&+p.layoutStyle>=0&&+p.layoutStyle<9?+p.layoutStyle:0;moneyCode=String(p.moneyCode||'').replace(/[^0-9]/g,'').slice(0,4);titles=p.titles!==false;showWishes=p.showWishes!==false;photoGap=Number.isFinite(p.photoGap)?Math.max(0,Math.min(40,p.photoGap)):20;boardFinished=p.boardFinished===true;photoFilter=Object.prototype.hasOwnProperty.call(photoFilters,p.photoFilter)?p.photoFilter:'original';labelEnabled=p.labelEnabled===true;labelText=typeof p.labelText==='string'?p.labelText.slice(0,240):'2027 год';labelFont=['serif','sans','italic','editorial','modern','typewriter'].includes(p.labelFont)?p.labelFont:'serif';labelTone=p.labelTone==='dark'?'dark':'light';labelShade=Number.isFinite(p.labelShade)?Math.max(0,Math.min(100,p.labelShade)):35}}}catch(e){$('draftStatus').textContent='Черновик недоступен. Сохраните готовую карту отдельно.'}busy=false;show()}mountCenterControls();init();
 </script></body></html>
+
