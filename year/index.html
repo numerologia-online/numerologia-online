@@ -84,6 +84,7 @@
   <button class="year-paywall-back" type="button">Вернуться к месяцам</button>
 </dialog>
     <dialog id="pdf-preview" class="pdf-preview-dialog">
+      <style>#pdf-preview .pdf-preview-actions{gap:6px;padding:8px 12px 4px}#pdf-preview .pdf-preview-actions .pdf-download-button{min-width:0;min-height:44px;padding:7px 5px;font-size:13px;line-height:1.2}#pdf-preview .year-pdf-save-hint{flex-shrink:0;margin:0;padding:2px 12px max(8px,env(safe-area-inset-bottom));color:#486682;text-align:center;font:12px/1.3 system-ui,-apple-system,sans-serif}</style>
       <div class="pdf-preview-topbar">
         <p>ВАШ PDF-РАЗБОР</p>
         <button id="pdf-preview-close" type="button" aria-label="Вернуться к разбору" title="Вернуться к разбору">←</button>
@@ -93,6 +94,7 @@
         <button id="pdf-share-button" class="pdf-download-button" type="button" hidden>Поделиться PDF или сохранить в файлы</button>
         <button id="pdf-download-button" class="pdf-download-button" type="button">Скачать PDF</button>
       </div>
+      <p class="year-pdf-save-hint">Если встроенный браузер Telegram не сохраняет PDF, нажмите «Сохранить в бот» и скачайте разбор из чата.</p>
     </dialog>
   <p id="standalone-year-error" role="alert" hidden style="padding:16px;text-align:center;color:#864b4b">
     Не удалось загрузить расчёт года. Проверьте интернет и обновите страницу.
