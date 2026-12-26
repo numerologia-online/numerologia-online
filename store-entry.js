@@ -1,5 +1,5 @@
 /* Legacy links now open ONE selected material directly; no cart is loaded. */
-import {showInlinePurchase,renderInlineMaterial,walletRequest,walletMaterial,walletOwnerMaterial} from "./wallet-client.js?v=owner-material-20261116";
+import {showInlinePurchase,renderInlineMaterial,walletRequest,walletMaterial,walletOwnerMaterial} from "./wallet-client.js?v=day-bonus-note-20261226";
 export function storeDate(value){
   if(typeof value!=="string")return undefined;
   if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
