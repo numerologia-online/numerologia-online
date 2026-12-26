@@ -841,7 +841,7 @@ const prepareChildPdf=(date)=>{
     if (!report.ready) throw new Error("Не удалось загрузить все главы. Проверьте соединение и попробуйте ещё раз.");
     const blob=await buildChildPdfBlob(report);
     if (generation!==childPdfGeneration || childPdfKey(birth)!==key) throw new Error("Дата рождения изменилась.");
-    preparedChildPdf={key,blob,filename:"Полный разбор ребёнка "+report.birthday+".pdf"};
+    preparedChildPdf={key,blob,filename:"Детский разбор "+report.birthday+".pdf"};
     if (pdfDialog.open) pdfStatus.textContent="Полный PDF готов. Собрана 21 глава.";
     return preparedChildPdf;
   })();
