@@ -953,7 +953,7 @@ pdfSave.addEventListener("click", async () => {
     try {
       const {openFullReportPdfPanel}=await import("../pro/full-report-pdf-panel.js?v=child-pdf-bot-20261226");
       const file=new File([blob],filename,{type:"application/pdf"});
-      pdfDialog.close();
+      if(!hasChildPaidAccess()||childPdfKey(birth)!==childPdfKey(date))throw new Error("Расчёт изменился. Откройте PDF ещё раз.");
       openFullReportPdfPanel({file,url,filename,enableBot:true,product:"child",revokeUrlOnClose:true});
     } catch (error) {
       URL.revokeObjectURL(url);
