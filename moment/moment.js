@@ -75,7 +75,7 @@
     if(value!==undefined)el.textContent=value;
     return el;
   };
-  const walletClientUrl='/wallet-client.js?v=repeat-purchase-20261206';
+  const walletClientUrl='/wallet-client.js?v=day-bonus-note-20261226';
   let menSaleIds=new Set();
   let familySaleIds=new Set();
   let friends25Sales=false;
