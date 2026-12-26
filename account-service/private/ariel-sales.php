@@ -95,8 +95,13 @@ function nsSaleTariff(PDO $db,array $account): array {
 function nsSaleQuote(PDO $db,array $account): array {
     $t=nsSaleTariff($db,$account);
     $bonus=$t['bonus_allowed']?min($t['price_kopeks'],nrAvailable($db,(string)$account['id'])):0;
+    $state=nbBonusState($db,(string)$account['id']);
+    $remaining=max(0,(int)($state['daily_bonus_limit_kopeks']??0)-(int)($state['daily_bonus_used_kopeks']??0));
+    $limited=$t['bonus_allowed']&&($state['active']??false)===true&&($state['daily_bonus_limit_kopeks']??null)===10000
+        &&$remaining<min($t['price_kopeks'],(int)($state['balance_kopeks']??0))
+        &&$bonus<min($t['price_kopeks'],(int)($state['balance_kopeks']??0))&&nrQualified($db,(string)$account['id']);
     return $t+['bonus_kopeks'=>$bonus,'cash_kopeks'=>$t['price_kopeks']-$bonus,
-        'balance_kopeks'=>naRealWalletBalance($db,$account['id'])];
+        'balance_kopeks'=>naRealWalletBalance($db,$account['id']),'daily_bonus_limited'=>$limited];
 }
 function nsSaleResource(string $account,string $cid,int $step): string {
     if(!preg_match('/\A[a-f0-9]{32}\z/D',$cid)||$step<1||$step>10)throw new InvalidArgumentException('INVALID_CONSULTATION');
