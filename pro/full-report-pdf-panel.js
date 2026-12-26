@@ -54,7 +54,7 @@ const node = (tag, className, contents = "") => {
   return element;
 };
 
-export function openFullReportPdfPanel({file, url, filename, enableBot = false}) {
+export function openFullReportPdfPanel({file, url, filename, enableBot = false, product = "life", revokeUrlOnClose = false}) {
   // Keep permissions and PDF generation in the parent full-report controller.
   // Never make another entitlement request or generate an alternative PDF here.
   if (!(file instanceof File) || file.type !== "application/pdf" || !url || !filename) {
@@ -102,6 +102,7 @@ export function openFullReportPdfPanel({file, url, filename, enableBot = false})
   const cleanup = () => {
     if (preview.closed) return;
     preview.closed = true;
+    if (revokeUrlOnClose) URL.revokeObjectURL(url);
     preview.observer?.disconnect();
     preview.visible.clear();
     preview.canvasTask?.cancel();
@@ -175,7 +176,7 @@ export function openFullReportPdfPanel({file, url, filename, enableBot = false})
     try {
       const response = await fetch('/api/year-android-download.php?send_bot=1', {
         method:'POST',credentials:'same-origin',cache:'no-store',
-        headers:{'Content-Type':'application/pdf','X-Year-Bot':'1','X-Telegram-Init-Data':initData,'X-Year-Filename':encodeURIComponent(file.name),'X-PDF-Product':'life'},body:file
+        headers:{'Content-Type':'application/pdf','X-Year-Bot':'1','X-Telegram-Init-Data':initData,'X-Year-Filename':encodeURIComponent(file.name),'X-PDF-Product':product},body:file
       });
       const result = await response.json();
       if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'DELIVERY');
@@ -305,4 +306,5 @@ export function openFullReportPdfPanel({file, url, filename, enableBot = false})
     setMessage("Не удалось показать страницы. Готовый PDF можно сохранить или отправить кнопками внизу.");
   });
 }
+
 
