@@ -353,6 +353,49 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
   let preparing = null;
   let activeDialog = null;
   const filename = "Личный код богатства " + code + ".pdf";
+  const signedTelegramData = () => {
+    const direct = window.Telegram?.WebApp?.initData;
+    if (typeof direct === "string" && direct) return direct;
+    const fragment = window.location.hash.replace(/^#/, "");
+    if (!fragment.includes("tgWebAppData=")) return "";
+    try { return new URLSearchParams(fragment).get("tgWebAppData") || ""; } catch (_) { return ""; }
+  };
+  const isTelegramAndroid = () => /Android/i.test(navigator.userAgent || "") &&
+    (/Telegram/i.test(navigator.userAgent || "") || Boolean(signedTelegramData()));
+  let telegramStage = null, telegramStageLoading = null;
+  const stageTelegramPdf = async (file) => {
+    if (telegramStage && telegramStage.file === file && telegramStage.expires > Date.now()) return telegramStage;
+    if (!telegramStageLoading) {
+      telegramStageLoading = (async () => {
+        const headers = {"Content-Type":"application/pdf","X-Year-Download":"1"};
+        const initData = signedTelegramData();
+        if (initData) headers["X-Telegram-Init-Data"] = initData;
+        const response = await fetch('/api/year-android-download.php', {method:'POST',credentials:'same-origin',cache:'no-store',headers,body:file});
+        const result = await response.json();
+        if (!response.ok || result?.ok !== true || !/^[a-f0-9]{64}$/.test(result.id)) throw new Error('PDF_STAGE_FAILED');
+        const href = new URL('/api/year-android-download.php', window.location.origin);
+        href.searchParams.set('file', result.id);
+        telegramStage = {file,url:href.href,expires:Date.now()+9*60*1000};
+        return telegramStage;
+      })().finally(() => { telegramStageLoading = null; });
+    }
+    return telegramStageLoading;
+  };
+  const downloadTelegramPdf = async (file) => {
+    try {
+      const stage = telegramStage && telegramStage.file === file && telegramStage.expires > Date.now() ? telegramStage : await stageTelegramPdf(file);
+      const tg = window.Telegram?.WebApp;
+      if (tg && typeof tg.downloadFile === 'function' && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast('8.0')) {
+        tg.downloadFile({url:stage.url,file_name:file.name});
+      } else {
+        const a = document.createElement('a');a.href=stage.url;a.download=file.name;
+        document.body.append(a);a.click();a.remove();
+      }
+    } catch (error) {
+      console.error('Не удалось подготовить PDF для Telegram:', error);
+      alert('Не удалось сохранить PDF. Проверьте подключение к интернету и попробуйте ещё раз.');
+    }
+  };
   const prepare = () => {
     if (preparedFile) return Promise.resolve(preparedFile);
     if (!preparing) {
@@ -397,13 +440,25 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
     status.textContent = "Готовим ваш PDF…";
     pages.append(status);
     const actions = document.createElement("div");
-    actions.style.cssText = "flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom, 0px));background:#fffaf1;border-top:1px solid #dec8a1;box-sizing:border-box";
+    actions.style.cssText = "flex:none;display:flex;flex-direction:column;gap:4px;padding:8px 12px max(8px, env(safe-area-inset-bottom, 0px));background:#eef1f4;border-top:1px solid #dec8a1;box-sizing:border-box";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px";
+    const buttonStyle = "flex:1;min-width:0;min-height:44px;padding:7px 5px;border:0;border-radius:15px;background:#294d76;color:#fff;font-size:13px;font-weight:700;line-height:1.2;cursor:pointer";
     const share = document.createElement("button");
     share.type = "button";
-    share.textContent = "Сохранить / поделиться PDF";
-    share.style.cssText = "width:100%;min-height:52px;border:0;border-radius:14px;background:#8b6329;color:white;font-size:16px;font-weight:700;cursor:pointer";
+    share.textContent = "Поделиться PDF или сохранить в файлы";
+    share.style.cssText = buttonStyle;
     share.disabled = true;
-    actions.append(share);
+    const saveBot = document.createElement("button");
+    saveBot.type = "button";
+    saveBot.textContent = "Сохранить в бот";
+    saveBot.style.cssText = buttonStyle;
+    saveBot.disabled = true;
+    const hint = document.createElement("p");
+    hint.textContent = "Если встроенный браузер Telegram не сохраняет PDF, нажмите «Сохранить в бот» и скачайте разбор из чата.";
+    hint.style.cssText = "margin:0;padding:2px 0 0;color:#486682;text-align:center;font:12px/1.3 system-ui,-apple-system,sans-serif";
+    row.append(share, saveBot);
+    actions.append(row, hint);
     frame.append(header, pages, actions);
     dialog.append(frame);
     document.body.append(dialog);
@@ -427,7 +482,33 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
     try {
       const file = await prepare();
       if (!isOpen()) return;
-      // Same single-button native file sharing used by the full life report.
+      saveBot.disabled = false;
+      saveBot.addEventListener("click", async () => {
+        if (saveBot.disabled || !isOpen()) return;
+        const initData = signedTelegramData();
+        if (!initData) { alert("Чтобы отправить разбор в бот, откройте его через нашего Telegram-бота."); return; }
+        saveBot.disabled = true;
+        saveBot.textContent = "Отправляем PDF…";
+        try {
+          const response = await fetch('/api/year-android-download.php?send_bot=1', {
+            method:'POST',credentials:'same-origin',cache:'no-store',
+            headers:{'Content-Type':'application/pdf','X-Year-Bot':'1','X-Telegram-Init-Data':initData,'X-Year-Filename':encodeURIComponent(file.name),'X-PDF-Product':'wealth'},body:file
+          });
+          const result = await response.json();
+          if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'DELIVERY');
+          if (isOpen()) saveBot.textContent = "PDF отправлен в бот ✓";
+        } catch (error) {
+          if (isOpen()) {
+            saveBot.textContent = "Сохранить в бот";
+            alert(error?.message === 'TELEGRAM' ? "Не удалось подтвердить Telegram. Откройте разбор через нашего бота и попробуйте ещё раз." : "Не удалось отправить PDF в бот. Попробуйте ещё раз.");
+          }
+        } finally { if (isOpen()) saveBot.disabled = false; }
+      });
+      if (isTelegramAndroid()) {
+        try { await stageTelegramPdf(file); } catch (error) { console.warn("Подготовка PDF для Telegram:", error); }
+        if (!isOpen()) return;
+      }
+      // Keep native sharing in browsers, with Telegram Android download support.
       let canShare = false;
       if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
         try { canShare = navigator.canShare({ files: [file] }); } catch (_) {}
@@ -436,6 +517,7 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
       share.addEventListener("click", async () => {
         if (share.disabled) return;
         if (!canShare) {
+          if (isTelegramAndroid()) { await downloadTelegramPdf(file); return; }
           // A normal download is only a fallback where native file sharing is unsupported.
           url ??= URL.createObjectURL(file);
           const link = document.createElement("a");
@@ -450,7 +532,10 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
         try {
           await navigator.share({ files: [file] });
         } catch (error) {
-          if (error?.name !== "AbortError" && isOpen()) alert("Не удалось открыть меню сохранения PDF. Попробуйте ещё раз.");
+          if (error?.name !== "AbortError" && isOpen()) {
+            if (isTelegramAndroid()) await downloadTelegramPdf(file);
+            else alert("Не удалось открыть меню сохранения PDF. Попробуйте ещё раз.");
+          }
         } finally {
           share.disabled = false;
         }
@@ -522,3 +607,4 @@ export const createMoneyPdfButton = ({ birthDate, code, sections }) => {
 
   return button;
 };
+
