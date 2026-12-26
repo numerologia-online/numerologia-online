@@ -1,5 +1,5 @@
 // Three real Club offers, visible only when the authenticated live API enables them.
-const names={day:'Клуб на сутки',month:'Клуб',max:'Клуб Премиум'};
+const names={day:'Ознакомительный тариф',month:'Клуб',max:'Клуб Премиум'};
 const money=n=>(n/100).toLocaleString('ru-RU')+' ₽';
 const expected={day:[2900,0,false,'day'],month:[49000,49000,true,'month'],max:[99000,200000,true,'month']};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -112,7 +112,7 @@ export function renderClubPlans(response,{request,accountId,onPaid}){
     const card=el('article','','ncp-card'+(id==='max'?' ncp-max':''));
     card.append(el('h4',names[id],'ncp-title'),el('div',money(plan.price_kopeks),'ncp-price'),el('p',id==='day'?'24 часа':'1 месяц','ncp-period'));
     const benefit=el('div','','ncp-benefit');
-    if(id==='day')benefit.append(el('span','До 200 бонусов за 24 часа · 0 начислений','ncp-day-copy'));
+    if(id==='day')benefit.append(el('span','Без автопродления и скрытых списаний','ncp-day-copy'));
     else benefit.append(el('span','Начислим','ncp-small ncp-credit-label'),el('div',money(plan.bonus_kopeks),'ncp-bonus'),el('span','на бонусный счёт','ncp-small'));
     card.append(benefit);
     const choose=el('button',active?(currentClub?.price_kopeks===plan.price_kopeks?'Обновить':'Перейти'):id==='day'?'Попробовать':id==='month'?'Подключить':'Выбрать','ncp-button');choose.type='button';choose.setAttribute('aria-expanded','false');
