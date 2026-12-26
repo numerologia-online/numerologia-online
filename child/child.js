@@ -51,7 +51,7 @@ async function refreshPurchasedChild(){
     }
     ownerChild=null;
     syncChildOwnerPdf();
-    const {readPurchasedReport}=await import("../store-entry.js?v=native-report-20261215");
+    const {readPurchasedReport}=await import("../store-entry.js?v=day-bonus-note-20261226");
     if(!current())return;
     const granted=await readPurchasedReport(item);
     if(!current())return;
@@ -894,7 +894,7 @@ const showChildPdfOffer = async () => {
   if(requestedKey!==childBirthKey(birth))return;
     if (!hasChildPaidAccess()) {
     try {
-      const { openSharedOffer } = await import("../shared-offer.js?v=native-report-20261215");
+      const { openSharedOffer } = await import("../shared-offer.js?v=day-bonus-note-20261226");
       const item={product_code:"child_full_v1",birth_date:requestedKey};
       await openSharedOffer({subject:item,product:"полный разбор ребёнка",title:"Откройте полный разбор ребёнка",oncePrice:990,memberPrice:490,
         onReportPaid:async()=>{
