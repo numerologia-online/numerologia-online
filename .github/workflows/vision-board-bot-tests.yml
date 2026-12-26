@@ -24,11 +24,10 @@ jobs:
           s=Path('vision-board/index.php').read_text()
           js=s[s.index('<script>\n')+9:s.rindex('</script>')].replace("<?= $allowed ? 'true' : 'false' ?>",'true')
           Path(os.environ['VISION_TEST_ROOT']+'/client.js').write_text(js)
-          first=s.index("        $token = numiBotToken(numiConfig());")
-          last=s.index("        echo '{\"ok\":true}';",first)
-          mock="""        if (!is_file($path) || (string)$telegram['id'] !== '123456' || hash_file('sha256', $path) !== hash('sha256', $image)) throw new RuntimeException('BAD_DELIVERY');
-          """
-          s=s[:first]+mock+s[last:]
+          original="curl_init('https://api.telegram.org/bot' . $token . '/sendPhoto')"
+          replacement="curl_init('http://127.0.0.1:18767/fake.php')"
+          assert s.count(original)==1
+          s=s.replace(original,replacement,1)
           Path(os.environ['VISION_TEST_ROOT']+'/www/site/vision-board/index.php').write_text(s)
           PY
           node --check "$root/client.js"
@@ -39,10 +38,22 @@ jobs:
           function naCurrent($db) { return ['id' => 1]; }
           function naTestOwner($account) { return true; }
           function naTelegramUser(string $signed): ?array { return $signed === str_repeat('a',80) ? ['id'=>123456] : null; }
+          function numiConfig() { return []; }
+          function numiBotToken($config) { return '12345:'.str_repeat('x',35); }
           PHP
+          mkdir -p "$root/bot"
+          cat > "$root/bot/fake.php" <<'PHP'
+          <?php
+          header('Content-Type: application/json');
+          $f=$_FILES['photo']??[];
+          if (($_POST['chat_id']??'')!=='123456' || ($f['type']??'')!=='image/png' || ($f['error']??1)!==0 || !getimagesize($f['tmp_name'])) { http_response_code(400); echo '{"ok":false}'; exit; }
+          echo '{"ok":true}';
+          PHP
+          php -S 127.0.0.1:18767 -t "$root/bot" > "$RUNNER_TEMP/vision-fake-bot.log" 2>&1 &
+          botserver=$!
           php -S 127.0.0.1:18766 -t "$root/www/site" > "$RUNNER_TEMP/vision-bot-server.log" 2>&1 &
           server=$!
-          trap 'kill "$server" || true' EXIT
+          trap 'kill "$server" "$botserver" || true' EXIT
           url=http://127.0.0.1:18766/vision-board/
           for i in {1..20}; do curl -s "$url?board_cleanup=1" -o /dev/null && break; sleep 0.2; done
           printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=' | base64 -d > "$root/one.png"
