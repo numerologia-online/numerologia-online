@@ -25,7 +25,7 @@ const showYearPaywall = async () => {
   const item=selectedYearItem;
   if(!sameYearItem(item))return;
   try {
-    const { openSharedOffer } = await import("./shared-offer.js?v=native-report-20261215");
+    const { openSharedOffer } = await import("./shared-offer.js?v=day-bonus-note-20261226");
     await openSharedOffer({
       subject: item,
       onReportPaid: () => { if(sameYearItem(item))form.requestSubmit(); },
@@ -331,7 +331,7 @@ form.addEventListener("submit", async (event) => {
       }
     }
     if (!ownerAccess) {
-      const {readPurchasedReport}=await import("./store-entry.js?v=native-report-20261215");
+      const {readPurchasedReport}=await import("./store-entry.js?v=day-bonus-note-20261226");
       paidAccess=await readPurchasedReport(item).catch(error=>{
         // Guests still get their normal free preview; paid material is never
         // unlocked merely by a client-side flag or failed network request.
