@@ -29,7 +29,7 @@ function arielPlan(PDO $db,string $accountId): string {
     if($amount!==false)return match((int)$amount){100=>'day',49000=>'month',99000=>'max',default=>'gift'};
     return naGiftClubExpiry($db,$accountId)!==null?'gift':'none';
 }
-function arielPrice(string $plan): int {return $plan==='max'?2900:($plan==='none'?10000:4900);}
+function arielPrice(string $plan): int {return $plan==='none'?10000:4900;}
 function arielFreeUsed(PDO $db,string $accountId): bool {
     $q=$db->prepare('SELECT 1 FROM numi_ariel_free_claims WHERE account_id=?');$q->execute([$accountId]);return (bool)$q->fetchColumn();
 }
