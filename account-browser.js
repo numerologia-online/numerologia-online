@@ -1651,7 +1651,7 @@ const html = [
 
   ownerButton.addEventListener("click",()=>{
     // Opening the cabinet again must refresh paid access, including Telegram.
-    if(isTelegram()){if(current)void refreshWalletBadge();return;}
+    if(isTelegram()){if(current){void refreshWalletBadge();void updatePurchases();}return;}
     queueMicrotask(()=>{ render();if(!initialized){initialized=true;void refresh();}else if(current)void refreshWalletBadge(); });
   });
   render();
@@ -1666,7 +1666,7 @@ const html = [
       if(linked){setEmailForm.hidden=true;mergeForm.hidden=true;}
       render();
       window.dispatchEvent(new Event("numi:account-session-changed"));
-      void updatePurchases();
+      if(dialog.open)void updatePurchases();
       void refreshWalletBadge().then(openRequestedWalletTopup);
     }).catch(()=>{
       current=null;
