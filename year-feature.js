@@ -472,6 +472,12 @@ const pdfPreviewPages = document.querySelector("#pdf-preview-pages");
 const pdfPreviewClose = document.querySelector("#pdf-preview-close");
 const pdfDownloadButton = document.querySelector("#pdf-download-button");
 const pdfShareButton = document.querySelector("#pdf-share-button");
+const pdfBotButton = document.createElement("button");
+pdfBotButton.type = "button";
+pdfBotButton.className = "pdf-download-button";
+pdfBotButton.textContent = "Сохранить в бот";
+pdfBotButton.disabled = true;
+pdfDownloadButton?.parentElement?.append(pdfBotButton);
 let pdfMakeLoading;
 let pdfViewerLoading;
 let activePdfPreview;
@@ -985,12 +991,15 @@ const openPdfPreview = async () => {
     pdfShareButton.disabled = true;
   }
   pdfDownloadButton.disabled = true;
+  pdfBotButton.disabled = true;
+  pdfBotButton.textContent = "Сохранить в бот";
   pdfDownloadButton.hidden = false;
   pdfDownloadButton.textContent = "Скачать PDF";
   const viewerReady = getPdfViewer().catch(() => null);
   try {
     const file = await preparePdf(pdfReport);
     if (preview !== activePdfPreview || !pdfPreviewDialog.open) return;
+    pdfBotButton.disabled = false;
     if (isTelegramAndroid()) {
       try { await stageTelegramYearPdf(pdfReport); } catch (error) { console.warn("Подготовка PDF для Telegram:", error); }
       if (preview !== activePdfPreview || !pdfPreviewDialog.open) return;
@@ -1062,6 +1071,29 @@ const downloadPdf = () => {
   link.remove();
 };
 
+pdfBotButton.addEventListener("click", async () => {
+  if (!hasVerifiedYearAccess() || !currentPdfReport?.file || pdfBotButton.disabled) return;
+  const initData = signedYearInitData();
+  if (!initData) { alert("Чтобы отправить разбор в бот, откройте его через нашего Telegram-бота."); return; }
+  const report = currentPdfReport;
+  pdfBotButton.disabled = true;
+  pdfBotButton.textContent = "Отправляем PDF…";
+  try {
+    const response = await fetch('/api/year-android-download.php?send_bot=1', {
+      method:'POST', credentials:'same-origin', cache:'no-store',
+      headers:{'Content-Type':'application/pdf','X-Year-Bot':'1','X-Telegram-Init-Data':initData},
+      body:report.file
+    });
+    const result = await response.json();
+    if (!response.ok || result?.ok !== true) throw new Error(result?.error || 'DELIVERY');
+    if (report === currentPdfReport) pdfBotButton.textContent = "PDF отправлен в бот ✓";
+  } catch (error) {
+    if (report === currentPdfReport) {
+      pdfBotButton.textContent = "Сохранить в бот";
+      alert(error?.message === 'TELEGRAM' ? "Не удалось подтвердить Telegram. Откройте разбор через нашего бота и попробуйте ещё раз." : "Не удалось отправить PDF в бот. Попробуйте ещё раз.");
+    }
+  } finally { if (report === currentPdfReport) pdfBotButton.disabled = false; }
+});
 pdfButton.addEventListener("click", openPdfPreview);
 pdfButtonTop.addEventListener("click", openPdfPreview);
 pdfPreviewClose.addEventListener("click", () => pdfPreviewDialog.close());
@@ -1070,4 +1102,5 @@ pdfShareButton?.addEventListener("click", sharePdf);
 pdfPreviewDialog.addEventListener("close", () => {
   if (!pdfPreviewDialog.open) closePdfPreview();
 });
+
 
