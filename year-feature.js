@@ -1081,7 +1081,7 @@ pdfBotButton.addEventListener("click", async () => {
   try {
     const response = await fetch('/api/year-android-download.php?send_bot=1', {
       method:'POST', credentials:'same-origin', cache:'no-store',
-      headers:{'Content-Type':'application/pdf','X-Year-Bot':'1','X-Telegram-Init-Data':initData},
+      headers:{'Content-Type':'application/pdf','X-Year-Bot':'1','X-Telegram-Init-Data':initData,'X-Year-Filename':encodeURIComponent(report.file.name)},
       body:report.file
     });
     const result = await response.json();
