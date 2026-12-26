@@ -1,0 +1,55 @@
+name: Test vision board bot delivery
+on:
+  push:
+    branches: ['fix/vision-board-save-to-bot']
+    paths: ['vision-board/index.php', '.github/workflows/vision-board-bot-tests.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP, JavaScript and delivery safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l vision-board/index.php
+          root="$RUNNER_TEMP/vision-bot-test"
+          mkdir -p "$root/www/site/vision-board" "$root/private/numi-account-20261031"
+          export VISION_TEST_ROOT="$root"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          s=Path('vision-board/index.php').read_text()
+          js=s[s.index('<script>\n')+9:s.rindex('</script>')].replace("<?= $allowed ? 'true' : 'false' ?>",'true')
+          Path(os.environ['VISION_TEST_ROOT']+'/client.js').write_text(js)
+          first=s.index("        $token = numiBotToken(numiConfig());")
+          last=s.index("        echo '{\"ok\":true}';",first)
+          mock="""        if (!is_file($path) || (string)$telegram['id'] !== '123456' || hash_file('sha256', $path) !== hash('sha256', $image)) throw new RuntimeException('BAD_DELIVERY');
+          """
+          s=s[:first]+mock+s[last:]
+          Path(os.environ['VISION_TEST_ROOT']+'/www/site/vision-board/index.php').write_text(s)
+          PY
+          node --check "$root/client.js"
+          cat > "$root/private/numi-account-20261031/core.php" <<'PHP'
+          <?php
+          function naHeaders(): void {}
+          function naDB() { return null; }
+          function naCurrent($db) { return ['id' => 1]; }
+          function naTestOwner($account) { return true; }
+          function naTelegramUser(string $signed): ?array { return $signed === str_repeat('a',80) ? ['id'=>123456] : null; }
+          PHP
+          php -S 127.0.0.1:18766 -t "$root/www/site" > "$RUNNER_TEMP/vision-bot-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:18766/vision-board/
+          for i in {1..20}; do curl -s "$url?board_cleanup=1" -o /dev/null && break; sleep 0.2; done
+          printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=' | base64 -d > "$root/one.png"
+          valid=$(printf 'a%.0s' {1..80})
+          invalid=$(printf 'b%.0s' {1..80})
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @"$root/one.png" "$url?board_bot=1")" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Board-Bot: 1' -H "X-Telegram-Init-Data: $invalid" --data-binary @"$root/one.png" "$url?board_bot=1")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Board-Bot: 1' -H "X-Telegram-Init-Data: $valid" --data-binary 'not an image' "$url?board_bot=1")" = 503
+          result=$(curl -fsS -H 'X-Board-Bot: 1' -H "X-Telegram-Init-Data: $valid" --data-binary @"$root/one.png" "$url?board_bot=1")
+          test "$result" = '{"ok":true}'
