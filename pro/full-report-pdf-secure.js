@@ -1,5 +1,5 @@
 import { buildFullReportSections } from "../full-report-library.js?v=4";
-import { openFullReportPdfPanel } from "./full-report-pdf-panel.js?v=life-pdf-single-save-20261116";
+import { openFullReportPdfPanel } from "./full-report-pdf-panel.js?v=life-pdf-bot-20261226";
 import {loadProtectedFullReportSection} from "./secure-reader.js?v=life-content-20261116";
 import { appendPublicPdfOutro } from "../pdf-public-outro.js?v=2";
 import { findKarmicPrograms, findKarmicTail } from "./karmic-programs-secure.js?v=life-content-20261116";
@@ -445,7 +445,7 @@ const createFullReportPdfButton = (position = "bottom") => {
       button.textContent = "Готовлю PDF…";
       // Await the same preparation as the background task; never build twice.
 const fileInfo = await prepareFullReportPdf();
-      openFullReportPdfPanel(fileInfo);
+      openFullReportPdfPanel({...fileInfo, enableBot: typeof beforeDownload !== "function" && typeof customizeDocument !== "function"});
       // Bottom save and share controls remain available inside Telegram.
     } catch (error) {
       console.error(error);
@@ -462,3 +462,4 @@ const fileInfo = await prepareFullReportPdf();
 
   return {invalidateFullPdf,createFullReportPdfButton,warmFullPdfInBackground};
 }
+
