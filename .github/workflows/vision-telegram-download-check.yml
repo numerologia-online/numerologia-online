@@ -1,10 +1,5 @@
 name: Vision board Telegram download checks and cleanup
 on:
-  push:
-    branches: [main, 'fix/telegram-vision-png']
-    paths: ['vision-board/index.php', '.github/workflows/vision-telegram-download-check.yml']
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,9 +42,3 @@ jobs:
           touch -d '11 minutes ago' "$file"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$url?board_file=$token")" = 404
           test ! -e "$file"
-  cleanup:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Remove expired temporary maps
-        run: curl --fail --silent --show-error --max-time 30 'https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/?board_cleanup=1' -o /dev/null
