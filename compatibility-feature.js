@@ -1,7 +1,7 @@
 /** Список вопросов о паре; пользователь сам решает, какой ответ раскрыть. */
 import { parseBirthDate } from "./numerology-core.js?v=1";
 import { calculateCompatibility } from "./compatibility-engine.js?v=1";
-import { openSharedOffer } from "./shared-offer.js?v=native-report-20261215";
+import { openSharedOffer } from "./shared-offer.js?v=day-bonus-note-20261226";
 import { createCompatibilityPdfController } from "./compatibility-pdf.js?v=compat-pdf-bot-20261226";
 import { walletRequest, walletOwnerMaterial, walletMaterial } from "./wallet-client.js?v=owner-material-20261116";
 
