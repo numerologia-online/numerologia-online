@@ -64,7 +64,7 @@ if (isset($_GET['send_bot'])) {
             CURLOPT_POSTFIELDS => [
                 'chat_id' => (string)$telegram['id'],
                 'document' => new CURLFile($path, 'application/pdf', $filename),
-                'caption' => 'Ваш разбор года в PDF.',
+                'caption' => (($_SERVER['HTTP_X_PDF_PRODUCT'] ?? '') === 'wealth' ? 'Ваш код богатства в PDF.' : 'Ваш разбор года в PDF.'),
             ],
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 10,
@@ -140,4 +140,5 @@ try {
     } finally { flock($lock, LOCK_UN); fclose($lock); }
     echo json_encode(['ok' => true, 'id' => $id]);
 } catch (Throwable $e) { http_response_code(503); echo '{"ok":false}'; }
+
 
