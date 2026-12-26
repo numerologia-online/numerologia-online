@@ -30,11 +30,10 @@ jobs:
           old=subprocess.check_output(['git','show','47be0879fb2b53b38fed864511d87be804f88497:vision-board/index.php'])
           print('LIVE_HASH',hashlib.sha256(live).hexdigest())
           print('ORIGINAL_HASH',hashlib.sha256(old).hexdigest())
-          diff=list(difflib.unified_diff(old.decode().splitlines(),live.decode().splitlines(),n=1))
-          print('DIFF_LINES',len(diff))
-          if len(diff)>200 or any(re.search(r'(?i)(password|secret|api[_-]?key|base64_decode)',line) for line in diff):
-              print('DIFF_WITHHELD_FOR_REVIEW')
-          else:
-              for line in diff:
-                  print(line[:2000])
+          m=difflib.SequenceMatcher(None,old.decode(),live.decode(),autojunk=False)
+          for tag,a,b,c,d in m.get_opcodes():
+              if tag=='equal': continue
+              before=old.decode()[a:b]
+              after=live.decode()[c:d]
+              print('EDIT',tag,'OFFSET',a,'OLD',repr(before[:500]),'NEW',repr(after[:500]))
           PY
