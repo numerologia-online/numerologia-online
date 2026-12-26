@@ -49,7 +49,7 @@ jobs:
               try:
                   f.storbinary('STOR '+path,io.BytesIO(script))
                   url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/'+name
-                  req=urllib.request.Request(url,data=b'\\x89PNG\\r\\n\\x1a\\ntest',headers={'Content-Type':'image/png'},method='POST')
+                  req=urllib.request.Request(url,data=bytes([137,80,78,71,13,10,26,10])+bytes(8*1024*1024),headers={'Content-Type':'image/png'},method='POST')
                   try:
                       with urllib.request.urlopen(req,timeout=35) as response: print('PROBE',response.status,response.read().decode())
                   except urllib.error.HTTPError as error:
