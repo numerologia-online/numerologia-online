@@ -1,0 +1,59 @@
+name: Diagnose temporary photo transfer
+on:
+  push:
+    branches: ['fix/telegram-vision-png']
+    paths: ['.github/workflows/vision-photo-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test PHP temporary storage without customer files
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,os,secrets,urllib.request,urllib.error
+          token=secrets.token_hex(16)
+          name='probe-'+token+'.php'
+          script="""<?php
+          error_reporting(0);
+          header('Content-Type: application/json');
+          try {
+              $data=file_get_contents('php://input');
+              $dir=rtrim(sys_get_temp_dir(),DIRECTORY_SEPARATOR).'/numi-test-'.bin2hex(random_bytes(12));
+              if (!mkdir($dir,0700)) throw new Exception('MKDIR');
+              try {
+                  $lock=fopen($dir.'/.lock','c');
+                  if (!$lock || !flock($lock,LOCK_EX)) throw new Exception('LOCK');
+                  $path=$dir.'/test.png';
+                  $out=fopen($path,'x');
+                  if (!$out) throw new Exception('OPEN');
+                  $n=fwrite($out,$data);
+                  fclose($out);
+                  $ok=$n===strlen($data);
+                  unlink($path);
+                  flock($lock,LOCK_UN); fclose($lock);
+                  unlink($dir.'/.lock');
+                  echo json_encode(['ok'=>$ok,'length'=>strlen($data),'content_length'=>(int)($_SERVER['CONTENT_LENGTH']??0),'temp_writable'=>is_writable(sys_get_temp_dir())]);
+              } finally { @rmdir($dir); }
+          } catch (Throwable $e) { http_response_code(500); echo json_encode(['error'=>$e->getMessage()]); }
+          ?>""".encode()
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p(); f.set_pasv(True)
+              path=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/vision-board/'+name
+              try:
+                  f.storbinary('STOR '+path,io.BytesIO(script))
+                  url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/vision-board/'+name
+                  req=urllib.request.Request(url,data=b'\\x89PNG\\r\\n\\x1a\\ntest',headers={'Content-Type':'image/png'},method='POST')
+                  try:
+                      with urllib.request.urlopen(req,timeout=35) as response: print('PROBE',response.status,response.read().decode())
+                  except urllib.error.HTTPError as error:
+                      print('PROBE',error.code,error.read().decode()); raise
+              finally:
+                  f.delete(path)
+          PY
