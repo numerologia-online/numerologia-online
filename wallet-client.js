@@ -180,6 +180,17 @@ export async function showInlinePurchase(item,container,onMaterial,onLoadError){
   container.replaceChildren(el("p",isClubDeal
     ? "Ваша цена по клубу: "+rub(amount)+" (обычно "+rub(regular)+")."
     : "Стоимость ответа: "+rub(amount)+"."));
+  const dayBonus=quote.bonus_state;
+  const dayLimit=dayBonus?.daily_bonus_limit_kopeks;
+  const dayUsed=dayBonus?.daily_bonus_used_kopeks;
+  const bonusBalance=dayBonus?.balance_kopeks;
+  if(quote.test===false&&quote.kind!=="subscription"&&dayBonus?.active===true&&
+     dayLimit===10000&&Number.isSafeInteger(dayUsed)&&Number.isSafeInteger(bonusBalance)&&
+     Math.max(0,dayLimit-dayUsed)<Math.min(amount,bonusBalance)){
+    const remaining=Math.max(0,dayLimit-dayUsed)/100;
+    container.append(el("p","На суточной подписке можно потратить не более 100 бонусных баллов за время её действия. "+
+      (remaining>0?"Сейчас доступно "+remaining+" баллов. Остальную сумму можно оплатить с денежного баланса.":"Лимит исчерпан. Ответ можно оплатить с денежного баланса.")));
+  }
   const buyButton=action(container,(quote.kind==="subscription"?"Подключить подписку за "+rub(amount):"Списать "+rub(amount)+" и открыть ответ"),async function(){
     if(Number(quote.balance_kopeks)<amount-selectedBonus){
       note(container,"Недостаточно средств. К оплате "+rub(amount-selectedBonus)+".");
