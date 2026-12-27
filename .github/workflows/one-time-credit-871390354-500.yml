@@ -1,0 +1,39 @@
+name: One-time targeted customer bonus credit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/one-time-credit-871390354-500.yml']
+permissions:
+  contents: read
+jobs:
+  credit:
+    if: github.repository == 'numerologia-online/numerologia-online'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Credit exactly one verified Telegram account and remove temporary endpoint
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,io,secrets,json
+          from urllib.request import Request,urlopen
+          token=secrets.token_hex(32)
+          name='support-credit-'+secrets.token_hex(16)+'.php'
+          source="<?php\ndeclare(strict_types=1);\nheader('Content-Type: application/json; charset=utf-8');\nheader('Cache-Control: no-store');\nif (($_SERVER['REQUEST_METHOD']??'')!=='POST' || !hash_equals('__TOKEN__',(string)($_SERVER['HTTP_X_GRANT_TOKEN']??''))) {http_response_code(404);exit;}\n$base=dirname(__DIR__,2).'/private/numi-account-20261031/';\nrequire_once $base.'core.php';\nrequire_once $base.'referral-redemptions.php';\ntry {\n  $db=naDB();\n  $db->beginTransaction();\n  $q=$db->prepare(\"SELECT account_id FROM numi_identities WHERE provider='telegram' AND provider_user_id=?\");\n  $q->execute(['871390354']);$accounts=$q->fetchAll(PDO::FETCH_COLUMN);\n  if(count($accounts)!==1){$db->rollBack();http_response_code(409);echo json_encode(['found'=>false,'matches'=>count($accounts)]);exit;}\n  $account=(string)$accounts[0];\n  $q=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');$q->execute([$account]);\n  if(!$q->fetchColumn())throw new RuntimeException('ACCOUNT_MISSING');\n  $before=nrRedemptionBalance($db,$account);\n  $key='manual-support-20261227-telegram-871390354-500';\n  $q=$db->prepare('SELECT account_id,bonus_kopeks FROM numi_referral_pilot_grants WHERE grant_key=? FOR UPDATE');$q->execute([$key]);$old=$q->fetch(PDO::FETCH_ASSOC);\n  if($old && ($old['account_id']!==$account || (int)$old['bonus_kopeks']!==50000))throw new RuntimeException('GRANT_CONFLICT');\n  if(!$old){$q=$db->prepare('INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at) VALUES(?,?,50000,UTC_TIMESTAMP())');$q->execute([$key,$account]);}\n  $after=nrRedemptionBalance($db,$account);\n  if($after-$before!==($old?0:50000))throw new RuntimeException('BALANCE_MISMATCH');\n  $db->commit();\n  echo json_encode(['found'=>true,'credited'=>!$old,'already_credited'=>(bool)$old,'bonus_delta_kopeks'=>$after-$before,'bonus_balance_kopeks'=>$after]);\n} catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();http_response_code(500);echo json_encode(['error'=>'CREDIT_FAILED']);}\n".replace('__TOKEN__',token).encode()
+          host='server172.hosting.reg.ru'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60) as f:
+              f.connect(host,21);f.login(__import__('os').environ['FTP_USER'],__import__('os').environ['FTP_PASSWORD']);f.prot_p();f.set_pasv(True)
+              target=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'+name
+              try:
+                  f.storbinary('STOR '+target,io.BytesIO(source))
+                  url='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/'+name
+                  with urlopen(Request(url,data=b'{}',method='POST',headers={'X-Grant-Token':token}),timeout=45) as response:
+                      result=json.load(response)
+                  assert result.get('found') is True and (result.get('credited') or result.get('already_credited')) and result['bonus_delta_kopeks'] in (0,50000)
+                  print('TARGETED_BONUS_CREDIT',json.dumps(result,ensure_ascii=False))
+              finally:
+                  f.delete(target)
+          
+          PY
