@@ -14,22 +14,23 @@ article{border-top:1px solid #e1e9e1;padding:13px 0}article p{margin:4px 0;color
 <a href="/insights/">← Аналитика</a><h1>Аккаунты и подписки</h1>
 <section class="panel"><div class="controls"><label>Telegram ID или почта<input id="query" type="search" autocomplete="off" placeholder="Например, 123456789"></label><button id="find" type="button">Найти</button></div>
 <p>Выбери группу, чтобы увидеть количество аккаунтов.</p><div id="groups" class="groups"></div></section>
-<section class="panel"><p id="status" class="status" role="status">Загружаем…</p><div id="accounts"></div></section>
+<section class="panel"><p id="status" class="status" role="status">Загружаем…</p><div id="accounts"></div><div class="controls"><button id="prev" type="button" hidden>← Назад</button><button id="next" type="button" hidden>Дальше →</button></div></section>
 </main><script>
 (()=>{'use strict';
 const labels={all:'Все',none:'Без подписки',gift:'Подарочные сутки','1':'1 рубль','29':'29 рублей','490':'490 рублей','990':'990 рублей'};
 const list=document.querySelector('#accounts'),status=document.querySelector('#status'),buttons=document.querySelector('#groups'),query=document.querySelector('#query');
-let group='all',loading=false;
+let group='all',page=0,loading=false;
 async function load(){
  if(loading)return;loading=true;status.textContent='Загружаем…';
  try{
-  const res=await fetch('/api/numi-customers.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:query.value.trim(),group})});
+  const res=await fetch('/api/numi-customers.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:query.value.trim(),group,page})});
   const data=await res.json();if(!res.ok||!data.ok)throw Error(res.status===403?'Войди с почтой владельца сайта.':'Не удалось загрузить аккаунты.');
-  buttons.replaceChildren();Object.entries(labels).forEach(([id,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label+' ('+(data.counts[id]||0)+')';b.setAttribute('aria-pressed',String(group===id));b.onclick=()=>{group=id;load()};buttons.append(b)});
+  buttons.replaceChildren();Object.entries(labels).forEach(([id,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label+' ('+(data.counts[id]||0)+')';b.setAttribute('aria-pressed',String(group===id));b.onclick=()=>{group=id;page=0;load()};buttons.append(b)});
   list.replaceChildren();for(const a of data.accounts){const card=document.createElement('article');const title=document.createElement('strong');title.textContent=a.name||'Пользователь';card.append(title);const detail=document.createElement('p');detail.textContent=[a.email||'Почта не указана',a.telegram_id?'Telegram ID: '+a.telegram_id:'Telegram не привязан',labels[a.group]||'Другая подписка'].join(' • ');card.append(detail);list.append(card)}
-  status.textContent=data.total?'Найдено: '+data.total+(data.total>data.accounts.length?' (показаны первые '+data.accounts.length+')':''):'Аккаунтов не найдено.';
+  status.textContent=data.total?'Найдено: '+data.total+' • Страница '+(page+1):'Аккаунтов не найдено.';
+  document.querySelector('#prev').hidden=page===0;document.querySelector('#next').hidden=(page+1)*50>=data.total;
  }catch(e){status.textContent=e.message||'Ошибка загрузки.'}finally{loading=false}
 }
-document.querySelector('#find').addEventListener('click',load);query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();load()}});load();
+document.querySelector('#find').addEventListener('click',()=>{page=0;load()});query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();page=0;load()}});document.querySelector('#prev').onclick=()=>{page--;load()};document.querySelector('#next').onclick=()=>{page++;load()};load();
 })();
 </script></body></html>
