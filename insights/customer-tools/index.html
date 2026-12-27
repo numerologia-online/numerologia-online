@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Аккаунты | Нумерология онлайн</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#1b4033;font:16px/1.5 system-ui,sans-serif}
+main{max-width:950px;margin:auto;padding:28px 18px 70px}a{color:#245d48}h1{font:normal 36px Georgia,serif}
+.panel{background:#fff;border:1px solid #dfe7df;border-radius:16px;padding:20px;margin:18px 0}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{display:grid;gap:5px;flex:1;min-width:190px}
+input,select,button{font:inherit;border:1px solid #b7c8bb;border-radius:8px;padding:10px}
+button{background:#1b4e3d;color:#fff;cursor:pointer;border:0}button:disabled{opacity:.55}
+.groups{display:flex;gap:8px;flex-wrap:wrap}.groups button{background:#e8eee8;color:#174536}.groups button[aria-pressed=true]{background:#1b4e3d;color:white}
+article{border-top:1px solid #e1e9e1;padding:13px 0}article p{margin:4px 0;color:#52675a}.status{min-height:1.5em}
+</style></head><body><main>
+<a href="/insights/">← Аналитика</a><h1>Аккаунты и подписки</h1>
+<section class="panel"><div class="controls"><label>Telegram ID или почта<input id="query" type="search" autocomplete="off" placeholder="Например, 123456789"></label><button id="find" type="button">Найти</button></div>
+<p>Выбери группу, чтобы увидеть количество аккаунтов.</p><div id="groups" class="groups"></div></section>
+<section class="panel"><p id="status" class="status" role="status">Загружаем…</p><div id="accounts"></div></section>
+</main><script>
+(()=>{'use strict';
+const labels={all:'Все',none:'Без подписки',gift:'Подарочные сутки','1':'1 рубль','29':'29 рублей','490':'490 рублей','990':'990 рублей'};
+const list=document.querySelector('#accounts'),status=document.querySelector('#status'),buttons=document.querySelector('#groups'),query=document.querySelector('#query');
+let group='all',loading=false;
+async function load(){
+ if(loading)return;loading=true;status.textContent='Загружаем…';
+ try{
+  const res=await fetch('/api/numi-customers.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:query.value.trim(),group})});
+  const data=await res.json();if(!res.ok||!data.ok)throw Error(res.status===403?'Войди с почтой владельца сайта.':'Не удалось загрузить аккаунты.');
+  buttons.replaceChildren();Object.entries(labels).forEach(([id,label])=>{const b=document.createElement('button');b.type='button';b.textContent=label+' ('+(data.counts[id]||0)+')';b.setAttribute('aria-pressed',String(group===id));b.onclick=()=>{group=id;load()};buttons.append(b)});
+  list.replaceChildren();for(const a of data.accounts){const card=document.createElement('article');const title=document.createElement('strong');title.textContent=a.name||'Пользователь';card.append(title);const detail=document.createElement('p');detail.textContent=[a.email||'Почта не указана',a.telegram_id?'Telegram ID: '+a.telegram_id:'Telegram не привязан',labels[a.group]||'Другая подписка'].join(' • ');card.append(detail);list.append(card)}
+  status.textContent=data.total?'Найдено: '+data.total+(data.total>data.accounts.length?' (показаны первые '+data.accounts.length+')':''):'Аккаунтов не найдено.';
+ }catch(e){status.textContent=e.message||'Ошибка загрузки.'}finally{loading=false}
+}
+document.querySelector('#find').addEventListener('click',load);query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();load()}});load();
+})();
+</script></body></html>
