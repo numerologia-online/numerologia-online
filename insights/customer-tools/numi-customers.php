@@ -53,8 +53,8 @@ function ncMain(): never {
         if((int)($_SERVER['CONTENT_LENGTH']??0)>2048)ncReply(413,['ok'=>false,'error'=>'TOO_LARGE']);
         $input=json_decode((string)file_get_contents('php://input'),true,8,JSON_THROW_ON_ERROR);
         $term=trim((string)($input['query']??''));
-        $group=(string)($input['group']??'all');
-        if(strlen($term)>191||!in_array($group,['all','1','29','490','990','gift','none'],true))throw new InvalidArgumentException('INPUT');
+        $group=(string)($input['group']??'all');$page=$input['page']??0;
+        if(strlen($term)>191||!is_int($page)||$page<0||$page>100000||!in_array($group,['all','1','29','490','990','gift','none'],true))throw new InvalidArgumentException('INPUT');
         $counts=['all'=>0,'1'=>0,'29'=>0,'490'=>0,'990'=>0,'gift'=>0,'none'=>0];
         $found=[];
         foreach(ncRows($db) as $row){
@@ -66,7 +66,7 @@ function ncMain(): never {
             $found[]=['name'=>$row['display_name'],'email'=>$row['email'],
               'telegram_id'=>$row['telegram_id'],'group'=>$type,'ever_paid'=>(bool)$row['ever_paid']];
         }
-        ncReply(200,['ok'=>true,'counts'=>$counts,'total'=>count($found),'accounts'=>array_slice($found,0,100)]);
+        ncReply(200,['ok'=>true,'counts'=>$counts,'total'=>count($found),'page'=>$page,'accounts'=>array_slice($found,$page*50,50)]);
     }catch(JsonException|InvalidArgumentException $e){ncReply(400,['ok'=>false,'error'=>'BAD_REQUEST']);}
     catch(Throwable $e){error_log('CUSTOMERS_LOOKUP '.get_class($e));ncReply(503,['ok'=>false,'error'=>'UNAVAILABLE']);}
 }
