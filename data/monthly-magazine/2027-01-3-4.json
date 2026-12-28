@@ -60,15 +60,14 @@
     }
   },
   "important_dates": {
-    "version": 2,
+    "version": 3,
     "year": 2027,
     "month": 1,
     "title": "Ваши особенные даты января",
     "mode": "shared_by_personal_year_and_month",
-    "method": "monthly-magazine-significant-v2",
-    "calendar_file": "data/monthly-magazine/dates-2027-01-3-4.json",
+    "method": "monthly-magazine-significant-v3",
     "status": "editorial_draft",
-    "note": "Только тематические важные даты, без ежедневного прогноза. Тексты и схема требуют утверждения владельцем.",
-    "date_selection": "selected_only"
+    "generator": "monthly-magazine/editor-api.php?action=generate_dates",
+    "note": "Только значимые сочетания личного и календарного дня. Трактовки создаются Gemini один раз в контексте этого журнала, проверяются и сохраняются в одном JSON с 10 главами. Не является отдельным продуктом и не выдаётся ежедневно."
   }
 }
