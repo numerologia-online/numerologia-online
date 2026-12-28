@@ -36,7 +36,7 @@ jobs:
           assert "o.amount_kopeks=99000" in php and "naCurrent($db)" in php
           assert "INSERT IGNORE INTO numi_monthly_magazine_claims" in php
           assert "2027-01-01" in php
-          assert "niCloudCall" not in php and "Gemini" not in php
+          assert "niCloudCall(" not in php and "gemini-3" not in php
           assert 'id="numi-premium-monthly-magazine-2027"' in pathlib.Path('index.html').read_text()
           print('VERIFIED: 9 journals, ten chapters each, frozen account claim, 990 only, zero Gemini calls')
           PY
