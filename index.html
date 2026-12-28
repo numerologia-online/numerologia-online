@@ -1086,6 +1086,18 @@ document.addEventListener("DOMContentLoaded",()=>{
   <script src="auth-profile.js?v=reports-bonus-20261130" defer></script>
   <script src="/club-remaining.js?v=20261214-1" defer></script>
   <script src="account-browser.js?v=lazy-purchases-startup-20261226" defer></script>
+  <script id="numi-monthly-premium-entry" defer>
+    if(new URLSearchParams(location.search).get('monthly_premium')==='1'){
+      window.addEventListener('load',function(){
+        var account=document.querySelector('[data-account-open="profile"]');
+        if(account)account.click();
+        setTimeout(function(){
+          var target=document.getElementById('numi-club-plan-list');
+          if(target&&!target.hidden)target.scrollIntoView({block:'center',behavior:'smooth'});
+        },1000);
+      },{once:true});
+    }
+  </script>
   <script type="module" src="app.js?v=day-bonus-note-20261226"></script>
   <!-- Cookie notice: optional analytics only by explicit choice; essential storage remains available. -->
   <style>
