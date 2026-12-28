@@ -64,10 +64,10 @@
     "year": 2027,
     "month": 1,
     "title": "Ваши важные даты января",
-    "mode": "personalized_by_full_birth_date",
-    "generator": "monthly-magazine/important-dates.js",
-    "approved_categories_source": "personal-month-links.js",
-    "calculation_source": "personal-day-feature.js",
-    "note": "Generate only for the reader's full verified date of birth. Never infer calendar dates from personal year/month alone."
+    "mode": "shared_by_personal_year_and_month",
+    "method": "monthly-magazine-common-v1",
+    "calendar_file": "data/monthly-magazine/dates-2027-01-4-5.json",
+    "status": "editorial_draft",
+    "note": "Common dates for the selected personal year and personal month, regardless of birthdate. This is a new scheme, not the existing personalized calendar."
   }
 }
