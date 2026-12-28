@@ -60,14 +60,15 @@
     }
   },
   "important_dates": {
-    "version": 1,
+    "version": 2,
     "year": 2027,
     "month": 1,
-    "title": "Ваши важные даты января",
+    "title": "Ваши особенные даты января",
     "mode": "shared_by_personal_year_and_month",
-    "method": "monthly-magazine-common-v1",
+    "method": "monthly-magazine-significant-v2",
     "calendar_file": "data/monthly-magazine/dates-2027-01-2-3.json",
     "status": "editorial_draft",
-    "note": "Common dates for the selected personal year and personal month, regardless of birthdate. This is a new scheme, not the existing personalized calendar."
+    "note": "Только тематические важные даты, без ежедневного прогноза. Тексты и схема требуют утверждения владельцем.",
+    "date_selection": "selected_only"
   }
 }
