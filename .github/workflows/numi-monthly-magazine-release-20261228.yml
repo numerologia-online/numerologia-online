@@ -86,7 +86,7 @@ jobs:
               put(root+'api/numi-monthly-magazine.php',pathlib.Path('account-service/public/numi-monthly-magazine.php').read_bytes())
               for fn in ('index.html','report.js'):
                   put(root+'monthly-report/'+fn,pathlib.Path('monthly-report/'+fn).read_bytes())
-              # Patch one bounded card into the LIVE homepage, preserving all other live bytes.
+              # Patch only the two preapproved homepage additions, preserving other live bytes.
               marker=b'        <section class="products" aria-label="\xd0\x9d\xd0\xb0\xd0\xbf\xd1\x80\xd0\xb0\xd0\xb2\xd0\xbb\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f \xd1\x80\xd0\xb0\xd1\x81\xd1\x87\xd1\x91\xd1\x82\xd0\xbe\xd0\xb2">'
               repoindex=pathlib.Path('index.html').read_bytes()
               card_start=b'          <a id="numi-premium-monthly-magazine-2027"'
@@ -102,6 +102,16 @@ jobs:
                   assert card in read(root+'index.html')
               else:
                   print('LIVE HOMEPAGE ENTRY ALREADY PRESENT')
+              live=read(root+'index.html')
+              inline_start=b'  <script id="numi-monthly-premium-entry" defer>'
+              if inline_start not in live:
+                  start=repoindex.index(inline_start)
+                  end=repoindex.index(b'  </script>',start)+len(b'  </script>')
+                  script=repoindex[start:end]
+                  anchor=b'  <script type="module" src="app.js'
+                  assert live.count(anchor)==1
+                  put(root+'index.html',live.replace(anchor,script+b'\\n'+anchor,1))
+                  assert script in read(root+'index.html')
               # Anonymous requests must not return magazine content or cause DB mutation.
               try:
                   request=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/numi-monthly-magazine.php',headers={'Cache-Control':'no-cache'})
