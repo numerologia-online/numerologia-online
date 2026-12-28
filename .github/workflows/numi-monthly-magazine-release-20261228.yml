@@ -1,0 +1,115 @@
+name: Publish premium January monthly magazine without Gemini
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/numi-monthly-magazine-release-20261228.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: reg-ru-manual-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static syntax, 9 fixed journals and premium guard validation
+        run: |
+          php -l account-service/public/numi-monthly-magazine.php
+          node --check monthly-report/report.js
+          python3 - <<'PY'
+          import json, pathlib, re
+          root=pathlib.Path('data/monthly-magazine')
+          paths=sorted(root.glob('2027-01-?-?.json'))
+          assert len(paths)==9, [str(p) for p in paths]
+          for p in paths:
+              data=json.loads(p.read_text(encoding='utf-8'))
+              assert data['calendar_year']==2027 and data['calendar_month']==1
+              assert p.name==f"2027-01-{data['personal_year']}-{data['personal_month']}.json"
+              assert len(data['chapters'])==10
+              for i in range(10):
+                  assert len(data['chapters'][str(i)]['text'])>650
+          php=pathlib.Path('account-service/public/numi-monthly-magazine.php').read_text()
+          assert "o.amount_kopeks=99000" in php and "naCurrent($db)" in php
+          assert "INSERT IGNORE INTO numi_monthly_magazine_claims" in php
+          assert "2027-01-01" in php
+          assert "niCloudCall" not in php and "Gemini" not in php
+          assert 'id="numi-premium-monthly-magazine-2027"' in pathlib.Path('index.html').read_text()
+          print('VERIFIED: 9 journals, ten chapters each, frozen account claim, 990 only, zero Gemini calls')
+          PY
+      - name: FTP deploy isolated private JSON, premium API and reader
+        env:
+          REG_FTP_HOST: ${{ secrets.REG_FTP_HOST }}
+          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,socket,os,re,io,pathlib,json,urllib.request,urllib.error
+          host=os.environ['REG_FTP_HOST'].strip()
+          socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          ftp.connect(ptr,21)
+          ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+          ftp.prot_p();ftp.set_pasv(True)
+          home=ftp.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          private=home+'/private/numi-account-20261031/'
+          def read(path):
+              b=io.BytesIO()
+              ftp.retrbinary('RETR '+path,b.write)
+              return b.getvalue()
+          def put(path,data):
+              ftp.storbinary('STOR '+path,io.BytesIO(data))
+              assert read(path)==data,'Verification failed for '+path
+          def ensure(path):
+              try:ftp.mkd(path)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+          try:
+              live=read(root+'index.html')
+              assert b'account-browser.js' in live
+              assert b'<section class="products" aria-label="\xd0\x9d\xd0\xb0\xd0\xbf\xd1\x80\xd0\xb0\xd0\xb2\xd0\xbb\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f \xd1\x80\xd0\xb0\xd1\x81\xd1\x87\xd1\x91\xd1\x82\xd0\xbe\xd0\xb2">' in live
+              assert b'function naCurrent(' in read(private+'core.php')
+              assert b'function naCatalogHasAccess(' in read(private+'core.php')
+              ensure(private+'monthly-magazine')
+              ensure(root+'monthly-report')
+              # No modification of any existing APIs, account core or purchase systems.
+              journals=sorted(pathlib.Path('data/monthly-magazine').glob('2027-01-?-?.json'))
+              for p in journals:
+                  put(private+'monthly-magazine/'+p.name,p.read_bytes())
+              put(root+'api/numi-monthly-magazine.php',pathlib.Path('account-service/public/numi-monthly-magazine.php').read_bytes())
+              for fn in ('index.html','report.js'):
+                  put(root+'monthly-report/'+fn,pathlib.Path('monthly-report/'+fn).read_bytes())
+              # Patch one bounded card into the LIVE homepage, preserving all other live bytes.
+              marker=b'        <section class="products" aria-label="\xd0\x9d\xd0\xb0\xd0\xbf\xd1\x80\xd0\xb0\xd0\xb2\xd0\xbb\xd0\xb5\xd0\xbd\xd0\xb8\xd1\x8f \xd1\x80\xd0\xb0\xd1\x81\xd1\x87\xd1\x91\xd1\x82\xd0\xbe\xd0\xb2">'
+              repoindex=pathlib.Path('index.html').read_bytes()
+              card_start=b'          <a id="numi-premium-monthly-magazine-2027"'
+              if card_start not in live:
+                  start=repoindex.index(marker)
+                  end=repoindex.index(b'          </a>',repoindex.index(card_start,start))+len(b'          </a>')
+                  card=repoindex[repoindex.index(card_start,start):end]
+                  assert live.count(marker)==1
+                  updated=live.replace(marker,marker+b'\n'+card,1)
+                  # Backup is retained outside webroot.
+                  put(private+'monthly-magazine/index-before-monthly-entry.html',live)
+                  put(root+'index.html',updated)
+                  assert card in read(root+'index.html')
+              else:
+                  print('LIVE HOMEPAGE ENTRY ALREADY PRESENT')
+              # Anonymous requests must not return magazine content or cause DB mutation.
+              try:
+                  request=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/numi-monthly-magazine.php',headers={'Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(request,timeout=25) as resp:
+                      code=resp.status;body=resp.read(800)
+              except urllib.error.HTTPError as ex:
+                  code=ex.code;body=ex.read(800)
+              assert code==401 and b'LOGIN_REQUIRED' in body,(code,body[:180])
+              print('PUBLISHED PREMIUM JANUARY 2027: 9 private JSONs, 2 reader files, 1 isolated API, 1 homepage card')
+          finally:ftp.quit()
+          PY
