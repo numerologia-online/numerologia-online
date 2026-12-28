@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Редактор · Большой разбор месяца</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f1e8;color:#273d35;font:16px/1.6 Georgia,'Times New Roman',serif}
+main{max-width:950px;margin:auto;padding:28px 17px 80px}h1{font-size:clamp(29px,5vw,47px);line-height:1.13;font-weight:400;margin:12px 0}
+h2{font-size:23px;font-weight:400}p{margin:10px 0 20px}.tag{font:650 12px/1.5 system-ui;letter-spacing:.13em;text-transform:uppercase;color:#9d7c47}
+section{padding:24px;border:1px solid #d5c9b5;border-radius:20px;background:#fffcf6;box-shadow:0 12px 36px #634c2710}
+label{font:600 13px/1.4 system-ui;display:block;margin-bottom:6px}select,textarea,button{font:inherit}select{padding:10px;border:1px solid #b9b29f;border-radius:9px;background:white;width:100%}
+textarea{width:100%;min-height:320px;padding:17px;border-radius:10px;border:1px solid #c9c1b4;background:#fff;color:#2d3e35;resize:vertical;line-height:1.72}
+.controls{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin:22px 0}.actions{display:flex;flex-wrap:wrap;gap:12px;margin:15px 0}
+button{border:0;border-radius:11px;padding:11px 20px;cursor:pointer;background:#184a3c;color:white;font:650 14px/1.4 system-ui}button.secondary{color:#184a3c;background:#e8e1d3}button:disabled{opacity:.5;cursor:default}
+#status{font:14px/1.5 system-ui;min-height:28px;color:#705332}.fine{font:12px/1.5 system-ui;color:#736c5c}
+@media(max-width:540px){section{padding:16px}.controls{grid-template-columns:1fr}}
+</style></head>
+<body><main><div class="tag">Нумерология онлайн · редакция</div><h1>Большой разбор месяца</h1>
+<p>Январь 2027. Девять авторских вариантов. Gemini создаёт текст только по вашей команде. Читателям этот редактор недоступен.</p>
+<section><div class="controls"><div><label for="year">Личный год</label><select id="year"></select></div><div><label for="chapter">Глава журнала</label><select id="chapter"></select></div></div>
+<p class="fine" id="pair">Выберите вариант</p><h2 id="heading">Редактор главы</h2>
+<textarea id="text" spellcheck="true" placeholder="Здесь появится текст Gemini. Его можно редактировать перед сохранением."></textarea>
+<div class="actions"><button id="generate" type="button">Написать с Gemini</button><button id="approve" type="button" class="secondary">Утвердить и сохранить JSON</button></div>
+<div id="status" role="status" aria-live="polite"></div><p class="fine">Каждое нажатие «Написать» вызывает платную генерацию Cloud.ru. Сохранение не запускает модель. Готовые главы хранятся на сервере в закрытой папке. До отдельной публикации они не показываются покупателям.</p>
+</section></main>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const year=$('year'),chapter=$('chapter'),text=$('text'),status=$('status'),generate=$('generate'),approve=$('approve');
+for(let i=1;i<=9;i++)year.add(new Option('Личный год '+i,i));
+let titles=[],draft=null,busy=false;
+const message=s=>{status.textContent=s;};
+const lock=v=>{busy=v;generate.disabled=v;approve.disabled=v;year.disabled=v;chapter.disabled=v;};
+const fetchJson=async(url,options)=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Ошибка сервера');return d;};
+async function load(){lock(true);message('Загружаю сохранённые главы…');try{
+ const d=await fetchJson('./editor-api.php?personal_year='+year.value);
+ draft=d.draft;titles=d.chapter_titles;chapter.replaceChildren();
+ titles.forEach((v,i)=>chapter.add(new Option((draft.chapters?.[String(i)]?'✓ ':'')+(i+1)+'. '+v,i)));
+ $('pair').textContent='Январь 2027 · личный год '+d.personal_year+' · личный месяц '+d.personal_month;
+ show();message('Сохранено глав: '+Object.keys(draft.chapters||{}).length+' из '+titles.length);
+}catch(e){message('Не удалось открыть редактор: '+e.message);}finally{lock(false);}}
+function show(){const n=String(chapter.value);$('heading').textContent=titles[Number(n)]||'Глава';text.value=draft?.chapters?.[n]?.text||'';}
+year.addEventListener('change',load);chapter.addEventListener('change',show);
+generate.addEventListener('click',async()=>{if(busy)return;if(text.value.trim()&&!confirm('Заменить текущий текст новым вариантом Gemini?'))return;
+lock(true);message('Gemini пишет главу…');try{const d=await fetchJson('./editor-api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'generate',personal_year:Number(year.value),chapter:Number(chapter.value)})});text.value=d.text;message('Черновик готов. Прочитайте и нажмите «Утвердить», если он подходит.');}catch(e){message('Генерация не удалась: '+e.message);}finally{lock(false);}});
+approve.addEventListener('click',async()=>{if(busy)return;lock(true);message('Сохраняю…');try{
+ const d=await fetchJson('./editor-api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'approve',personal_year:Number(year.value),chapter:Number(chapter.value),text:text.value})});
+ message('Сохранено в JSON. Готовых глав: '+d.chapters_saved+' из '+titles.length+'.');
+ await load();
+}catch(e){message('Сохранение не удалось: '+e.message);}finally{lock(false);}});
+load();
+})();
+</script></body></html>
