@@ -110,7 +110,7 @@ jobs:
                   script=repoindex[start:end]
                   anchor=b'  <script type="module" src="app.js'
                   assert live.count(anchor)==1
-                  put(root+'index.html',live.replace(anchor,script+b'\\n'+anchor,1))
+                  put(root+'index.html',live.replace(anchor,script+b'\n'+anchor,1))
                   assert script in read(root+'index.html')
               # Anonymous requests must not return magazine content or cause DB mutation.
               try:
