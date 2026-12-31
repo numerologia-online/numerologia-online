@@ -34,15 +34,35 @@
     showState('Открываем ваш журнал','Закрепляем один разбор на месяц за датой из личного кабинета.');
     try{handle(await request(true));}catch(e){showState('Не удалось открыть журнал',e.message||'Попробуйте позже.');}
   }
-  function handle(data){
+  let countdownTimer=null;
+function showCountdown(){
+  if(countdownTimer)clearInterval(countdownTimer);
+  showState('Ваше письмо на январь','');
+  const opens=Date.parse('2027-01-01T00:00:00+03:00');
+  function tick(){
+    const seconds=Math.max(0,Math.ceil((opens-Date.now())/1000));
+    if(!seconds){
+      if(countdownTimer)clearInterval(countdownTimer);
+      countdownTimer=null;
+      request().then(handle).catch(()=>showState('Временно недоступно','Не удалось проверить подписку. Попробуйте позже.'));
+      return;
+    }
+    const d=Math.floor(seconds/86400),h=Math.floor(seconds%86400/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+    message.textContent='С вашей подпиской вы увидите письмо с полным разбором вашего месяца через: '+(d?d+' д. ':'')+h+' ч. '+m+' мин. '+s+' сек.';
+  }
+  tick();
+  if(Date.now()<opens)countdownTimer=setInterval(tick,1000);
+}
+function handle(data){
     if(data.calendar_year&&data.calendar_month)setMonth(data.calendar_year,data.calendar_month);
     switch(data.state){
       case 'login_required':
-        showState('Нужно войти в личный кабинет','Войдите на сайте через Telegram или почту, затем откройте журнал снова.',[{title:'Войти в личный кабинет',href:'/'}]);return;
+        showState('Личный разбор месяца','Полный разбор открывается раз в месяц только при наличии подписки Премиум за 990 рублей.',[{title:'Оформить подписку Премиум',href:'/?monthly_premium=1'},{title:'Войти в личный кабинет',href:'/',alt:true}]);return;
       case 'premium_required':
-        showState('Доступно только по подписке 990 рублей','Личный разбор месяца доступен только при активной подписке «Клуб Премиум» за 990 рублей.',[{title:'Оформить премиум-подписку',href:'/?monthly_premium=1'}]);return;
+        showState('Личный разбор месяца','Полный разбор открывается раз в месяц только при наличии подписки Премиум за 990 рублей.',[{title:'Оформить подписку Премиум',href:'/?monthly_premium=1'}]);return;
       case 'not_yet_available':
-        showState('Откроется 1 января 2027 года','Персональные январские журналы станут доступны подписчикам «Клуб Премиум» с первого января.');return;
+        if(data.opens_on==='2027-01-01'){showCountdown();return;}
+showState('Письмо готовится','Пожалуйста, загляните немного позже.');return;
       case 'content_pending':
         showState('Письмо готовится','Пожалуйста, загляните немного позже.');return;
       case 'birth_required':
