@@ -64,7 +64,7 @@ jobs:
           php=replace_once(php,"    $birth=$account['birth_date']??null;","    $birth=$ownerDateOverride ?? ($account['birth_date']??null);")
           php=replace_once(php,'    $db->exec("CREATE TABLE IF NOT EXISTS numi_monthly_magazine_claims (','    $claim=null;\n    if($ownerDateOverride===null){\n    $db->exec("CREATE TABLE IF NOT EXISTS numi_monthly_magazine_claims (')
           old="""    $claim=$select->fetch(PDO::FETCH_ASSOC);
-          if (!$claim && $mode==='open' && $ownerPreview) {"""
+              if (!$claim && $mode==='open' && $ownerPreview) {"""
           new="""    $claim=$select->fetch(PDO::FETCH_ASSOC);
           }
           if($ownerDateOverride!==null){
