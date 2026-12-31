@@ -1,4 +1,4 @@
-name: Enlarge monthly card title
+name: Enable owner monthly date preview
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Adjust only monthly card font
+      - name: Validate owner preview and publish
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
@@ -21,51 +21,186 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib
+          import ftplib,ssl,socket,os,re,io,pathlib,subprocess,tempfile,json,shutil
           host=os.environ['FTP_HOST'].strip()
-          socket.inet_aton(host)
+          socket.inet_at(host) if hasattr(socket,'inet_at') else socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
           f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           home=f.pwd().rstrip('/')
-          target=home+'/www/xn--c1adkkdfjbp1a4l.online/index.html'
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          private=home+'/private/numi-account-20261031/'
+          files={'api/numi-monthly-magazine.php':'account-service/public/numi-monthly-magazine.php',
+                 'monthly-report/report.js':'monthly-report/report.js',
+                 'monthly-report/index.html':'monthly-report/index.html'}
           def read(p):
               b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
           def put(p,data):
               f.storbinary('STOR '+p,io.BytesIO(data));assert read(p)==data
-          original=read(target)
-          assert original==pathlib.Path('index.html').read_bytes(),'LIVE_REPOSITORY_DIFFERENCE'
-          start=original.index(b'<button id="monthly-magazine-entry"')
-          end=original.index(b'</button>',start)+len(b'</button>')
-          card=original[start:end]
-          old=b'width:53%;margin:0;text-align:left;color:#124a39;font:bold clamp(17px,4.7vw,38px)/.98 Georgia,serif'
-          new=b'width:58%;margin:0;text-align:left;color:#124a39;font:bold clamp(20px,5.7vw,48px)/.98 Georgia,serif'
-          assert card.count(old)==1,'CARD_BASELINE_CHANGED'
-          updated=original[:start]+card.replace(old,new)+original[end:]
-          assert read(target)==original,'CONCURRENT_EDIT'
-          backup=home+'/private/numi-account-20261031/monthly-font-backup-'+os.environ['RUN_ID']+'.html'
-          stage=target+'.monthly-font-'+os.environ['RUN_ID']
-          put(backup,original);put(stage,updated)
-          assert read(target)==original,'CONCURRENT_EDIT'
-          f.rename(stage,target)
+          originals={k:read(root+k) for k in files}
+          for remote,local in files.items():
+              assert originals[remote]==pathlib.Path(local).read_bytes(),'LIVE_REPOSITORY_DIFFERENCE '+local
+          def replace_once(source,old,new):
+              assert source.count(old)==1,'BASELINE_MISMATCH '+old[:100]
+              return source.replace(old,new,1)
+          php=originals['api/numi-monthly-magazine.php'].decode()
+          old="    $ownerPreview=naTestOwner($account);"
+          new="""    $ownerPreview=naTestOwner($account);
+          $ownerDateOverride=null;
+          if($mode==='open'){
+              $body=json_decode((string)file_get_contents('php://input'),true);
+              if(is_array($body) && array_key_exists('owner_birth_date',$body)){
+                  if(!$ownerPreview)naReply(403,['ok'=>false,'error'=>'FORBIDDEN']);
+                  $requested=$body['owner_birth_date'];
+                  if(!is_string($requested)||!preg_match('/^(\\d{4})-(\\d{2})-(\\d{2})$/D',$requested,$parts)
+                     ||!checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]))
+                      naReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
+                  $ownerDateOverride=$requested;
+              }
+          }"""
+          php=replace_once(php,old,new)
+          php=replace_once(php,"    $birth=$account['birth_date']??null;","    $birth=$ownerDateOverride ?? ($account['birth_date']??null);")
+          php=replace_once(php,'    $db->exec("CREATE TABLE IF NOT EXISTS numi_monthly_magazine_claims (','    $claim=null;\n    if($ownerDateOverride===null){\n    $db->exec("CREATE TABLE IF NOT EXISTS numi_monthly_magazine_claims (')
+          old="""    $claim=$select->fetch(PDO::FETCH_ASSOC);
+          if (!$claim && $mode==='open' && $ownerPreview) {"""
+          new="""    $claim=$select->fetch(PDO::FETCH_ASSOC);
+          }
+          if($ownerDateOverride!==null){
+              [$personalYear,$personalMonth]=numiMonthlyLink($birth,$calendarYear,$calendarMonth);
+              $claim=['birth_date'=>$birth,'personal_year'=>$personalYear,'personal_month'=>$personalMonth];
+          }
+          if (!$claim && $mode==='open' && $ownerPreview) {"""
+          php=replace_once(php,old,new)
+          php=replace_once(php,"'birth_date'=>$date,'name'=>(string)($account['display_name']??''),","'birth_date'=>$date,'name'=>$ownerDateOverride!==null ? '' : (string)($account['display_name']??''),")
+          php=replace_once(php,"'claim_frozen'=>true,'no_generation'=>true","'claim_frozen'=>$ownerDateOverride===null,'no_generation'=>true")
+          js=originals['monthly-report/report.js'].decode()
+          js=replace_once(js,'async function request(open=false) {','async function request(open=false,ownerBirthDate=null) {')
+          js=replace_once(js,"body:open?'{}':undefined","body:open?JSON.stringify(ownerBirthDate?{owner_birth_date:ownerBirthDate}:{}):undefined")
+          old="""  fetch('/monthly-magazine/editor-api.php?check=1',{credentials:'same-origin',cache:'no-store'})
+              .then(r=>r.ok?r.json():null).then(d=>{if(d&&d.owner===true)\$('owner-editor-link').classList.remove('hidden');}).catch(()=>{});
+            request().then(handle).catch(()=>showState('Временно недоступно','Не удалось проверить подписку. Попробуйте позже.'));"""
+          old=old.replace("\\$('","$('")
+          new="""  const ownerDateKey='numi-monthly-owner-preview-date';
+            function readOwnerDate(){try{return sessionStorage.getItem(ownerDateKey)||'';}catch(_){return '';}}
+            function installOwnerPreview(){
+              $('owner-editor-link').classList.remove('hidden');
+              const panel=document.createElement('section');panel.className='panel';panel.id='owner-month-preview';
+              const heading=document.createElement('h3');heading.textContent='Просмотр для владельца';
+              const note=document.createElement('p');note.textContent='Введите любую дату рождения, чтобы посмотреть разбор. Дата в вашем профиле не изменится.';
+              const form=document.createElement('form');form.id='owner-month-preview-form';
+              const label=document.createElement('label');label.htmlFor='owner-month-preview-date';label.textContent='Дата рождения';
+              const input=document.createElement('input');input.id='owner-month-preview-date';input.type='text';input.inputMode='numeric';input.autocomplete='off';input.placeholder='ДД.ММ.ГГГГ';input.maxLength=10;input.required=true;
+              input.style.cssText='display:block;width:100%;margin:7px 0 12px;padding:12px;border:1px solid #c9b991;border-radius:10px;font:18px system-ui;background:#fff';
+              const prior=readOwnerDate().match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+              if(prior)input.value=prior[3]+'.'+prior[2]+'.'+prior[1];
+              input.addEventListener('input',()=>{
+                const d=input.value.replace(/\\D/g,'').slice(0,8);
+                input.value=d.slice(0,2)+(d.length>2?'.'+d.slice(2,4):'')+(d.length>4?'.'+d.slice(4):'');
+              });
+              const open=document.createElement('button');open.type='submit';open.className='button';open.textContent='Посмотреть разбор';
+              const own=document.createElement('button');own.type='button';own.className='button alt';own.textContent='Моя дата';own.style.marginLeft='8px';
+              const error=document.createElement('p');error.setAttribute('role','alert');error.style.color='#a33636';
+              form.addEventListener('submit',event=>{
+                event.preventDefault();
+                const match=input.value.match(/^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/);
+                if(!match){error.textContent='Введите дату в формате ДД.ММ.ГГГГ.';return;}
+                const day=Number(match[1]),month=Number(match[2]),year=Number(match[3]);
+                const date=new Date(Date.UTC(year,month-1,day));
+                if(year<1000||date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day){
+                  error.textContent='Проверьте дату рождения.';return;
+                }
+                try{sessionStorage.setItem(ownerDateKey,match[3]+'-'+match[2]+'-'+match[1]);window.location.reload();}
+                catch(_){error.textContent='Не удалось сохранить дату для просмотра. Попробуйте ещё раз.';}
+              });
+              own.addEventListener('click',()=>{try{sessionStorage.removeItem(ownerDateKey);window.location.reload();}catch(_){error.textContent='Не удалось открыть свою дату.';}});
+              form.append(label,input,open,own,error);panel.append(heading,note,form);state.parentNode.insertBefore(panel,state);
+            }
+            const previewDate=readOwnerDate();
+            const ownerCheck=fetch('/monthly-magazine/editor-api.php?check=1',{credentials:'same-origin',cache:'no-store'})
+              .then(r=>r.ok?r.json():null).then(d=>{const owner=!!(d&&d.owner===true);if(owner)installOwnerPreview();return owner;}).catch(()=>false);
+            const initial=previewDate ? ownerCheck.then(owner=>owner?request(true,previewDate):request()) : request();
+            initial.then(handle).catch(()=>showState('Временно недоступно','Не удалось проверить подписку. Попробуйте позже.'));"""
+          js=replace_once(js,old,new)
+          page=originals['monthly-report/index.html'].decode()
+          page=replace_once(page,'/monthly-report/report.js?v=monthly-premium-countdown-20261231','/monthly-report/report.js?v=monthly-owner-preview-20261231')
+          updates={'api/numi-monthly-magazine.php':php.encode(),'monthly-report/report.js':js.encode(),'monthly-report/index.html':page.encode()}
+          with tempfile.TemporaryDirectory() as td:
+              tmp=pathlib.Path(td)
+              p=tmp/'site.php';p.write_text(php)
+              subprocess.run(['php','-l',str(p)],check=True)
+              j=tmp/'site.js';j.write_text(js)
+              subprocess.run(['node','--check',str(j)],check=True)
+              (tmp/'fixture').mkdir()
+              for file in pathlib.Path('data/monthly-magazine').glob('2027-01-?-?.json'):shutil.copy(file,tmp/'fixture'/file.name)
+              mock="""<?php
+          function naHeaders(){}
+          function naAllowedOrigins(){return [];}
+          function naDB(){return new MockDB();}
+          function naCurrent($db){return ['id'=>'test','birth_date'=>'1986-01-31','display_name'=>'Owner'];}
+          function naTestOwner($a){return getenv('TEST_OWNER')==='1';}
+          function naReply($code,$body){echo json_encode(['status'=>$code,'body'=>$body]);exit;}
+          class MockDB {
+            function exec($q){if(getenv('TEST_NO_CLAIM')==='1')throw new Exception('UNEXPECTED_CLAIM_TABLE_ACCESS');}
+            function prepare($q){if(getenv('TEST_NO_CLAIM')==='1' && (str_contains($q,'monthly_magazine_claims')))throw new Exception('UNEXPECTED_CLAIM_QUERY');return new MockQuery($q);}
+          }
+          class MockQuery {
+            function __construct(public $q){}
+            function execute($a){}
+            function fetchColumn(){return 1;}
+            function fetch($mode=null){return ['birth_date'=>'1986-01-31','personal_year'=>1,'personal_month'=>2];}
+          }
+          $_SERVER['REQUEST_METHOD']='POST';
+          """
+              (tmp/'mock.php').write_text(mock)
+              testphp=php.replace("require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';","require __DIR__.'/mock.php';")
+              testphp=testphp.replace("file_get_contents('php://input')","file_get_contents('php://stdin')")
+              testphp=testphp.replace("dirname(__DIR__,3).'/private/numi-account-20261031/monthly-magazine/'","__DIR__.'/fixture/'")
+              testphp=testphp.replace("new DateTimeImmutable('now',new DateTimeZone('Europe/Moscow'))","new DateTimeImmutable('2027-01-02 12:00:00',new DateTimeZone('Europe/Moscow'))")
+              (tmp/'test.php').write_text(testphp)
+              def run_test(owner,body,no_claim):
+                  env=dict(os.environ,TEST_OWNER=str(owner),TEST_NO_CLAIM=str(no_claim))
+                  p=subprocess.run(['php',str(tmp/'test.php')],input=json.dumps(body),text=True,capture_output=True,env=env,check=True)
+                  return json.loads(p.stdout)
+              owner=run_test(1,{'owner_birth_date':'1986-09-09'},1)
+              assert owner['status']==200 and owner['body']['state']=='open'
+              assert owner['body']['birth_date']=='09.09.1986' and owner['body']['claim_frozen'] is False
+              assert len(owner['body']['chapters'])==10
+              forbidden=run_test(0,{'owner_birth_date':'1986-09-09'},1)
+              assert forbidden['status']==403 and forbidden['body']['error']=='FORBIDDEN'
+              invalid=run_test(1,{'owner_birth_date':'1986-02-31'},1)
+              assert invalid['status']==400 and invalid['body']['error']=='INVALID_BIRTH_DATE'
+              customer=run_test(0,{},0)
+              assert customer['status']==200 and customer['body']['state']=='open'
+              assert customer['body']['birth_date']=='31.01.1986' and customer['body']['claim_frozen'] is True
+              print('OWNER_ALTERNATE_DATE_OK NONOWNER_BLOCKED INVALID_DATE_BLOCKED CUSTOMER_CLAIM_OK')
+          for k in files:assert read(root+k)==originals[k],'CONCURRENT_EDIT '+k
+          staged={};promoted=[]
           try:
-              assert read(target)==updated,'LIVE_VERIFY_FAILED'
+              for k in files:
+                  key=k.replace('/','_')
+                  put(private+'monthly-owner-preview-backup-'+os.environ['RUN_ID']+'-'+key,originals[k])
+                  staged[k]=root+k+'.stage-'+os.environ['RUN_ID'];put(staged[k],updates[k])
+              for k in files:assert read(root+k)==originals[k],'CONCURRENT_EDIT '+k
+              for k in ('api/numi-monthly-magazine.php','monthly-report/report.js','monthly-report/index.html'):
+                  f.rename(staged[k],root+k);promoted.append(k)
+                  assert read(root+k)==updates[k]
+              print('OWNER_PREVIEW_PUBLISHED')
           except BaseException:
-              restore=target+'.restore-'+os.environ['RUN_ID'];put(restore,original);f.rename(restore,target)
+              for k in reversed(promoted):
+                  restore=root+k+'.restore-'+os.environ['RUN_ID'];put(restore,originals[k]);f.rename(restore,root+k)
               raise
-          f.quit()
-          pathlib.Path('index.html').write_bytes(updated)
-          print('MONTHLY_FONT_PUBLISHED')
+          finally:f.quit()
+          for remote,local in files.items():pathlib.Path(local).write_bytes(updates[remote])
           PY
-      - name: Sync homepage
+      - name: Sync owner preview files to GitHub
         run: |
           git config user.name numi-live-source-sync
           git config user.email actions@users.noreply.github.com
-          git add -- index.html
+          git add -- account-service/public/numi-monthly-magazine.php monthly-report/report.js monthly-report/index.html
           if git diff --cached --quiet; then echo ALREADY_SYNCED; else
-            git commit -m 'Enlarge monthly card title [skip ci]'
+            git commit -m 'Sync owner monthly date preview [skip ci]'
             git push origin HEAD:main
             echo GITHUB_SYNCED
           fi
