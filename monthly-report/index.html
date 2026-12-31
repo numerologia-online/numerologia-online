@@ -37,39 +37,164 @@ a{color:inherit}.shell{max-width:850px;margin:0 auto;padding:18px 16px 70px}
 .footer{text-align:center;padding:27px;font:12px/1.5 system-ui;color:#8b907f}
 @media(max-width:500px){.shell{padding:11px 11px 60px}.cover{padding:47px 24px;min-height:290px}.panel{padding:21px 17px}.chapter{padding:27px 19px}.chapter p{font-size:16.5px;line-height:1.8}.actions .button{width:100%}}
 @media print{body{background:white}.shell{padding:0;max-width:none}.top,.actions,.note,.state,.footer{display:none!important}.cover{break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact;box-shadow:none;border-radius:0;height:100vh}.panel{box-shadow:none}.chapter{break-before:page;border:0;margin:0;padding:12mm 7mm}.chapter p{font-size:11.5pt;line-height:1.65}}
+.personal-month-important .personal-month-teaser{
+  padding:20px 19px 19px;
+  border:1px solid rgba(177,164,194,.28);
+  border-radius:23px;
+  background:linear-gradient(151deg,#fffdfb,#f4f0fa 59%,#eaf0fc);
+  box-shadow:0 12px 32px rgba(37,50,83,.11),inset 0 1px rgba(255,255,255,.95);
+}
+.personal-month-teaser-kicker{
+  margin:0 0 8px;
+  color:#866fa6;
+  font:800 11px/1.2 Inter,system-ui,sans-serif;
+  letter-spacing:.16em;
+  text-align:center;
+}
+.personal-month-important .personal-month-teaser-title{
+  margin:0 0 7px;
+  color:#273f6f;
+  font:700 clamp(27px,6.3vw,35px)/1.12 Georgia,serif;
+  letter-spacing:-.04em;
+  text-align:center;
+}
+.personal-month-teaser-subtitle{
+  margin:0 0 17px;
+  color:#963646;
+  font-size:16px;
+  line-height:1.35;
+  font-weight:800;
+  text-align:center;
+}
+.personal-month-teaser-board{
+  padding:15px 11px 13px;
+  border:1px solid #e4e7f0;
+  border-radius:20px;
+  background:#fff;
+  box-shadow:0 5px 19px rgba(43,57,90,.06);
+}
+.personal-month-teaser-weekdays,
+.personal-month-teaser-grid{
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  gap:5px;
+}
+.personal-month-teaser-weekdays{margin-bottom:8px}
+.personal-month-teaser-weekdays span{
+  color:#8793a7;
+  text-align:center;
+  font-size:11px;
+  font-weight:800;
+}
+.personal-month-teaser-day,
+.personal-month-teaser-empty{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  aspect-ratio:1;
+  border:1px solid transparent;
+  border-radius:11px;
+  font-size:14px;
+  font-weight:800;
+}
+.personal-month-teaser-day{background:#eef1f6;color:#4d6280}
+.personal-month-teaser-good{
+  color:#08743e;border-color:#95dab1;background:linear-gradient(155deg,#c0f3d4,#e9faf0);
+}
+.personal-month-teaser-risk{
+  color:#b72429;border-color:#efaaa9;background:linear-gradient(155deg,#ffccc8,#fff0ee);
+}
+.personal-month-teaser-chance{
+  color:#9b6d13;border-color:#e5cc83;background:linear-gradient(155deg,#ffe2a1,#fff5dc);
+}
+@media screen{#journal a[href="#chapter-1"],#journal .panel > h3[style="margin-top:24px"],#toc,#chapters,#journal > .panel.actions{display:none!important}}
+
+@media screen {
+ body{background:#f8f3e9;color:#133e31}
+ .shell{max-width:510px;padding:12px 15px 20px}
+ .top{padding:1px 2px 11px;border-bottom:1px solid #d6bd8b;font-size:12px}
+ .brand{font-size:10px;letter-spacing:.11em}
+ .cover{min-height:0;margin:13px 0 0;padding:27px 19px 19px;border:1px solid #c9a763;border-radius:22px;background:linear-gradient(140deg,#164b39,#0c392c);box-shadow:0 6px 18px #3a39201c}
+ .cover:before{inset:7px;border-color:#c9a763;border-radius:16px}
+ .cover:after{display:block;position:absolute;inset:0;border:0;border-radius:0;background:url("/monthly-report/assets/monthly-winter-branches.webp") center top / 100% auto no-repeat;pointer-events:none}
+ .cover .kicker,.cover h1,.cover h2,.cover-star{position:relative;z-index:1}
+ .cover .kicker{position:relative;font-size:10px;letter-spacing:.15em}
+ .cover-star{color:#d8b576;font-size:21px;line-height:1;margin:7px 0 3px}
+ .cover h1{position:relative;font-size:clamp(25px,7vw,34px);line-height:1.04;letter-spacing:-.025em;margin:4px 0 11px}
+ .cover h2{position:relative;font-size:19px;line-height:1.1;margin:0;color:#e5c27b}
+ .cover .recipient{display:none}
+ .monthly-intro{font:16px/1.35 Georgia,serif;text-align:center;margin:15px 3px 4px;color:#163f32}
+ #journal>.panel{background:transparent;border:0;box-shadow:none;padding:0;margin:0}
+ #journal>.panel>h3{font:600 16px/1.3 system-ui,sans-serif;text-align:center;color:#164834;margin:4px 0 11px}
+ #journal-meta{display:none}
+ #journal .panel>.letter-signature{font:13px/1.3 system-ui,sans-serif;text-align:center;color:#60756a;margin:-5px 0 10px}
+ .journal-star{color:#bb8f45;text-align:center;font-size:23px;line-height:1;margin:6px 0 0}
+ #journal .actions{display:grid;grid-template-columns:1fr;gap:8px;margin:0}
+ #journal .actions .button{width:100%;min-height:46px;padding:10px 12px;border:1px solid #b9893c;border-radius:13px;font-size:15px}
+ #journal .actions .button.gold{background:#174d3a;color:#fff;border-color:#174d3a}
+ #journal .actions .button.alt{background:#f5ead2;color:#144633}
+ #journal .actions .button::before{display:inline-block;font:23px/1 system-ui,sans-serif;vertical-align:middle}
+ #download-pdf::before{content:"⇩"}
+ #pdf-send-bot::before{content:"➤";transform:rotate(-25deg);font-size:19px}
+ #show-month-calendar::before{content:"▦";font-size:21px}
+ #journal .panel>.note{font:12px/1.35 system-ui;color:#60756a;text-align:center;margin:10px 0 0}
+ #journal .panel>.note:empty{display:none}
+ #journal .panel>.note:not(#journal-meta):not(#pdf-bot-status):last-of-type{display:none}
+ #owner-editor-link{font:12px/1.3 system-ui;text-align:center;margin:15px 0 0}
+ .footer{font-size:10px;padding:12px 0 0}
+ .state{margin:12px 0;padding:16px}
+ .state h3{font-size:20px}
+ .state p{font-size:14px}
+ @media(max-height:700px){.cover{padding:18px 17px 15px}.cover h1{font-size:25px;margin:3px 0 7px}.monthly-intro{font-size:14px;margin:9px 3px 2px}.journal-star{margin:3px 0 0}.top{padding-bottom:7px}.cover{margin-top:8px}#journal .actions{gap:6px}#journal .actions .button{min-height:42px}}
+}
 </style>
 </head>
 <body>
 <main class="shell">
 <div class="top"><a class="back" href="/">← На главную</a><span class="brand">НУМЕРОЛОГИЯ ОНЛАЙН</span></div>
 <header class="cover">
-<div class="kicker">ВАШ ПЕРСОНАЛЬНЫЙ ЖУРНАЛ</div>
-<h1>Личный разбор месяца</h1>
-<h2>ЯНВАРЬ 2027</h2>
-<p class="subtitle">Деньги, любовь, работа, возможности и решения, которые могут изменить ваш месяц</p>
-<p class="recipient" id="recipient">Для обладателей подписки «Клуб Премиум»</p>
+<div class="kicker">ВАШ ЛИЧНЫЙ НАВИГАТОР</div>
+<div class="cover-star" aria-hidden="true">✦</div>
+<h1>Проживайте каждый месяц только в плюсе</h1>
+<h2 id="cover-month">ЯНВАРЬ 2027</h2>
+<p class="recipient" id="recipient" hidden></p>
 </header>
+<p class="monthly-intro">Узнайте, как прожить свой личный цикл внутри цикла планеты, заметить возможности месяца и шаг за шагом вывести жизнь в плюс ❤️</p>
 <section class="panel state" id="state" aria-live="polite">
 <h3 id="state-title">Проверяем доступ</h3>
 <p id="state-text">Проверяем подписку и сохранённую дату рождения.</p>
 <div id="state-actions"></div>
 </section>
+
 <div id="journal" class="hidden">
 <div class="panel">
-<h3>Ваш персональный журнал готов</h3>
+<div class="journal-star" aria-hidden="true">💌</div><h3 id="letter-heading">Ваше письмо на январь</h3><p class="letter-signature">От «Нумерология онлайн» с заботой о вас</p>
 <p id="journal-meta" class="note"></p>
 <div class="actions">
-<button type="button" class="button gold" id="download-pdf">Сохранить полный журнал в PDF</button>
+<button type="button" class="button gold" id="download-pdf">Открыть PDF</button>
+<button type="button" class="button alt" id="pdf-send-bot">Сохранить в бот</button>
+<button type="button" class="button alt" id="show-month-calendar" aria-expanded="false">Важные числа месяца</button>
 <a class="button alt" href="#chapter-1">Начать читать</a>
 </div>
-<p class="note">Ваш разбор закреплён за одной датой рождения на январь. Его можно читать и скачивать повторно, но получить второй журнал за этот месяц нельзя.</p>
+<p class="note">Если PDF не сохраняется, отправьте его в бот.</p>
+<p class="note" id="pdf-bot-status" role="status" aria-live="polite"></p>
+<p class="note">Ваш разбор закреплён за одной датой рождения на этот месяц. Его можно скачивать повторно, но получить второй журнал за этот месяц нельзя.</p>
 <h3 style="margin-top:24px">Содержание</h3>
 <ol id="toc" class="toc"></ol>
 </div>
+<div id="month-calendar" class="hidden"></div>
 <div id="chapters"></div>
-<div class="panel actions"><button type="button" class="button gold" id="download-pdf-bottom">Сохранить PDF</button><a class="button alt" href="#toc">К содержанию</a></div>
+<div class="panel actions"><button type="button" class="button gold" id="download-pdf-bottom">Сохранить PDF</button><button type="button" class="button alt" id="pdf-send-bot-bottom">Сохранить в бот</button><a class="button alt" href="#toc">К содержанию</a><p class="note" id="pdf-bot-status-bottom" role="status" aria-live="polite"></p></div>
 </div>
+<p id="owner-editor-link" class="hidden"><a href="/monthly-magazine/">Открыть редактор журнала</a></p>
 <footer class="footer">© Нумерология онлайн · Персональный журнал</footer>
 </main>
-<script src="/monthly-report/report.js?v=20261228-1" defer></script>
+<script src="/assets/telegram-web-app-20261102.js" defer></script>
+<script src="/monthly-report/report.js?v=monthly-april-art-2027-1" defer></script>
 </body></html>
+
+
+
+
