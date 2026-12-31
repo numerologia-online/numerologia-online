@@ -75,22 +75,38 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
             }
             if($held && $settlingOrder!==null)throw new RuntimeException('BONUS_PAYMENT_RECONCILIATION_REQUIRED');
             if(!$held){
-                neRecordBurn($db,$account,$balance,$now->format('Y-m-d H:i:s'));
-                $db->prepare("INSERT INTO numi_bonus_burn_totals(account_id,burned_kopeks)
-                    VALUES(?,?) ON DUPLICATE KEY UPDATE burned_kopeks=VALUES(burned_kopeks)")
-                    ->execute([$account,$burned+$balance]);
-                $balance=0;
+                $protected=neProtectedNewYear($db,$account,$now->format('Y-m-d H:i:s'));
+                $burnable=max(0,$balance-(int)$protected['amount']);
+                if($burnable>0){
+                    neRecordBurn($db,$account,$burnable,$now->format('Y-m-d H:i:s'));
+                    $db->prepare("INSERT INTO numi_bonus_burn_totals(account_id,burned_kopeks)
+                        VALUES(?,?) ON DUPLICATE KEY UPDATE burned_kopeks=VALUES(burned_kopeks)")
+                        ->execute([$account,$burned+$burnable]);
+                    $balance-=$burnable;
+                }
             }
         }
         $available=$window['active']?$balance:0;
         if($dailyLimit!==null)$available=min($available,max(0,$dailyLimit-$dailyUsed));
+        $displayDeadline=$window['active']?null:$window['deadline'];
+        $displaySeconds=$window['active']?0:$window['seconds'];
+        if(!$window['active'] && !$held && $balance>0){
+            $protected=neProtectedNewYear($db,$account,$now->format('Y-m-d H:i:s'));
+            if($protected['deadline']!==null && (int)$protected['amount']>0){
+                if($balance<=(int)$protected['amount'] || $displayDeadline===null || $protected['deadline']<$displayDeadline){
+                    $displayDeadline=$protected['deadline'];
+                    $displaySeconds=max(0,(new DateTimeImmutable($displayDeadline,new DateTimeZone('UTC')))->getTimestamp()-$now->getTimestamp());
+                }
+            }
+        }
         $result=['active'=>$window['active'],'balance_kopeks'=>$balance,
             'available_kopeks'=>$available,'daily_bonus_limit_kopeks'=>$dailyLimit,
             'daily_bonus_used_kopeks'=>$dailyUsed,
-            'deadline'=>$window['active']?null:$window['deadline'],
-            'server_now'=>$now->format('Y-m-d H:i:s'),'seconds_remaining'=>$window['active']?0:$window['seconds'],
+            'deadline'=>$displayDeadline,
+            'server_now'=>$now->format('Y-m-d H:i:s'),'seconds_remaining'=>$displaySeconds,
             'payment_pending'=>$held];
         if($own)$db->commit();
         return $result;
     } catch(Throwable $e){if($own&&$db->inTransaction())$db->rollBack();throw $e;}
 }
+
