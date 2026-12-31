@@ -1249,19 +1249,37 @@ document.addEventListener("DOMContentLoaded",()=>{
 <script id="numi-monthly-premium-entry">
 (()=>{
   if(new URLSearchParams(location.search).get('monthly_premium')!=='1')return;
-  let opened=false,done=false,tries=0;
+  let opened=false,done=false,stable=0,attempts=0,timer=null;
   function go(){
     if(done)return;
+    const dialog=document.getElementById('account-dialog');
     const account=document.querySelector('[data-account-open="profile"]');
-    if(!opened&&account){opened=true;account.click();}
-    const price=[...document.querySelectorAll('[data-account-panel="prices"]')].find(x=>x.getClientRects().length);
-    if(price){price.click();done=true;setTimeout(()=>document.getElementById('numi-club-plan-list')?.scrollIntoView({block:'start',behavior:'smooth'}),500);}
+    if(!dialog||!account)return;
+    if(!opened){
+      if(account.disabled)return;
+      account.click();
+      if(!dialog.open)return;
+      opened=true;
+    }
+    if(!dialog.open){done=true;if(timer)clearInterval(timer);return;}
+    const profile=document.getElementById('account-profile');
+    const panel=dialog.querySelector('[data-account-content="prices"]');
+    const tile=dialog.querySelector('#account-overview [data-account-panel="prices"]');
+    if(!profile||profile.hidden||!panel||!tile)return;
+    if(panel.hidden){tile.click();stable=0;return;}
+    if(++stable>=5){
+      done=true;if(timer)clearInterval(timer);
+      const list=document.getElementById('numi-club-plan-list');
+      if(list&&!list.hidden)list.scrollIntoView({block:'start',behavior:'smooth'});
+    }
   }
   window.addEventListener('numi:account-session-changed',go);
-  window.addEventListener('load',()=>{
+  function start(){
     go();
-    const timer=setInterval(()=>{go();if(done||++tries>=120)clearInterval(timer);},500);
-  },{once:true});
+    if(!done)timer=setInterval(()=>{go();if(++attempts>=150&&timer)clearInterval(timer);},400);
+  }
+  if(document.readyState==='complete')start();
+  else window.addEventListener('load',start,{once:true});
 })();
 </script>
 </body>
