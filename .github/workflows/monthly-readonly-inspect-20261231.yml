@@ -69,7 +69,7 @@ jobs:
             $db->rollBack();echo json_encode(['ok'=>true,'bonus_checks'=>$checks,'rolled_back'=>true]);
           }catch(Throwable $e){
             if(isset($db)&&$db->inTransaction())$db->rollBack();
-            http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>str_contains($e->getMessage(),'doesn\'t exist')?'missing_table':'backend_error']);
+            http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>'backend_error']);
           }
           """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
           try:
