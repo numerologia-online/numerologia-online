@@ -1,23 +1,26 @@
-name: Verify frozen monthly date
+name: Count current subscribers and accounts
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
   contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
 jobs:
-  verify:
+  counts:
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
-      - name: Check live code and simulate account date change
+      - name: Read aggregate counts only
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,tempfile,subprocess,json,shutil
+          import ftplib,ssl,socket,os,re,io,secrets,hashlib,time,json,urllib.request,urllib.error
           host=os.environ['FTP_HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -25,71 +28,54 @@ jobs:
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
           f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          home=f.pwd().rstrip('/')
-          def read(p):
-              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
-          live=read(home+'/www/xn--c1adkkdfjbp1a4l.online/api/numi-monthly-magazine.php')
-          assert live==pathlib.Path('account-service/public/numi-monthly-magazine.php').read_bytes(),'LIVE_API_DIFFERS'
-          src=live.decode()
-          with tempfile.TemporaryDirectory() as td:
-              tmp=pathlib.Path(td)
-              fixture=tmp/'fixture';fixture.mkdir()
-              for p in pathlib.Path('data/monthly-magazine').glob('2027-01-?-?.json'):
-                  assert read(home+'/private/numi-account-20261031/monthly-magazine/'+p.name)==p.read_bytes(),'LIVE_CONTENT_DIFFERS'
-                  shutil.copy(p,fixture/p.name)
-              mock="""<?php
-          function naHeaders(){}
-          function naAllowedOrigins(){return [];}
-          function naDB(){return new MockDB();}
-          function naCurrent($db){return ['id'=>'test','birth_date'=>getenv('TEST_BIRTH'),'display_name'=>'Test'];}
-          function naTestOwner($a){return false;}
-          function naReply($code,$body){echo json_encode(['status'=>$code,'body'=>$body]);exit;}
-          class MockDB {
-            function exec($q){}
-            function prepare($q){return new MockQuery($q);}
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
+          name='numi-aggregate-'+secrets.token_hex(16)+'.php'
+          remote=root+'api/'+name
+          expires=int(time.time())+180
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');
+          header('Content-Type: application/json; charset=utf-8');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){
+            http_response_code(404);exit;
           }
-          class MockQuery {
-            private array $params=[];
-            function __construct(public $q){}
-            function execute($a){
-              $this->params=$a;
-              if(str_contains($this->q,'INSERT IGNORE INTO numi_monthly_magazine_claims')){
-                $path=getenv('TEST_DB');
-                if(!file_exists($path))file_put_contents($path,json_encode(['birth_date'=>$a[3],'personal_year'=>$a[4],'personal_month'=>$a[5]]));
-              }
+          try {
+            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+            $db=naDB();
+            $db->exec('SET TRANSACTION READ ONLY');
+            $db->beginTransaction();
+            $counts=['registered_accounts'=>(int)$db->query('SELECT COUNT(*) FROM numi_accounts')->fetchColumn()];
+            $base=" FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB' AND o.provider IN ('real_wallet','real_subscription')";
+            foreach([49000,99000,2900] as $price){
+              $q=$db->prepare('SELECT COUNT(DISTINCT e.account_id)'.$base.' AND o.amount_kopeks=?');
+              $q->execute([$price]);$counts['active_'.$price]=(int)$q->fetchColumn();
             }
-            function fetchColumn(){return getenv('TEST_PREMIUM')==='1'?1:0;}
-            function fetch($mode=null){
-              $path=getenv('TEST_DB');
-              return file_exists($path)?json_decode(file_get_contents($path),true):false;
-            }
-          }
-          $_SERVER['REQUEST_METHOD']=getenv('TEST_METHOD');
-          """
-              (tmp/'mock.php').write_text(mock)
-              test=src.replace("require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';","require __DIR__.'/mock.php';")
-              test=test.replace("file_get_contents('php://input')","file_get_contents('php://stdin')")
-              test=test.replace("dirname(__DIR__,3).'/private/numi-account-20261031/monthly-magazine/'","__DIR__.'/fixture/'")
-              test=test.replace("new DateTimeImmutable('now',new DateTimeZone('Europe/Moscow'))","new DateTimeImmutable('2027-01-02 12:00:00',new DateTimeZone('Europe/Moscow'))")
-              (tmp/'test.php').write_text(test)
-              db=tmp/'fake-claim.json'
-              def run(birth,method='POST',body=None,premium='1'):
-                  env=dict(os.environ,TEST_BIRTH=birth,TEST_METHOD=method,TEST_PREMIUM=premium,TEST_DB=str(db))
-                  p=subprocess.run(['php',str(tmp/'test.php')],input=json.dumps(body or {}),text=True,capture_output=True,env=env,check=True)
-                  return json.loads(p.stdout)
-              first=run('1990-09-09')
-              assert first['status']==200 and first['body']['state']=='open'
-              assert first['body']['birth_date']=='09.09.1990' and first['body']['claim_frozen'] is True
-              saved=db.read_bytes()
-              second=run('1990-01-01')
-              assert second['status']==200 and second['body']['birth_date']=='09.09.1990'
-              assert second['body']['chapters']==first['body']['chapters'] and db.read_bytes()==saved
-              fetched=run('1990-01-01','GET')
-              assert fetched['body']['birth_date']=='09.09.1990' and fetched['body']['chapters']==first['body']['chapters']
-              forged=run('1990-01-01','POST',{'owner_birth_date':'1990-01-01'})
-              assert forged['status']==403 and forged['body']['error']=='FORBIDDEN' and db.read_bytes()==saved
-              inactive=run('1990-01-01','GET',premium='0')
-              assert inactive['body']['state']=='premium_required'
-              print('FIRST_DATE_FROZEN PROFILE_EDIT_KEEPS_REPORT FORGED_OWNER_DATE_BLOCKED INACTIVE_PREMIUM_BLOCKED')
-          f.quit()
+            $q=$db->query("SELECT COUNT(*) FROM (SELECT e.account_id,COUNT(DISTINCT o.amount_kopeks) n".$base." AND o.amount_kopeks IN (49000,99000) GROUP BY e.account_id HAVING n>1) overlap_accounts");
+            $counts['overlap_490_990']=(int)$q->fetchColumn();
+            $db->rollBack();
+            echo json_encode(['ok'=>true,'counts'=>$counts]);
+          } catch(Throwable $e) {
+            if(isset($db)&&$db->inTransaction())$db->rollBack();
+            http_response_code(500);echo json_encode(['ok'=>false,'error'=>'COUNT_UNAVAILABLE']);
+          } finally { @unlink(__FILE__); }
+          """.replace('__EXPIRY__',str(expires)).replace('__HASH__',digest).encode()
+          try:
+              f.storbinary('STOR '+remote,io.BytesIO(php))
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,
+                  headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
+              with urllib.request.urlopen(req,timeout=35) as res:
+                  data=json.loads(res.read(4000))
+              assert data.get('ok') is True
+              print('AGGREGATE_COUNTS',json.dumps(data['counts'],sort_keys=True),flush=True)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              try:
+                  f.size(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              else:raise RuntimeError('TEMPORARY_AUDIT_FILE_NOT_REMOVED')
+              f.quit()
           PY
