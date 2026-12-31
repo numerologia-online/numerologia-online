@@ -21,8 +21,8 @@
     title.textContent=heading;message.textContent=text;actions.replaceChildren();
     for(const l of links){const a=document.createElement('a');a.className='button '+(l.alt?'alt':'');a.href=l.href;a.textContent=l.title;actions.appendChild(a);}
   }
-  async function request(open=false) {
-    const r=await fetch(api,{method:open?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:open?{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}:{'Accept':'application/json'},body:open?'{}':undefined});
+  async function request(open=false,ownerBirthDate=null) {
+    const r=await fetch(api,{method:open?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:open?{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}:{'Accept':'application/json'},body:open?JSON.stringify(ownerBirthDate?{owner_birth_date:ownerBirthDate}:{}):undefined});
     let data;try{data=await r.json();}catch(_){throw new Error('Сервис временно недоступен.');}
     if(!r.ok||data.ok!==true){if(r.status===401)return {state:'login_required'};throw new Error('Не удалось проверить доступ. Попробуйте позже.');}
     return data;
@@ -302,9 +302,46 @@ showState('Письмо готовится','Пожалуйста, заглян�
   $('download-pdf-bottom').addEventListener('click',savePdf);
   $('pdf-send-bot').addEventListener('click',sendPdfToBot);
   $('pdf-send-bot-bottom').addEventListener('click',sendPdfToBot);
-  fetch('/monthly-magazine/editor-api.php?check=1',{credentials:'same-origin',cache:'no-store'})
-    .then(r=>r.ok?r.json():null).then(d=>{if(d&&d.owner===true)$('owner-editor-link').classList.remove('hidden');}).catch(()=>{});
-  request().then(handle).catch(()=>showState('Временно недоступно','Не удалось проверить подписку. Попробуйте позже.'));
+  const ownerDateKey='numi-monthly-owner-preview-date';
+  function readOwnerDate(){try{return sessionStorage.getItem(ownerDateKey)||'';}catch(_){return '';}}
+  function installOwnerPreview(){
+    $('owner-editor-link').classList.remove('hidden');
+    const panel=document.createElement('section');panel.className='panel';panel.id='owner-month-preview';
+    const heading=document.createElement('h3');heading.textContent='Просмотр для владельца';
+    const note=document.createElement('p');note.textContent='Введите любую дату рождения, чтобы посмотреть разбор. Дата в вашем профиле не изменится.';
+    const form=document.createElement('form');form.id='owner-month-preview-form';
+    const label=document.createElement('label');label.htmlFor='owner-month-preview-date';label.textContent='Дата рождения';
+    const input=document.createElement('input');input.id='owner-month-preview-date';input.type='text';input.inputMode='numeric';input.autocomplete='off';input.placeholder='ДД.ММ.ГГГГ';input.maxLength=10;input.required=true;
+    input.style.cssText='display:block;width:100%;margin:7px 0 12px;padding:12px;border:1px solid #c9b991;border-radius:10px;font:18px system-ui;background:#fff';
+    const prior=readOwnerDate().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if(prior)input.value=prior[3]+'.'+prior[2]+'.'+prior[1];
+    input.addEventListener('input',()=>{
+      const d=input.value.replace(/\D/g,'').slice(0,8);
+      input.value=d.slice(0,2)+(d.length>2?'.'+d.slice(2,4):'')+(d.length>4?'.'+d.slice(4):'');
+    });
+    const open=document.createElement('button');open.type='submit';open.className='button';open.textContent='Посмотреть разбор';
+    const own=document.createElement('button');own.type='button';own.className='button alt';own.textContent='Моя дата';own.style.marginLeft='8px';
+    const error=document.createElement('p');error.setAttribute('role','alert');error.style.color='#a33636';
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const match=input.value.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+      if(!match){error.textContent='Введите дату в формате ДД.ММ.ГГГГ.';return;}
+      const day=Number(match[1]),month=Number(match[2]),year=Number(match[3]);
+      const date=new Date(Date.UTC(year,month-1,day));
+      if(year<1000||date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day){
+        error.textContent='Проверьте дату рождения.';return;
+      }
+      try{sessionStorage.setItem(ownerDateKey,match[3]+'-'+match[2]+'-'+match[1]);window.location.reload();}
+      catch(_){error.textContent='Не удалось сохранить дату для просмотра. Попробуйте ещё раз.';}
+    });
+    own.addEventListener('click',()=>{try{sessionStorage.removeItem(ownerDateKey);window.location.reload();}catch(_){error.textContent='Не удалось открыть свою дату.';}});
+    form.append(label,input,open,own,error);panel.append(heading,note,form);state.parentNode.insertBefore(panel,state);
+  }
+  const previewDate=readOwnerDate();
+  const ownerCheck=fetch('/monthly-magazine/editor-api.php?check=1',{credentials:'same-origin',cache:'no-store'})
+    .then(r=>r.ok?r.json():null).then(d=>{const owner=!!(d&&d.owner===true);if(owner)installOwnerPreview();return owner;}).catch(()=>false);
+  const initial=previewDate ? ownerCheck.then(owner=>owner?request(true,previewDate):request()) : request();
+  initial.then(handle).catch(()=>showState('Временно недоступно','Не удалось проверить подписку. Попробуйте позже.'));
 })();
 
 

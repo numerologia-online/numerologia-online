@@ -75,6 +75,18 @@ try {
     if (!$account)naReply(401,['ok'=>false,'error'=>'LOGIN_REQUIRED']);
 
     $ownerPreview=naTestOwner($account);
+$ownerDateOverride=null;
+if($mode==='open'){
+    $body=json_decode((string)file_get_contents('php://input'),true);
+    if(is_array($body) && array_key_exists('owner_birth_date',$body)){
+        if(!$ownerPreview)naReply(403,['ok'=>false,'error'=>'FORBIDDEN']);
+        $requested=$body['owner_birth_date'];
+        if(!is_string($requested)||!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$requested,$parts)
+           ||!checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]))
+            naReply(400,['ok'=>false,'error'=>'INVALID_BIRTH_DATE']);
+        $ownerDateOverride=$requested;
+    }
+}
 
     // The 990-RUB verified active payment is authoritative. Club 490, day,
     // free trial, gift bonuses and historical purchases never grant premium access.
@@ -104,7 +116,7 @@ try {
         naReply(200,['ok'=>true,'state'=>'not_yet_available','opens_on'=>null]);
     }
     $monthNames=['','Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-    $birth=$account['birth_date']??null;
+    $birth=$ownerDateOverride ?? ($account['birth_date']??null);
     if(!is_string($birth)||!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$birth,$m)
        ||!checkdate((int)$m[2],(int)$m[3],(int)$m[1])){
         naReply(200,['ok'=>true,'state'=>'birth_required']);
@@ -112,6 +124,8 @@ try {
 
     // One immutable claim per server-authenticated account and calendar month.
     // Profile edits do not create a second journal; the selected link is frozen.
+    $claim=null;
+    if($ownerDateOverride===null){
     $db->exec("CREATE TABLE IF NOT EXISTS numi_monthly_magazine_claims (
         account_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
         calendar_year SMALLINT UNSIGNED NOT NULL,
@@ -128,7 +142,12 @@ try {
         WHERE account_id=? AND calendar_year=? AND calendar_month=? LIMIT 1");
     $select->execute([(string)$account['id'],$calendarYear,$calendarMonth]);
     $claim=$select->fetch(PDO::FETCH_ASSOC);
-    if (!$claim && $mode==='open' && $ownerPreview) {
+}
+if($ownerDateOverride!==null){
+    [$personalYear,$personalMonth]=numiMonthlyLink($birth,$calendarYear,$calendarMonth);
+    $claim=['birth_date'=>$birth,'personal_year'=>$personalYear,'personal_month'=>$personalMonth];
+}
+if (!$claim && $mode==='open' && $ownerPreview) {
         [$personalYear,$personalMonth]=numiMonthlyLink($birth,$calendarYear,$calendarMonth);
         $claim=['birth_date'=>$birth,'personal_year'=>$personalYear,'personal_month'=>$personalMonth];
     }
@@ -157,9 +176,9 @@ try {
     naReply(200,[
         'ok'=>true,'state'=>'open','month'=>$monthNames[$calendarMonth].' '.$calendarYear,
         'calendar_year'=>$calendarYear,'calendar_month'=>$calendarMonth,
-        'birth_date'=>$date,'name'=>(string)($account['display_name']??''),
+        'birth_date'=>$date,'name'=>$ownerDateOverride!==null ? '' : (string)($account['display_name']??''),
         'chapters'=>$chapters,
-        'claim_frozen'=>true,'no_generation'=>true
+        'claim_frozen'=>$ownerDateOverride===null,'no_generation'=>true
     ]);
 } catch(Throwable $e) {
     // Do not leak credentials, DB paths or internal query details.
