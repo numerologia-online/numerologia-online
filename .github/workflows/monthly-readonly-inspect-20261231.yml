@@ -30,7 +30,7 @@ jobs:
           for file in ('index.html','app.js'):
               lines=read(file).splitlines()
               for i,line in enumerate(lines):
-                  if re.search(r'monthly-magazine-entry|numi-premium-monthly-magazine-2027|monthly-report/',line,re.I):
+                  if file=='index.html' and 1190 <= i+1 <= 1245:
                       print('LIVE_ENTRY',file,i+1,line.strip()[:1000])
           f.quit()
           PY
