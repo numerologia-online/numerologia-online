@@ -1,4 +1,4 @@
-name: Fix monthly premium navigation
+name: Publish lightweight monthly letter card
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Patch only premium navigation
+      - name: Replace monthly card appearance only
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
@@ -21,7 +21,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,subprocess,tempfile
+          import ftplib,ssl,socket,os,re,io,pathlib
           host=os.environ['FTP_HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -30,101 +30,59 @@ jobs:
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
           f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           home=f.pwd().rstrip('/')
-          target=home+'/www/xn--c1adkkdfjbp1a4l.online/index.html'
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          target=root+'index.html'
           def read(p):
               b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
           def put(p,data):
-              f.storbinary('STOR '+p,io.BytesIO(data))
-              assert read(p)==data
+              f.storbinary('STOR '+p,io.BytesIO(data));assert read(p)==data
           original=read(target)
           assert original==pathlib.Path('index.html').read_bytes(),'LIVE_REPOSITORY_DIFFERENCE'
-          start=original.index(b'<script id="numi-monthly-premium-entry">')
-          end=original.index(b'</script>',start)+len(b'</script>')
+          start=original.index(b'<button id="monthly-magazine-entry"')
+          end=original.index(b'</button>',start)+len(b'</button>')
           old=original[start:end]
-          assert b"monthly_premium" in old and b"data-account-panel" in old
-          script="""<script id="numi-monthly-premium-entry">
-          (()=>{
-            if(new URLSearchParams(location.search).get('monthly_premium')!=='1')return;
-            let opened=false,done=false,stable=0,attempts=0,timer=null;
-            function go(){
-              if(done)return;
-              const dialog=document.getElementById('account-dialog');
-              const account=document.querySelector('[data-account-open="profile"]');
-              if(!dialog||!account)return;
-              if(!opened){
-                if(account.disabled)return;
-                account.click();
-                if(!dialog.open)return;
-                opened=true;
-              }
-              if(!dialog.open){done=true;if(timer)clearInterval(timer);return;}
-              const profile=document.getElementById('account-profile');
-              const panel=dialog.querySelector('[data-account-content="prices"]');
-              const tile=dialog.querySelector('#account-overview [data-account-panel="prices"]');
-              if(!profile||profile.hidden||!panel||!tile)return;
-              if(panel.hidden){tile.click();stable=0;return;}
-              if(++stable>=5){
-                done=true;if(timer)clearInterval(timer);
-                const list=document.getElementById('numi-club-plan-list');
-                if(list&&!list.hidden)list.scrollIntoView({block:'start',behavior:'smooth'});
-              }
-            }
-            window.addEventListener('numi:account-session-changed',go);
-            function start(){
-              go();
-              if(!done)timer=setInterval(()=>{go();if(++attempts>=150&&timer)clearInterval(timer);},400);
-            }
-            if(document.readyState==='complete')start();
-            else window.addEventListener('load',start,{once:true});
-          })();
-          </script>""".encode()
-          updated=original[:start]+script+original[end:]
-          with tempfile.NamedTemporaryFile(suffix='.js') as tmp:
-              pathlib.Path(tmp.name).write_bytes(script.split(b'>',1)[1].rsplit(b'</script>',1)[0])
-              subprocess.run(['node','--check',tmp.name],check=True)
-              test=pathlib.Path(tmp.name+'.test.js')
-              test.write_text("""const vm=require('vm'),fs=require('fs'),assert=require('assert');
-          const source=fs.readFileSync(process.argv[2],'utf8');
-          let opened=0,clicked=0,scroll=0,tick,handlers={};
-          const account={disabled:true,click(){opened++;dialog.open=true;}};
-          const profile={hidden:true};
-          const panel={hidden:true};
-          const tile={click(){clicked++;panel.hidden=false;}};
-          const dialog={open:false,querySelector(q){return q.includes('data-account-content')?panel:tile;}};
-          const list={hidden:false,scrollIntoView(){scroll++;}};
-          const document={readyState:'complete',getElementById(id){return {'account-dialog':dialog,'account-profile':profile,'numi-club-plan-list':list}[id];},querySelector(){return account;}};
-          const window={addEventListener(name,fn){handlers[name]=fn;}};
-          vm.runInNewContext(source,{URLSearchParams,location:{search:'?monthly_premium=1'},document,window,setInterval(fn){tick=fn;return 1;},clearInterval(){}});
-          assert.equal(opened,0);account.disabled=false;tick();assert.equal(opened,1);
-          tick();assert.equal(clicked,0);profile.hidden=false;handlers['numi:account-session-changed']();assert.equal(clicked,1);
-          panel.hidden=true;tick();assert.equal(clicked,2);
-          for(let i=0;i<5;i++)tick();
-          assert.equal(scroll,1);console.log('DELAYED_CABINET_AND_PRICES_OK');
-          """,encoding='utf-8')
-              subprocess.run(['node',str(test),tmp.name],check=True)
+          assert b'class="product-card monthly-magazine-card"' in old
+          card="""<button id="monthly-magazine-entry" class="product-card monthly-magazine-card" type="button" aria-label="Большой разбор месяца" hidden disabled style="display:none!important;padding:0!important;min-height:0!important;height:auto!important;aspect-ratio:5/1;background:#f8f3e8!important;border:1px solid #d5bc8a!important;border-radius:20px;box-shadow:none!important;overflow:hidden!important;position:relative">
+          <img src="/assets/monthly-letter-card-20261231.webp" alt="" width="1440" height="288" decoding="async" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:fill;z-index:1;pointer-events:none">
+          <span class="product-title" style="position:absolute;z-index:3;left:6%;top:50%;transform:translateY(-50%);width:53%;margin:0;text-align:left;color:#124a39;font:bold clamp(17px,4.7vw,38px)/.98 Georgia,serif;letter-spacing:-.02em">Большой<br>разбор месяца</span>
+          <span aria-hidden="true" style="position:absolute;z-index:3;right:3%;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:9%;aspect-ratio:1;border:1px solid #b5c5b7;border-radius:50%;background:#fffaf0;color:#174c3d;font:normal clamp(22px,6vw,48px)/1 Arial,sans-serif">→</span>
+          </button>""".encode()
+          updated=original[:start]+card+original[end:]
+          assert updated.count(b'id="monthly-magazine-entry"')==1
+          assert b"window.location.assign('/monthly-report/')" in updated
+          art=pathlib.Path('assets/monthly-letter-card-20261231.webp').read_bytes()
+          assert art[:4]==b'RIFF' and art[8:12]==b'WEBP' and len(art)<60000
           assert read(target)==original,'CONCURRENT_EDIT'
-          backup=home+'/private/numi-account-20261031/monthly-navigation-backup-'+os.environ['RUN_ID']+'.html'
-          stage=target+'.monthly-route-'+os.environ['RUN_ID']
-          put(backup,original);put(stage,updated)
+          imagepath=root+'assets/monthly-letter-card-20261231.webp'
+          stage=imagepath+'.stage-'+os.environ['RUN_ID']
+          put(stage,art)
+          try:
+              existing=read(imagepath)
+              assert existing==art,'EXISTING_IMAGE_DIFFERS'
+          except ftplib.error_perm:
+              f.rename(stage,imagepath)
+          assert read(imagepath)==art
+          backup=home+'/private/numi-account-20261031/monthly-card-backup-'+os.environ['RUN_ID']+'.html'
+          temp=target+'.monthly-card-'+os.environ['RUN_ID']
+          put(backup,original);put(temp,updated)
           assert read(target)==original,'CONCURRENT_EDIT'
-          f.rename(stage,target)
+          f.rename(temp,target)
           try:
               assert read(target)==updated,'LIVE_VERIFY_FAILED'
           except BaseException:
-              restore=target+'.monthly-restore-'+os.environ['RUN_ID']
-              put(restore,original);f.rename(restore,target)
+              restore=target+'.restore-'+os.environ['RUN_ID'];put(restore,original);f.rename(restore,target)
               raise
           f.quit()
           pathlib.Path('index.html').write_bytes(updated)
-          print('NAVIGATION_PUBLISHED')
+          print('MONTHLY_CARD_PUBLISHED',len(art))
           PY
-      - name: Sync homepage to GitHub without deployment
+      - name: Sync homepage without redeploying
         run: |
           git config user.name numi-live-source-sync
           git config user.email actions@users.noreply.github.com
           git add -- index.html
           if git diff --cached --quiet; then echo ALREADY_SYNCED; else
-            git commit -m 'Sync monthly premium navigation [skip ci]'
+            git commit -m 'Sync monthly letter card [skip ci]'
             git push origin HEAD:main
             echo GITHUB_SYNCED
           fi
