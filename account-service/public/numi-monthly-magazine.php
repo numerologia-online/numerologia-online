@@ -84,9 +84,7 @@ try {
             while($v>9)$v=array_sum(array_map('intval',str_split((string)$v)));
             return $v?:9;
         };
-        $cycleYear=(int)$now->format('Y');
-        if ((int)$now->format('md') < (int)($m[2].$m[3])) $cycleYear--;
-        $personalYear=$reduce((int)$m[3]+(int)$m[2]+array_sum(array_map('intval',str_split((string)$cycleYear))));
+        $personalYear=$reduce((int)$m[3]+(int)$m[2]+2+0+2+7);
         $personalMonth=$reduce($personalYear+1);
         $insert=$db->prepare("INSERT IGNORE INTO numi_monthly_magazine_claims
             (account_id,calendar_year,calendar_month,birth_date,personal_year,personal_month)
