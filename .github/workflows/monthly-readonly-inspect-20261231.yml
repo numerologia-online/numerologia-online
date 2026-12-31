@@ -1,26 +1,22 @@
-name: Enable January monthly entry for premium accounts
+name: Inspect monthly subscription entry
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
   contents: read
-concurrency:
-  group: reg-ru-manual-publication
-  cancel-in-progress: false
 jobs:
-  publish:
+  inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Update only monthly card visibility
+      - name: Read live page entry
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
-          RUN_ID: ${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,subprocess,tempfile
+          import ftplib,ssl,socket,os,re,io,hashlib
           host=os.environ['FTP_HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -28,42 +24,10 @@ jobs:
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
           f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          home=f.pwd().rstrip('/')
-          target=home+'/www/xn--c1adkkdfjbp1a4l.online/index.html'
-          def read(p):
-              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
-          def put(p,data):
-              f.storbinary('STOR '+p,io.BytesIO(data))
-              assert read(p)==data
-          original=read(target)
-          start=original.index(b'<script id="numi-monthly-magazine-owner-entry">')
-          end=original.index(b'</script>',start)+len(b'</script>')
-          script=original[start:end]
-          old=b"const owner=!!(response.ok&&data&&data.ok&&data.owner===true);"
-          new=b"""const owner=!!(response.ok&&data&&data.ok&&data.owner===true);
-          let visible=owner;
-          if(!visible){
-            const r=await fetch('/api/numi-monthly-magazine.php',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
-            const status=r.ok?await r.json():null;
-            visible=!!(status&&status.ok&&['birth_required','ready_to_open','open'].includes(status.state));
-          }
-          if(n!==serial)return;"""
-          a=b"card.hidden=!owner;card.disabled=!owner;"
-          b=b"card.style.setProperty('display',owner?'flex':'none','important');"
-          assert script.count(old)==script.count(a)==script.count(b)==1, 'LIVE_ENTRY_BASELINE_CHANGED'
-          updated_script=script.replace(old,new).replace(a,b"card.hidden=!visible;card.disabled=!visible;").replace(b,b"card.style.setProperty('display',visible?'flex':'none','important');")
-          updated=original[:start]+updated_script+original[end:]
-          js=updated_script.split(b'>',1)[1].rsplit(b'</script>',1)[0]
-          with tempfile.NamedTemporaryFile(suffix='.js') as tmp:
-              pathlib.Path(tmp.name).write_bytes(js)
-              subprocess.run(['node','--check',tmp.name],check=True)
-          assert read(target)==original,'CONCURRENT_CHANGE'
-          backup=home+'/private/numi-account-20261031/monthly-entry-before-'+os.environ['RUN_ID']+'.html'
-          stage=target+'.monthly-entry-'+os.environ['RUN_ID']
-          put(backup,original);put(stage,updated)
-          assert read(target)==original,'CONCURRENT_CHANGE'
-          f.rename(stage,target)
-          assert read(target)==updated,'LIVE_VERIFY_FAILED'
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          for name in ('index.html','monthly-report/index.html','monthly-report/report.js'):
+              b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write)
+              raw=b.getvalue();text=raw.decode()
+              print('LIVE_FILE',name,hashlib.sha256(raw).hexdigest(),'premium_route',('monthly_premium' in text),'account_button',('data-account-open="profile"' in text),'report_script',bool(re.search(r'/monthly-report/report\.js',text)))
           f.quit()
-          print('MONTHLY_ENTRY_PUBLISHED')
           PY
