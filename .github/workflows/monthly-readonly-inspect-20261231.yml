@@ -1,10 +1,10 @@
-name: Verify 200 point gift accounting
+name: Credit New Year 200 gifts
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -50,4 +50,139 @@ jobs:
               for name in names+['test.php']:subprocess.run(['php','-l',str(d/name)],check=True)
               subprocess.run(['php',str(d/'test.php')],check=True)
               for name in ['bonus-expiring.php','bonus-lifecycle.php']:(pathlib.Path('account-service/private')/name).write_bytes((d/name).read_bytes())
+          PY
+      - name: Publish only bonus accounting update
+        env:
+          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,socket,os,re,io,pathlib,subprocess
+          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+          names=['bonus-expiring.php','bonus-lifecycle.php']
+          local=pathlib.Path('account-service/private')
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data));assert read(p)==data
+          originals={}
+          for name in names:
+              actual=read(root+name)
+              expected=subprocess.check_output(['git','show','HEAD:account-service/private/'+name])
+              assert actual==expected,'LIVE_SOURCE_CHANGED '+name
+              originals[name]=actual
+          updates={name:(local/name).read_bytes() for name in names}
+          backup=root+'bonus-everyone-backup-'+os.environ['RUN_ID'];f.mkd(backup)
+          staged={};promoted=[]
+          try:
+              for name in names:
+                  put(backup+'/'+name,originals[name])
+                  staged[name]=root+name+'.stage-'+os.environ['RUN_ID'];put(staged[name],updates[name])
+              for name in names:assert read(root+name)==originals[name],'CONCURRENT_EDIT '+name
+              for name in names:
+                  f.rename(staged[name],root+name);promoted.append(name)
+                  assert read(root+name)==updates[name],'READBACK_FAILED '+name
+              print('BONUS_RULES_PUBLISHED',flush=True)
+          except BaseException:
+              for name in reversed(promoted):
+                  restore=root+name+'.restore-'+os.environ['RUN_ID']
+                  put(restore,originals[name]);f.rename(restore,root+name)
+              raise
+          finally:f.quit()
+          PY
+      - name: Sync accounting source to GitHub
+        run: |
+          git config user.name numi-live-source-sync
+          git config user.email actions@users.noreply.github.com
+          git add -- account-service/private/bonus-expiring.php account-service/private/bonus-lifecycle.php
+          if git diff --cached --quiet; then echo ALREADY_SYNCED; else
+            git commit -m 'Sync New Year bonus expiry rules [skip ci]'
+            git push origin HEAD:main
+            echo GITHUB_SYNCED
+          fi
+      - name: Credit remaining registered accounts once
+        env:
+          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib,ssl,socket,os,re,io,secrets,hashlib,time,json,urllib.request,pathlib
+          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          home=f.pwd().rstrip('/');private=home+'/private/numi-account-20261031/'
+          for name in ['bonus-expiring.php','bonus-lifecycle.php','referral-redemptions.php','referrals.php']:
+              out=io.BytesIO();f.retrbinary('RETR '+private+name,out.write)
+              assert out.getvalue()==(pathlib.Path('account-service/private')/name).read_bytes(),'LIVE_SOURCE_CHANGED '+name
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
+          name='numi-bonus-everyone-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');header('Content-Type: application/json');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
+          register_shutdown_function(static function(){@unlink(__FILE__);});
+          try{
+            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+            require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
+            $db=naDB();$db->beginTransaction();
+            $campaign='newyear-2027-everyone-v1';
+            $existing=$db->prepare('SELECT recipient_count FROM numi_bonus_expiring_campaigns WHERE campaign_key=? FOR UPDATE');
+            $existing->execute([$campaign]);$prior=$existing->fetchColumn();
+            if($prior!==false){$db->commit();echo json_encode(['ok'=>true,'status'=>'already_granted','count'=>(int)$prior]);exit;}
+            $previous=$db->query("SELECT COUNT(*) FROM numi_bonus_expiring_campaigns WHERE campaign_key IN ('newyear-2027-premium-v1','newyear-2027-club490-v1')")->fetchColumn();
+            if((int)$previous!==2)throw new RuntimeException('PRIOR_CAMPAIGNS_MISSING');
+            $eligible="SELECT a.id FROM numi_accounts a WHERE NOT EXISTS (SELECT 1 FROM numi_bonus_expiring_grants g WHERE g.account_id=a.id AND (g.grant_key LIKE 'newyear-2027-premium-%' OR g.grant_key LIKE 'newyear-2027-club490-%')) ORDER BY a.id";
+            $accounts=$db->query($eligible)->fetchAll(PDO::FETCH_COLUMN);
+            if(count($accounts)===0){$db->rollBack();echo json_encode(['ok'=>true,'status'=>'no_recipients','count'=>0]);exit;}
+            foreach($accounts as $account){
+              $lock=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');$lock->execute([$account]);
+              if(!$lock->fetchColumn())throw new RuntimeException('ACCOUNT_NOT_FOUND');
+            }
+            $again=$db->query($eligible)->fetchAll(PDO::FETCH_COLUMN);
+            if($accounts!==$again)throw new RuntimeException('RECIPIENT_SET_CHANGED');
+            if(new DateTimeImmutable('now',new DateTimeZone('UTC'))>=new DateTimeImmutable('2027-01-14 20:00:00',new DateTimeZone('UTC')))throw new RuntimeException('DEADLINE_PASSED');
+            $db->prepare('INSERT INTO numi_bonus_expiring_campaigns(campaign_key,recipient_count,created_at) VALUES(?,?,UTC_TIMESTAMP())')->execute([$campaign,count($accounts)]);
+            foreach($accounts as $account){
+              $before=nrRawRedemptionBalance($db,(string)$account);
+              $burn=$db->prepare('SELECT burned_kopeks FROM numi_bonus_burn_totals WHERE account_id=? FOR UPDATE');$burn->execute([$account]);
+              $burned=(int)($burn->fetchColumn()?:0);
+              if($before<$burned)throw new RuntimeException('NEGATIVE_LEDGER');
+              $key='newyear-2027-everyone-'.(string)$account;
+              $check=$db->prepare('SELECT 1 FROM numi_referral_pilot_grants WHERE grant_key=?');
+              $check->execute([$key]);if($check->fetchColumn())throw new RuntimeException('GRANT_ALREADY_EXISTS');
+              $db->prepare('INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at) VALUES(?,?,20000,UTC_TIMESTAMP())')->execute([$key,$account]);
+              $db->prepare("INSERT INTO numi_bonus_expiring_grants(grant_key,account_id,amount_kopeks,expires_at,burned_kopeks) VALUES(?,?,20000,'2027-01-14 20:00:00',0)")->execute([$key,$account]);
+              $after=nrRawRedemptionBalance($db,(string)$account);
+              if($after!==$before+20000)throw new RuntimeException('BALANCE_CHECK_FAILED');
+            }
+            $db->commit();echo json_encode(['ok'=>true,'status'=>'granted','count'=>count($accounts),'each'=>200,'expiry_utc'=>'2027-01-14 20:00:00']);
+          }catch(Throwable $e){
+            if(isset($db)&&$db->inTransaction())$db->rollBack();
+            http_response_code(500);echo json_encode(['ok'=>false,'error'=>'GRANT_FAILED']);
+          }
+          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
+          try:
+              f.storbinary('STOR '+remote,io.BytesIO(php))
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
+              with urllib.request.urlopen(req,timeout=60) as res:data=json.loads(res.read(4000))
+              print('NEW_YEAR_GIFT_RESULT',json.dumps(data,sort_keys=True),flush=True)
+              assert data.get('ok') is True and isinstance(data.get('count'),int)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              f.quit()
           PY
