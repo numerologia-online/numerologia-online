@@ -1,189 +1,19 @@
-name: Credit New Year bonus to premium subscribers
+name: Credit New Year bonus to Club 490 subscribers
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
 jobs:
-  verify:
+  credit:
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: test
-          MYSQL_DATABASE: numi_holiday_test
-        ports: ['3306:3306']
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
-          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v4
-      - name: Compare live accounting and test with synthetic data
-        env:
-          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
-          FTP_USER: ${{ secrets.REG_FTP_USER }}
-          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
-          NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_holiday_test;charset=utf8mb4"
-        run: |
-          python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,subprocess,base64,tempfile
-          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
-          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
-          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
-          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
-          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
-          names=['bonus-lifecycle.php','referral-redemptions.php','referrals.php']
-          for name in names:
-              b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write)
-              assert b.getvalue()==(pathlib.Path('account-service/private')/name).read_bytes(),'LIVE_SOURCE_DIFFERS '+name
-          f.quit()
-          def replace(s,old,new):
-              assert s.count(old)==1,'SOURCE_MISMATCH '+old[:60]
-              return s.replace(old,new,1)
-          with tempfile.TemporaryDirectory() as td:
-              d=pathlib.Path(td)
-              for name in names+['club-plans.php']: (d/name).write_bytes((pathlib.Path('account-service/private')/name).read_bytes())
-              (d/'bonus-expiring.php').write_bytes(base64.b64decode('PD9waHAKZGVjbGFyZShzdHJpY3RfdHlwZXM9MSk7CgovKiogVGltZS1saW1pdGVkIGdyYW50cyBhcmUgaW5jbHVkZWQgaW4gdGhlIHVzdWFsIGJvbnVzIGJhbGFuY2UuIEV2ZXJ5CiAqIHJlZGVtcHRpb24gY29uc3VtZXMgdGhlIGVhcmxpZXN0LWV4cGlyaW5nIGFjdGl2ZSBncmFudCBmaXJzdC4gVGhlIGV4cGlyZWQKICogdW51c2VkIGFtb3VudCBpcyBleGNsdWRlZCwgd2hpbGUgc3BlbnQgYW5kIGxpZmVjeWNsZS1idXJuZWQgYW1vdW50cyByZW1haW4KICogaW4gdGhlIGxlZGdlciBzbyBvcmRpbmFyeSBib251c2VzIGNhbm5vdCBiZSBkZWR1Y3RlZCB0d2ljZS4gKi8KZnVuY3Rpb24gbmVVc2VkKFBETyAkZGIsc3RyaW5nICRrZXkpOiBpbnQgewogICAgJHE9JGRiLT5wcmVwYXJlKCJTRUxFQ1QgQ09BTEVTQ0UoU1VNKGEuYm9udXNfa29wZWtzKSwwKQogICAgICBGUk9NIG51bWlfYm9udXNfZXhwaXJpbmdfYWxsb2NhdGlvbnMgYQogICAgICBKT0lOIG51bWlfb3JkZXJzIG8gT04gby5pZD1hLm9yZGVyX2lkCiAgICAgIFdIRVJFIGEuZ3JhbnRfa2V5PT8gQU5EIG8uc3RhdHVzIElOICgncGVuZGluZycsJ3BhaWQnKSIpOwogICAgJHEtPmV4ZWN1dGUoWyRrZXldKTtyZXR1cm4gKGludCkkcS0+ZmV0Y2hDb2x1bW4oKTsKfQpmdW5jdGlvbiBuZUFjdGl2ZShQRE8gJGRiLHN0cmluZyAkYWNjb3VudCxzdHJpbmcgJGF0KTogYXJyYXkgewogICAgaWYoISRkYi0+aW5UcmFuc2FjdGlvbigpKXRocm93IG5ldyBSdW50aW1lRXhjZXB0aW9uKCdFWFBJUklOR19CT05VU19UUkFOU0FDVElPTl9SRVFVSVJFRCcpOwogICAgJHE9JGRiLT5wcmVwYXJlKCdTRUxFQ1QgZ3JhbnRfa2V5LGFtb3VudF9rb3Bla3MsYnVybmVkX2tvcGVrcyBGUk9NIG51bWlfYm9udXNfZXhwaXJpbmdfZ3JhbnRzIFdIRVJFIGFjY291bnRfaWQ9PyBBTkQgZXhwaXJlc19hdD4/IE9SREVSIEJZIGV4cGlyZXNfYXQsZ3JhbnRfa2V5IEZPUiBVUERBVEUnKTsKICAgICRxLT5leGVjdXRlKFskYWNjb3VudCwkYXRdKTtyZXR1cm4gJHEtPmZldGNoQWxsKFBETzo6RkVUQ0hfQVNTT0MpOwp9CmZ1bmN0aW9uIG5lQWxsb2NhdGUoUERPICRkYixzdHJpbmcgJGFjY291bnQsc3RyaW5nICRvcmRlcixpbnQgJGJvbnVzKTogdm9pZCB7CiAgICBpZighJGRiLT5pblRyYW5zYWN0aW9uKCkpdGhyb3cgbmV3IFJ1bnRpbWVFeGNlcHRpb24oJ0VYUElSSU5HX0JPTlVTX1RSQU5TQUNUSU9OX1JFUVVJUkVEJyk7CiAgICAkbm93PShuZXcgRGF0ZVRpbWVJbW11dGFibGUoJ25vdycsbmV3IERhdGVUaW1lWm9uZSgnVVRDJykpKS0+Zm9ybWF0KCdZLW0tZCBIOmk6cycpOwogICAgZm9yZWFjaChuZUFjdGl2ZSgkZGIsJGFjY291bnQsJG5vdykgYXMgJGdyYW50KXsKICAgICAgICAkbGVmdD1tYXgoMCwoaW50KSRncmFudFsnYW1vdW50X2tvcGVrcyddLShpbnQpJGdyYW50WydidXJuZWRfa29wZWtzJ10tbmVVc2VkKCRkYiwoc3RyaW5nKSRncmFudFsnZ3JhbnRfa2V5J10pKTsKICAgICAgICAkdGFrZT1taW4oJGxlZnQsJGJvbnVzKTsKICAgICAgICBpZigkdGFrZT4wKXsKICAgICAgICAgICAgJHE9JGRiLT5wcmVwYXJlKCdJTlNFUlQgSU5UTyBudW1pX2JvbnVzX2V4cGlyaW5nX2FsbG9jYXRpb25zKGdyYW50X2tleSxvcmRlcl9pZCxib251c19rb3Bla3MpIFZBTFVFUyg/LD8sPyknKTsKICAgICAgICAgICAgJHEtPmV4ZWN1dGUoWyhzdHJpbmcpJGdyYW50WydncmFudF9rZXknXSwkb3JkZXIsJHRha2VdKTskYm9udXMtPSR0YWtlOwogICAgICAgIH0KICAgICAgICBpZigkYm9udXM8PTApYnJlYWs7CiAgICB9Cn0KZnVuY3Rpb24gbmVSZWNvcmRCdXJuKFBETyAkZGIsc3RyaW5nICRhY2NvdW50LGludCAkYW1vdW50LHN0cmluZyAkYXQpOiB2b2lkIHsKICAgIGlmKCEkZGItPmluVHJhbnNhY3Rpb24oKSl0aHJvdyBuZXcgUnVudGltZUV4Y2VwdGlvbignRVhQSVJJTkdfQk9OVVNfVFJBTlNBQ1RJT05fUkVRVUlSRUQnKTsKICAgIGZvcmVhY2gobmVBY3RpdmUoJGRiLCRhY2NvdW50LCRhdCkgYXMgJGdyYW50KXsKICAgICAgICAkbGVmdD1tYXgoMCwoaW50KSRncmFudFsnYW1vdW50X2tvcGVrcyddLShpbnQpJGdyYW50WydidXJuZWRfa29wZWtzJ10tbmVVc2VkKCRkYiwoc3RyaW5nKSRncmFudFsnZ3JhbnRfa2V5J10pKTsKICAgICAgICAkdGFrZT1taW4oJGxlZnQsJGFtb3VudCk7CiAgICAgICAgaWYoJHRha2U+MCl7CiAgICAgICAgICAgICRxPSRkYi0+cHJlcGFyZSgnVVBEQVRFIG51bWlfYm9udXNfZXhwaXJpbmdfZ3JhbnRzIFNFVCBidXJuZWRfa29wZWtzPWJ1cm5lZF9rb3Bla3MrPyBXSEVSRSBncmFudF9rZXk9PycpOwogICAgICAgICAgICAkcS0+ZXhlY3V0ZShbJHRha2UsKHN0cmluZykkZ3JhbnRbJ2dyYW50X2tleSddXSk7JGFtb3VudC09JHRha2U7CiAgICAgICAgfQogICAgICAgIGlmKCRhbW91bnQ8PTApYnJlYWs7CiAgICB9Cn0KZnVuY3Rpb24gbmVFeHBpcmVkQWRqdXN0bWVudChQRE8gJGRiLHN0cmluZyAkYWNjb3VudCk6IGludCB7CiAgICAkcT0kZGItPnByZXBhcmUoJ1NFTEVDVCBncmFudF9rZXksYW1vdW50X2tvcGVrcyxidXJuZWRfa29wZWtzIEZST00gbnVtaV9ib251c19leHBpcmluZ19ncmFudHMgV0hFUkUgYWNjb3VudF9pZD0/IEFORCBleHBpcmVzX2F0PD1VVENfVElNRVNUQU1QKCknKTsKICAgICRxLT5leGVjdXRlKFskYWNjb3VudF0pOyRzdW09MDsKICAgIGZvcmVhY2goJHEtPmZldGNoQWxsKFBETzo6RkVUQ0hfQVNTT0MpIGFzICRncmFudCkKICAgICAgICAkc3VtKz1tYXgoMCwoaW50KSRncmFudFsnYW1vdW50X2tvcGVrcyddLShpbnQpJGdyYW50WydidXJuZWRfa29wZWtzJ10tbmVVc2VkKCRkYiwoc3RyaW5nKSRncmFudFsnZ3JhbnRfa2V5J10pKTsKICAgIHJldHVybiAkc3VtOwp9Cg=='))
-              (d/'test.php').write_bytes(base64.b64decode('PD9waHAKZGVjbGFyZShzdHJpY3RfdHlwZXM9MSk7CiRkc249Z2V0ZW52KCdOVU1JX1RFU1RfTVlTUUxfRFNOJyk7CmlmKCEkZHNufHwhc3RyX2NvbnRhaW5zKCRkc24sJ2RibmFtZT1udW1pX2hvbGlkYXlfdGVzdCcpKXRocm93IG5ldyBSdW50aW1lRXhjZXB0aW9uKCdURVNUX0RBVEFCQVNFX1JFUVVJUkVEJyk7CiRkYj1uZXcgUERPKCRkc24sJ3Jvb3QnLCd0ZXN0JyxbUERPOjpBVFRSX0VSUk1PREU9PlBETzo6RVJSTU9ERV9FWENFUFRJT04sUERPOjpBVFRSX0RFRkFVTFRfRkVUQ0hfTU9ERT0+UERPOjpGRVRDSF9BU1NPQyxQRE86OkFUVFJfRU1VTEFURV9QUkVQQVJFUz0+ZmFsc2VdKTsKZm9yZWFjaChbCiAnbnVtaV9hY2NvdW50cyhpZCBWQVJDSEFSKDY0KSBQUklNQVJZIEtFWSknLAogJ251bWlfb3JkZXJzKGlkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGFjY291bnRfaWQgVkFSQ0hBUig2NCkscHJvZHVjdF9jb2RlIFZBUkNIQVIoNjQpLGFtb3VudF9rb3Bla3MgQklHSU5ULGN1cnJlbmN5IFZBUkNIQVIoMykscHJvdmlkZXIgVkFSQ0hBUigzMiksc3RhdHVzIFZBUkNIQVIoMzIpLHZlcmlmaWVkX2F0IERBVEVUSU1FLGNyZWF0ZWRfYXQgREFURVRJTUUpJywKICdudW1pX2VudGl0bGVtZW50cyhpZCBWQVJDSEFSKDY0KSBQUklNQVJZIEtFWSxhY2NvdW50X2lkIFZBUkNIQVIoNjQpLG9yZGVyX2lkIFZBUkNIQVIoNjQpLHByb2R1Y3RfY29kZSBWQVJDSEFSKDY0KSxzdGF0dXMgVkFSQ0hBUigzMiksZXhwaXJlc19hdCBEQVRFVElNRSknLAogJ251bWlfcmVmZXJyYWxfcGlsb3RfZ3JhbnRzKGdyYW50X2tleSBWQVJDSEFSKDE5MSkgUFJJTUFSWSBLRVksYWNjb3VudF9pZCBWQVJDSEFSKDY0KSxib251c19rb3Bla3MgQklHSU5ULGNyZWF0ZWRfYXQgREFURVRJTUUpJywKICdudW1pX3JlZmVycmFsX3Jld2FyZHMob3JkZXJfaWQgVkFSQ0hBUig2NCkgUFJJTUFSWSBLRVksaW52aXRlZV9pZCBWQVJDSEFSKDY0KSxyZXdhcmRfa29wZWtzIEJJR0lOVCxhbW91bnRfa29wZWtzIEJJR0lOVCxyZWxlYXNlX2F0IERBVEVUSU1FKScsCiAnbnVtaV9yZWZlcnJhbF9iaW5kaW5ncyhpbnZpdGVlX2lkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGludml0ZXJfaWQgVkFSQ0hBUig2NCksc3RhdGUgVkFSQ0hBUigzMikpJywKICdudW1pX3JlZmVycmFsX2NvZGVzKGNvZGUgVkFSQ0hBUig2NCkgUFJJTUFSWSBLRVksb3duZXJfaWQgVkFSQ0hBUig2NCkpJywKICdudW1pX3JlZmVycmFsX3JlZGVtcHRpb25zKG9yZGVyX2lkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGFjY291bnRfaWQgVkFSQ0hBUig2NCksZ3Jvc3Nfa29wZWtzIEJJR0lOVCxjYXNoX2tvcGVrcyBCSUdJTlQsYm9udXNfa29wZWtzIEJJR0lOVCxjbHViX3ByaWNlIElOVCxjcmVhdGVkX2F0IERBVEVUSU1FKScsCiAnbnVtaV9ib251c19idXJuX3RvdGFscyhhY2NvdW50X2lkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGJ1cm5lZF9rb3Bla3MgQklHSU5UIFVOU0lHTkVEIE5PVCBOVUxMKScsCiAnbnVtaV9ib251c19leHBpcmluZ19ncmFudHMoZ3JhbnRfa2V5IFZBUkNIQVIoMTkxKSBQUklNQVJZIEtFWSxhY2NvdW50X2lkIFZBUkNIQVIoNjQpLGFtb3VudF9rb3Bla3MgQklHSU5UIFVOU0lHTkVEIE5PVCBOVUxMLGV4cGlyZXNfYXQgREFURVRJTUUgTk9UIE5VTEwsYnVybmVkX2tvcGVrcyBCSUdJTlQgVU5TSUdORUQgTk9UIE5VTEwgREVGQVVMVCAwLElOREVYKGFjY291bnRfaWQsZXhwaXJlc19hdCkpJywKICdudW1pX2JvbnVzX2V4cGlyaW5nX2FsbG9jYXRpb25zKGdyYW50X2tleSBWQVJDSEFSKDE5MSksb3JkZXJfaWQgVkFSQ0hBUig2NCksYm9udXNfa29wZWtzIEJJR0lOVCBVTlNJR05FRCBOT1QgTlVMTCxQUklNQVJZIEtFWShncmFudF9rZXksb3JkZXJfaWQpLElOREVYKG9yZGVyX2lkKSknCl0gYXMgJHNjaGVtYSkkZGItPmV4ZWMoJ0NSRUFURSBURU1QT1JBUlkgVEFCTEUgJy4kc2NoZW1hLicgRU5HSU5FPUlubm9EQicpOwpyZXF1aXJlIF9fRElSX18uJy9yZWZlcnJhbC1yZWRlbXB0aW9ucy5waHAnOwpmdW5jdGlvbiB2ZXJpZnkoYm9vbCAkb2ssc3RyaW5nICRsYWJlbCk6IHZvaWQge2lmKCEkb2spdGhyb3cgbmV3IFJ1bnRpbWVFeGNlcHRpb24oJGxhYmVsKTt9CiRjdXRvZmY9bmV3IERhdGVUaW1lSW1tdXRhYmxlKCcyMDI3LTAxLTE1IDAwOjAwOjAwJyxuZXcgRGF0ZVRpbWVab25lKCdFdXJvcGUvU2FtYXJhJykpOwp2ZXJpZnkoJGN1dG9mZi0+c2V0VGltZXpvbmUobmV3IERhdGVUaW1lWm9uZSgnVVRDJykpLT5mb3JtYXQoJ1ktbS1kIEg6aTpzJyk9PT0nMjAyNy0wMS0xNCAyMDowMDowMCcsJ2VuZCBvZiBKYW51YXJ5IDE0IFNhbWFyYScpOwpmdW5jdGlvbiBtYWtlQWNjb3VudChQRE8gJGRiLHN0cmluZyAkaWQpOiB2b2lkIHsKICAgICRkYi0+cHJlcGFyZSgnSU5TRVJUIElOVE8gbnVtaV9hY2NvdW50cyBWQUxVRVMoPyknKS0+ZXhlY3V0ZShbJGlkXSk7CiAgICAkZGItPnByZXBhcmUoIklOU0VSVCBJTlRPIG51bWlfb3JkZXJzIFZBTFVFUyg/LD8sJ2NsdWJfbW9udGgnLDk5MDAwLCdSVUInLCdyZWFsX3dhbGxldCcsJ3BhaWQnLFVUQ19USU1FU1RBTVAoKSxVVENfVElNRVNUQU1QKCkpIiktPmV4ZWN1dGUoWydjbHViLScuJGlkLCRpZF0pOwogICAgJGRiLT5wcmVwYXJlKCJJTlNFUlQgSU5UTyBudW1pX2VudGl0bGVtZW50cyBWQUxVRVMoPyw/LD8sJ2NsdWJfbW9udGgnLCdhY3RpdmUnLERBVEVfQUREKFVUQ19USU1FU1RBTVAoKSxJTlRFUlZBTCAzMCBEQVkpKSIpLT5leGVjdXRlKFsnZW50LScuJGlkLCRpZCwnY2x1Yi0nLiRpZF0pOwogICAgJGRiLT5wcmVwYXJlKCJJTlNFUlQgSU5UTyBudW1pX3JlZmVycmFsX3BpbG90X2dyYW50cyBWQUxVRVMoPyw/LDIwMDAwMCxVVENfVElNRVNUQU1QKCkpIiktPmV4ZWN1dGUoWydjbHViLXN1YnNjcmlwdGlvbi1jbHViLScuJGlkLCRpZF0pOwogICAgJGRiLT5wcmVwYXJlKCJJTlNFUlQgSU5UTyBudW1pX3JlZmVycmFsX3BpbG90X2dyYW50cyBWQUxVRVMoPyw/LDIwMjcwMCxVVENfVElNRVNUQU1QKCkpIiktPmV4ZWN1dGUoWydnaWZ0LScuJGlkLCRpZF0pOwogICAgJGRiLT5wcmVwYXJlKCJJTlNFUlQgSU5UTyBudW1pX2JvbnVzX2V4cGlyaW5nX2dyYW50cyhncmFudF9rZXksYWNjb3VudF9pZCxhbW91bnRfa29wZWtzLGV4cGlyZXNfYXQsYnVybmVkX2tvcGVrcykgVkFMVUVTKD8sPywyMDI3MDAsREFURV9BREQoVVRDX1RJTUVTVEFNUCgpLElOVEVSVkFMIDE0IERBWSksMCkiKS0+ZXhlY3V0ZShbJ2dpZnQtJy4kaWQsJGlkXSk7Cn0KZnVuY3Rpb24gcmVzZXJ2ZShQRE8gJGRiLHN0cmluZyAkYWNjb3VudCxzdHJpbmcgJG9yZGVyLGludCAkYW1vdW50LHN0cmluZyAkc3RhdHVzPSdwYWlkJyk6IHZvaWQgewogICAgJGRiLT5wcmVwYXJlKCJJTlNFUlQgSU5UTyBudW1pX29yZGVycyBWQUxVRVMoPyw/LCd5ZWFyX2Z1bGwnLDAsJ1JVQicsJ3JlZmVycmFsX2JvbnVzJyw/LFVUQ19USU1FU1RBTVAoKSxVVENfVElNRVNUQU1QKCkpIiktPmV4ZWN1dGUoWyRvcmRlciwkYWNjb3VudCwkc3RhdHVzXSk7CiAgICAkZGItPmJlZ2luVHJhbnNhY3Rpb24oKTsKICAgIG5yUmVzZXJ2ZVJlZGVtcHRpb24oJGRiLCRhY2NvdW50LCRvcmRlciwkYW1vdW50LDAsJGFtb3VudCx0cnVlKTsKICAgIG5yUmVzZXJ2ZVJlZGVtcHRpb24oJGRiLCRhY2NvdW50LCRvcmRlciwkYW1vdW50LDAsJGFtb3VudCx0cnVlKTsKICAgICRkYi0+Y29tbWl0KCk7Cn0KZnVuY3Rpb24gYmFsYW5jZShQRE8gJGRiLHN0cmluZyAkaWQpOiBpbnQge3JldHVybiBuYkJvbnVzU3RhdGUoJGRiLCRpZClbJ2JhbGFuY2Vfa29wZWtzJ107fQpmdW5jdGlvbiBleHBpcmVHaWZ0KFBETyAkZGIsc3RyaW5nICRpZCk6IHZvaWQgeyRkYi0+cHJlcGFyZSgiVVBEQVRFIG51bWlfYm9udXNfZXhwaXJpbmdfZ3JhbnRzIFNFVCBleHBpcmVzX2F0PURBVEVfU1VCKFVUQ19USU1FU1RBTVAoKSxJTlRFUlZBTCAxIFNFQ09ORCkgV0hFUkUgYWNjb3VudF9pZD0/IiktPmV4ZWN1dGUoWyRpZF0pO30KbWFrZUFjY291bnQoJGRiLCdhJyk7CnZlcmlmeShiYWxhbmNlKCRkYiwnYScpPT09NDAyNzAwLCdjb21iaW5lZCBiYWxhbmNlJyk7CnJlc2VydmUoJGRiLCdhJywnb3JkZXItYScsMTAwMDAwLCdwZW5kaW5nJyk7CnZlcmlmeShiYWxhbmNlKCRkYiwnYScpPT09MzAyNzAwLCdwZW5kaW5nIHNwZW50IG9uY2UnKTsKZXhwaXJlR2lmdCgkZGIsJ2EnKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdhJyk9PT0yMDAwMDAsJ29ubHkgdW5zcGVudCBnaWZ0IGV4cGlyZXMnKTsKJGRiLT5leGVjKCJVUERBVEUgbnVtaV9vcmRlcnMgU0VUIHN0YXR1cz0nY2FuY2VsbGVkJyBXSEVSRSBpZD0nb3JkZXItYSciKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdhJyk9PT0yMDAwMDAsJ2NhbmNlbCBhZnRlciBkZWFkbGluZSBjYW5ub3QgcmVzdG9yZSBleHBpcmVkIGdpZnQnKTsKcmVzZXJ2ZSgkZGIsJ2EnLCdvcmRlci1hMicsNTAwMDApOwp2ZXJpZnkoYmFsYW5jZSgkZGIsJ2EnKT09PTE1MDAwMCwnb3JkaW5hcnkgYmFsYW5jZSBzcGVuZGFibGUgYWZ0ZXIgZXhwaXJ5Jyk7Cm1ha2VBY2NvdW50KCRkYiwnYicpOwpyZXNlcnZlKCRkYiwnYicsJ29yZGVyLWInLDI1MDAwMCk7CmV4cGlyZUdpZnQoJGRiLCdiJyk7CnZlcmlmeShiYWxhbmNlKCRkYiwnYicpPT09MTUyNzAwLCdvcmRpbmFyeSBiYWxhbmNlIG9ubHkgc3BlbnQgYWZ0ZXIgZ2lmdCcpOwptYWtlQWNjb3VudCgkZGIsJ2MnKTsKJGRiLT5leGVjKCJVUERBVEUgbnVtaV9lbnRpdGxlbWVudHMgU0VUIGV4cGlyZXNfYXQ9REFURV9TVUIoVVRDX1RJTUVTVEFNUCgpLElOVEVSVkFMIDQgREFZKSBXSEVSRSBpZD0nZW50LWMnIik7CnZlcmlmeShiYWxhbmNlKCRkYiwnYycpPT09MCwnc3Vic2NyaXB0aW9uIGxhcHNlIGJ1cm5zIG5vcm1hbCBiYWxhbmNlIGFmdGVyIGdyYWNlJyk7CiRkYi0+ZXhlYygiSU5TRVJUIElOVE8gbnVtaV9vcmRlcnMgVkFMVUVTKCdyZW5ldy1jJywnYycsJ2NsdWJfbW9udGgnLDk5MDAwLCdSVUInLCdyZWFsX3dhbGxldCcsJ3BhaWQnLFVUQ19USU1FU1RBTVAoKSxVVENfVElNRVNUQU1QKCkpIik7CiRkYi0+ZXhlYygiSU5TRVJUIElOVE8gbnVtaV9lbnRpdGxlbWVudHMgVkFMVUVTKCdlbnQtYzInLCdjJywncmVuZXctYycsJ2NsdWJfbW9udGgnLCdhY3RpdmUnLERBVEVfQUREKFVUQ19USU1FU1RBTVAoKSxJTlRFUlZBTCAzMCBEQVkpKSIpOwokZGItPmV4ZWMoIklOU0VSVCBJTlRPIG51bWlfcmVmZXJyYWxfcGlsb3RfZ3JhbnRzIFZBTFVFUygnY2x1Yi1zdWJzY3JpcHRpb24tcmVuZXctYycsJ2MnLDIwMDAwMCxVVENfVElNRVNUQU1QKCkpIik7CnZlcmlmeShiYWxhbmNlKCRkYiwnYycpPT09MjAwMDAwLCduZXcgb3JkaW5hcnkgYm9udXMgYWZ0ZXIgcmVuZXdhbCcpOwpleHBpcmVHaWZ0KCRkYiwnYycpOwp2ZXJpZnkoYmFsYW5jZSgkZGIsJ2MnKT09PTIwMDAwMCwnZ2lmdCBleHBpcnkgZG9lcyBub3QgYnVybiBvcmRpbmFyeSBib251cyB0d2ljZScpOwptYWtlQWNjb3VudCgkZGIsJ2QnKTsKZXhwaXJlR2lmdCgkZGIsJ2QnKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdkJyk9PT0yMDAwMDAsJ3VudXNlZCBnaWZ0IHJlbW92ZWQgYW5kIG5vcm1hbCByZXRhaW5lZCcpOwptYWtlQWNjb3VudCgkZGIsJ2UnKTsKJGRiLT5leGVjKCJERUxFVEUgRlJPTSBudW1pX2JvbnVzX2V4cGlyaW5nX2dyYW50cyBXSEVSRSBhY2NvdW50X2lkPSdlJyIpOwokZGItPmV4ZWMoIkRFTEVURSBGUk9NIG51bWlfcmVmZXJyYWxfcGlsb3RfZ3JhbnRzIFdIRVJFIGdyYW50X2tleT0nZ2lmdC1lJyIpOwp2ZXJpZnkoYmFsYW5jZSgkZGIsJ2UnKT09PTIwMDAwMCwnYWNjb3VudHMgd2l0aG91dCBwcm9tb3Rpb25hbCBnaWZ0IHVuY2hhbmdlZCcpOwpyZXNlcnZlKCRkYiwnZScsJ29yZGVyLWUnLDUwMDAwKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdlJyk9PT0xNTAwMDAsJ29yZGluYXJ5LW9ubHkgY2hlY2tvdXQgdW5jaGFuZ2VkJyk7Cm1ha2VBY2NvdW50KCRkYiwnZicpOwptYWtlQWNjb3VudCgkZGIsJ2cnKTsKJGRiLT5iZWdpblRyYW5zYWN0aW9uKCk7CiRkYi0+ZXhlYygiVVBEQVRFIG51bWlfb3JkZXJzIFNFVCBhY2NvdW50X2lkPSdnJyBXSEVSRSBhY2NvdW50X2lkPSdmJyIpOwokZGItPmV4ZWMoIlVQREFURSBudW1pX2VudGl0bGVtZW50cyBTRVQgYWNjb3VudF9pZD0nZycgV0hFUkUgYWNjb3VudF9pZD0nZiciKTsKbnJNZXJnZSgkZGIsJ2YnLCdnJyk7CiRkYi0+Y29tbWl0KCk7CnZlcmlmeShiYWxhbmNlKCRkYiwnZycpPT09ODA1NDAwLCdhY2NvdW50IG1lcmdlIHByZXNlcnZlcyBib3RoIGNvbWJpbmVkIGJhbGFuY2VzJyk7CmV4cGlyZUdpZnQoJGRiLCdnJyk7CnZlcmlmeShiYWxhbmNlKCRkYiwnZycpPT09NDAwMDAwLCdtZXJnZWQgZ2lmdHMgZXhwaXJlIHdpdGhvdXQgdG91Y2hpbmcgb3JkaW5hcnkgYmFsYW5jZXMnKTsKZWNobyAiQ09NQklORURfQkFMQU5DRSBGSUZPX0VYUElSWSBDQU5DRUxMQVRJT04gRlVMTF9TUEVORCBMQVBTRV9SRU5FV0FMIEFMTF9PS1xuIjsK'))
-              p=d/'bonus-lifecycle.php';s=p.read_text()
-              s=replace(s,"declare(strict_types=1);","declare(strict_types=1);\nrequire_once __DIR__.'/bonus-expiring.php';")
-              s=replace(s,"            if(!$held){","            if(!\$held){\n                neRecordBurn(\$db,\$account,\$balance,\$now->format('Y-m-d H:i:s'));".replace('\\$','$'))
-              p.write_text(s)
-              p=d/'referral-redemptions.php';s=p.read_text()
-              s=replace(s,"    \$q->execute([\$account]);return \$earned-(int)\$q->fetchColumn();".replace('\\$','$'),"    \$q->execute([\$account]);return \$earned-(int)\$q->fetchColumn()-neExpiredAdjustment(\$db,\$account);".replace('\\$','$'))
-              old="    \$q->execute([\$order,\$account,\$gross,\$cash,\$bonus,(int)\$clubPrice]);".replace('\\$','$')
-              s=replace(s,old,old+"\n    neAllocate(\$db,\$account,\$order,\$bonus);".replace('\\$','$'))
-              old="    foreach(\$balances as \$id=>\$balance){".replace('\\$','$')
-              s=replace(s,old,old+"\n        \$balance-=neExpiredAdjustment(\$db,(string)\$id);".replace('\\$','$'))
-              p.write_text(s)
-              p=d/'referrals.php';s=p.read_text()
-              old="    \$db->prepare('UPDATE numi_referral_codes SET owner_id=? WHERE owner_id=?')->execute([\$to,\$from]);".replace('\\$','$')
-              new="    \$db->prepare('UPDATE numi_bonus_expiring_grants SET account_id=? WHERE account_id=?')->execute([\$to,\$from]);\n".replace('\\$','$')+old
-              s=replace(s,old,new);p.write_text(s)
-              for name in names+['bonus-expiring.php','test.php']:subprocess.run(['php','-l',str(d/name)],check=True)
-              subprocess.run(['php',str(d/'test.php')],check=True)
-              for name in names+['bonus-expiring.php']:
-                  (pathlib.Path('account-service/private')/name).write_bytes((d/name).read_bytes())
-          PY
-      - name: Prepare bonus metadata and verify four eligible accounts
-        env:
-          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
-          FTP_USER: ${{ secrets.REG_FTP_USER }}
-          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
-        run: |
-          python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,secrets,hashlib,time,json,urllib.request
-          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
-          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
-          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
-          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
-          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
-          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
-          name='numi-bonus-prepare-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
-          php="""<?php
-          declare(strict_types=1);
-          header('Cache-Control: no-store');header('Content-Type: application/json');
-          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
-          register_shutdown_function(static function(){@unlink(__FILE__);});
-          try{
-            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
-            $db=naDB();
-            $base=" FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB' AND o.amount_kopeks=99000 AND o.provider IN ('real_wallet','real_subscription')";
-            $count=(int)$db->query('SELECT COUNT(DISTINCT e.account_id)'.$base)->fetchColumn();
-            if($count!==4){echo json_encode(['ok'=>false,'error'=>'RECIPIENT_COUNT_CHANGED','count'=>$count]);exit;}
-            $db->exec("CREATE TABLE IF NOT EXISTS numi_bonus_expiring_grants (grant_key VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, account_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, amount_kopeks BIGINT UNSIGNED NOT NULL, expires_at DATETIME NOT NULL, burned_kopeks BIGINT UNSIGNED NOT NULL DEFAULT 0, KEY ix_expiring_account(account_id,expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            $db->exec("CREATE TABLE IF NOT EXISTS numi_bonus_expiring_allocations (grant_key VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, bonus_kopeks BIGINT UNSIGNED NOT NULL, PRIMARY KEY(grant_key,order_id), KEY ix_expiring_order(order_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            $db->exec("CREATE TABLE IF NOT EXISTS numi_bonus_expiring_campaigns (campaign_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, recipient_count INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            $expected=['numi_bonus_expiring_grants'=>['grant_key','account_id','amount_kopeks','expires_at','burned_kopeks'],
-                       'numi_bonus_expiring_allocations'=>['grant_key','order_id','bonus_kopeks'],
-                       'numi_bonus_expiring_campaigns'=>['campaign_key','recipient_count','created_at']];
-            $check=$db->prepare("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION");
-            foreach($expected as $table=>$columns){$check->execute([$table]);if($check->fetchAll(PDO::FETCH_COLUMN)!==$columns)throw new RuntimeException('SCHEMA_MISMATCH');}
-            echo json_encode(['ok'=>true,'active_990'=>$count]);
-          }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'error'=>'PREPARE_FAILED']);}
-          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
-          try:
-              f.storbinary('STOR '+remote,io.BytesIO(php))
-              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
-              with urllib.request.urlopen(req,timeout=35) as res:data=json.loads(res.read(4000))
-              print('PREPARE_RESULT',json.dumps(data,sort_keys=True),flush=True)
-              assert data.get('ok') is True
-          finally:
-              try:f.delete(remote)
-              except ftplib.error_perm as e:
-                  if not str(e).startswith('550'):raise
-              f.quit()
-          PY
-      - name: Publish only bonus accounting files
-        env:
-          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
-          FTP_USER: ${{ secrets.REG_FTP_USER }}
-          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,subprocess
-          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
-          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
-          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
-          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
-          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          home=f.pwd().rstrip('/');root=home+'/private/numi-account-20261031/'
-          names=['referrals.php','bonus-lifecycle.php','referral-redemptions.php']
-          local=pathlib.Path('account-service/private')
-          def read(p):
-              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
-          def put(p,data):
-              f.storbinary('STOR '+p,io.BytesIO(data));assert read(p)==data
-          originals={}
-          for name in names:
-              actual=read(root+name)
-              expected=subprocess.check_output(['git','show','HEAD:account-service/private/'+name])
-              assert actual==expected,'LIVE_SOURCE_CHANGED '+name
-              originals[name]=actual
-          try:read(root+'bonus-expiring.php')
-          except ftplib.error_perm as e:
-              assert str(e).startswith('550')
-          else:raise RuntimeError('EXPIRING_HELPER_ALREADY_EXISTS')
-          updates={name:(local/name).read_bytes() for name in names+['bonus-expiring.php']}
-          backup=root+'bonus-expiring-backup-'+os.environ['RUN_ID'];f.mkd(backup)
-          staged={};promoted=[]
-          try:
-              for name in names:put(backup+'/'+name,originals[name])
-              for name,data in updates.items():
-                  staged[name]=root+name+'.stage-'+os.environ['RUN_ID'];put(staged[name],data)
-              for name in names:assert read(root+name)==originals[name],'CONCURRENT_EDIT '+name
-              for name in ['bonus-expiring.php','referrals.php','bonus-lifecycle.php','referral-redemptions.php']:
-                  f.rename(staged[name],root+name);promoted.append(name)
-                  assert read(root+name)==updates[name],'READBACK_FAILED '+name
-              print('BONUS_ACCOUNTING_PUBLISHED',flush=True)
-          except BaseException:
-              for name in reversed(promoted):
-                  if name=='bonus-expiring.php':f.delete(root+name)
-                  else:
-                      restore=root+name+'.restore-'+os.environ['RUN_ID']
-                      put(restore,originals[name]);f.rename(restore,root+name)
-              raise
-          finally:f.quit()
-          PY
-      - name: Sync accounting source to GitHub
-        run: |
-          git config user.name numi-live-source-sync
-          git config user.email actions@users.noreply.github.com
-          git add -- account-service/private/bonus-expiring.php account-service/private/bonus-lifecycle.php account-service/private/referral-redemptions.php account-service/private/referrals.php
-          if git diff --cached --quiet; then echo ALREADY_SYNCED; else
-            git commit -m 'Sync expiring bonus accounting [skip ci]'
-            git push origin HEAD:main
-            echo GITHUB_SYNCED
-          fi
-      - name: Credit four premium accounts once
+      - name: Credit active Club 490 accounts once
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
@@ -213,13 +43,16 @@ jobs:
             require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
             require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
             $db=naDB();$db->beginTransaction();
-            $campaign='newyear-2027-premium-v1';
+            $campaign='newyear-2027-club490-v1';
             $existing=$db->prepare('SELECT recipient_count FROM numi_bonus_expiring_campaigns WHERE campaign_key=? FOR UPDATE');
             $existing->execute([$campaign]);$prior=$existing->fetchColumn();
             if($prior!==false){$db->commit();echo json_encode(['ok'=>true,'status'=>'already_granted','count'=>(int)$prior]);exit;}
-            $base=" FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB' AND o.amount_kopeks=99000 AND o.provider IN ('real_wallet','real_subscription')";
+            $base=" FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB' AND o.amount_kopeks=49000 AND o.provider IN ('real_wallet','real_subscription')";
             $accounts=$db->query('SELECT DISTINCT e.account_id'.$base.' ORDER BY e.account_id')->fetchAll(PDO::FETCH_COLUMN);
-            if(count($accounts)!==4){$db->rollBack();echo json_encode(['ok'=>false,'error'=>'RECIPIENT_COUNT_CHANGED','count'=>count($accounts)]);exit;}
+            if(count($accounts)===0){$db->rollBack();echo json_encode(['ok'=>true,'status'=>'no_recipients','count'=>0]);exit;}
+            $premiumBase=str_replace('o.amount_kopeks=49000','o.amount_kopeks=99000',$base);
+            $premium=$db->query('SELECT DISTINCT e.account_id'.$premiumBase)->fetchAll(PDO::FETCH_COLUMN);
+            if(count(array_intersect($accounts,$premium))>0){$db->rollBack();echo json_encode(['ok'=>false,'error'=>'TARIFF_OVERLAP']);exit;}
             foreach($accounts as $account){
               $lock=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');$lock->execute([$account]);
               if(!$lock->fetchColumn())throw new RuntimeException('ACCOUNT_NOT_FOUND');
@@ -231,15 +64,15 @@ jobs:
             foreach($accounts as $account){
               $before=nbBonusState($db,(string)$account);
               if(!$before['active'])throw new RuntimeException('SUBSCRIPTION_CHANGED');
-              $key='newyear-2027-premium-'.(string)$account;
+              $key='newyear-2027-club490-'.(string)$account;
               $check=$db->prepare('SELECT 1 FROM numi_referral_pilot_grants WHERE grant_key=?');
               $check->execute([$key]);if($check->fetchColumn())throw new RuntimeException('GRANT_ALREADY_EXISTS');
-              $db->prepare('INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at) VALUES(?,?,202700,UTC_TIMESTAMP())')->execute([$key,$account]);
-              $db->prepare("INSERT INTO numi_bonus_expiring_grants(grant_key,account_id,amount_kopeks,expires_at,burned_kopeks) VALUES(?,?,202700,'2027-01-14 20:00:00',0)")->execute([$key,$account]);
+              $db->prepare('INSERT INTO numi_referral_pilot_grants(grant_key,account_id,bonus_kopeks,created_at) VALUES(?,?,49000,UTC_TIMESTAMP())')->execute([$key,$account]);
+              $db->prepare("INSERT INTO numi_bonus_expiring_grants(grant_key,account_id,amount_kopeks,expires_at,burned_kopeks) VALUES(?,?,49000,'2027-01-14 20:00:00',0)")->execute([$key,$account]);
               $after=nbBonusState($db,(string)$account);
-              if($after['balance_kopeks']!==$before['balance_kopeks']+202700)throw new RuntimeException('BALANCE_CHECK_FAILED');
+              if($after['balance_kopeks']!==$before['balance_kopeks']+49000)throw new RuntimeException('BALANCE_CHECK_FAILED');
             }
-            $db->commit();echo json_encode(['ok'=>true,'status'=>'granted','count'=>count($accounts),'each'=>2027,'expiry_utc'=>'2027-01-14 20:00:00']);
+            $db->commit();echo json_encode(['ok'=>true,'status'=>'granted','count'=>count($accounts),'each'=>490,'expiry_utc'=>'2027-01-14 20:00:00']);
           }catch(Throwable $e){
             if(isset($db)&&$db->inTransaction())$db->rollBack();
             http_response_code(500);echo json_encode(['ok'=>false,'error'=>'GRANT_FAILED']);
@@ -250,7 +83,7 @@ jobs:
               req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
               with urllib.request.urlopen(req,timeout=45) as res:data=json.loads(res.read(4000))
               print('NEW_YEAR_GIFT_RESULT',json.dumps(data,sort_keys=True),flush=True)
-              assert data.get('ok') is True and data.get('count')==4
+              assert data.get('ok') is True and isinstance(data.get('count'),int)
           finally:
               try:f.delete(remote)
               except ftplib.error_perm as e:
