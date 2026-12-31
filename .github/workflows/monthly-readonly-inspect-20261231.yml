@@ -1,4 +1,4 @@
-name: Check site loading without changes
+name: Diagnose Telegram loading without changing data
 on:
   push:
     branches: [main]
@@ -6,31 +6,82 @@ on:
 permissions:
   contents: read
 jobs:
-  check:
+  diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Check public website and account health
+      - name: Check page scripts and bonus backend
+        env:
+          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import urllib.request,urllib.error,json
+          import urllib.request,urllib.error,subprocess,json,html.parser,ftplib,ssl,socket,os,re,io,secrets,hashlib,time
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          checks=[('home','/','GET',None),('app','/app.js','GET',None),('account_js','/account-browser.js','GET',None),('telegram_sdk','/assets/telegram-web-app-20261102.js','GET',None),('monthly','/monthly-report/','GET',None),('account_health','/api/numi-account.php','POST',{'action':'health'}),('anonymous_bonus','/api/numi-account.php','POST',{'action':'bonus_status'})]
-          for label,path,method,payload in checks:
-              headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'}
-              data=None
-              if payload is not None:data=json.dumps(payload).encode();headers['Content-Type']='application/json';headers['Origin']=base
-              req=urllib.request.Request(base+path,data=data,headers=headers,method=method)
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'})
+              with urllib.request.urlopen(req,timeout=20) as res:return res.read()
+          for path in ['/app.js','/auth-profile.js','/account-browser.js','/bonus-ui.js','/wallet-client.js','/service-worker.js']:
               try:
-                  with urllib.request.urlopen(req,timeout=18) as res:
-                      raw=res.read(2048);info={'status':res.status,'bytes_sample':len(raw)}
-              except urllib.error.HTTPError as e:
-                  raw=e.read(2048);info={'status':e.code}
-              except Exception as e:
-                  print('LIVE_CHECK',label,json.dumps({'error':type(e).__name__}));continue
-              if label in ('account_health','anonymous_bonus'):
-                  try:
-                      body=json.loads(raw);info.update({k:body.get(k) for k in ('ok','error','database') if k in body})
-                  except Exception:info['response']='not_json'
-              print('LIVE_CHECK',label,json.dumps(info,sort_keys=True),flush=True)
+                  data=get(path)
+                  p=subprocess.run(['node','--input-type=module','--check'],input=data,capture_output=True)
+                  print('LIVE_JS',path,'OK' if p.returncode==0 else 'SYNTAX_ERROR',flush=True)
+              except Exception as e:print('LIVE_JS',path,'FETCH_ERROR',type(e).__name__,flush=True)
+          class Scripts(html.parser.HTMLParser):
+              def __init__(self):super().__init__();self.reading=False;self.parts=[];self.current=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag!='script':return
+                  a=dict(attrs);self.reading='src' not in a and a.get('type','').lower() in ('','text/javascript','application/javascript','module')
+                  self.current=[]
+              def handle_data(self,data):
+                  if self.reading:self.current.append(data)
+              def handle_endtag(self,tag):
+                  if tag=='script' and self.reading:self.parts.append(''.join(self.current));self.reading=False
+          p=Scripts();p.feed(get('/').decode('utf-8'));invalid=[]
+          for i,script in enumerate(p.parts):
+              q=subprocess.run(['node','--input-type=module','--check'],input=script.encode(),capture_output=True)
+              if q.returncode:invalid.append(i+1)
+          print('INLINE_SCRIPTS',len(p.parts),'INVALID',invalid,flush=True)
+          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
+          name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');header('Content-Type: application/json');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
+          register_shutdown_function(static function(){@unlink(__FILE__);});
+          try{
+            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+            require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
+            $db=naDB();$db->beginTransaction();
+            $q=$db->query("SELECT account_id FROM numi_bonus_expiring_grants WHERE grant_key LIKE 'newyear-2027-everyone-%' ORDER BY grant_key LIMIT 1");
+            $a=$q->fetchColumn();
+            $q=$db->query("SELECT account_id FROM numi_bonus_expiring_grants WHERE grant_key LIKE 'newyear-2027-premium-%' ORDER BY grant_key LIMIT 1");
+            $b=$q->fetchColumn();$checks=[];
+            foreach([$a,$b] as $id){if(!$id){$checks[]=false;continue;}$state=nbBonusState($db,(string)$id);$checks[]=is_array($state)&&isset($state['balance_kopeks'],$state['available_kopeks']);}
+            $db->rollBack();echo json_encode(['ok'=>true,'bonus_checks'=>$checks,'rolled_back'=>true]);
+          }catch(Throwable $e){
+            if(isset($db)&&$db->inTransaction())$db->rollBack();
+            http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>str_contains($e->getMessage(),'doesn\'t exist')?'missing_table':'backend_error']);
+          }
+          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
+          try:
+              f.storbinary('STOR '+remote,io.BytesIO(php))
+              req=urllib.request.Request(base+'/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
+              try:
+                  with urllib.request.urlopen(req,timeout=35) as res:data=json.loads(res.read(4000))
+              except urllib.error.HTTPError as ex:data=json.loads(ex.read(4000))
+              print('BONUS_BACKEND_DIAGNOSTIC',json.dumps(data,sort_keys=True),flush=True)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              f.quit()
           PY
