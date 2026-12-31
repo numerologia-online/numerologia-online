@@ -46,5 +46,9 @@ jobs:
                   print(p.name,'MATCH' if live==p.read_bytes() else 'DIFFERENT')
               except ftplib.error_perm:
                   print(p.name,'NOT_FOUND_OR_INACCESSIBLE')
+          api=read(root+'api/numi-monthly-magazine.php').decode('utf-8')
+          for i,line in enumerate(api.splitlines(),1):
+              if re.search(r'personalYear|personalMonth|cycleYear|99000|not_yet_available|2027-01-01|birth_date|provider IN|numi_monthly_magazine_claims',line,re.I):
+                  print('LIVE_API',i,line.strip()[:250])
           ftp.quit()
           PY
