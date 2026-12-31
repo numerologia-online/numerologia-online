@@ -1223,7 +1223,7 @@ document.addEventListener("DOMContentLoaded",()=>{
 (()=>{
   const card=document.getElementById('monthly-magazine-entry');
   if(!card)return;
-  card.addEventListener('click',()=>{if(!card.disabled)window.location.assign('/monthly-magazine/');});
+  card.addEventListener('click',()=>{if(!card.disabled)window.location.assign('/monthly-report/');});
   let serial=0;
   async function checkOwner(){
     const n=++serial;
@@ -1234,9 +1234,16 @@ document.addEventListener("DOMContentLoaded",()=>{
       const data=response.ok?await response.json():null;
       if(n!==serial)return;
       const owner=!!(response.ok&&data&&data.ok&&data.owner===true);
-      card.hidden=!owner;
-      card.disabled=!owner;
-      card.style.setProperty('display',owner?'flex':'none','important');
+      let visible=owner;
+      if(!visible){
+        const r=await fetch('/api/numi-monthly-magazine.php',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+        const status=r.ok?await r.json():null;
+        visible=!!(status&&status.ok&&['birth_required','ready_to_open','open'].includes(status.state));
+      }
+      if(n!==serial)return;
+      card.hidden=!visible;
+      card.disabled=!visible;
+      card.style.setProperty('display',visible?'flex':'none','important');
     }catch(_){
       if(n!==serial)return;
       card.hidden=true;
