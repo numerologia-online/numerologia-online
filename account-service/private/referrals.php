@@ -62,6 +62,7 @@ function nrMerge(PDO $db,string $from,string $to): void {
         $db->prepare('INSERT INTO numi_bonus_burn_totals(account_id,burned_kopeks) VALUES(?,?) ON DUPLICATE KEY UPDATE burned_kopeks=burned_kopeks+VALUES(burned_kopeks)')->execute([$to,$burnAmount]);
         $db->prepare('DELETE FROM numi_bonus_burn_totals WHERE account_id=?')->execute([$from]);
     }
+    $db->prepare('UPDATE numi_bonus_expiring_grants SET account_id=? WHERE account_id=?')->execute([$to,$from]);
     $db->prepare('UPDATE numi_referral_codes SET owner_id=? WHERE owner_id=?')->execute([$to,$from]);
     $db->prepare('UPDATE numi_referral_pilot_grants SET account_id=? WHERE account_id=?')->execute([$to,$from]);
     $db->prepare('UPDATE numi_referral_redemptions SET account_id=? WHERE account_id=?')->execute([$to,$from]);

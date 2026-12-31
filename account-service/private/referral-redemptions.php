@@ -64,7 +64,7 @@ function nrRawRedemptionBalance(PDO $db,string $account): int {
     $q=$db->prepare("SELECT COALESCE(SUM(d.bonus_kopeks),0)
         FROM numi_referral_redemptions d JOIN numi_orders o ON o.id=d.order_id AND o.account_id=d.account_id
         WHERE d.account_id=? AND o.status IN ('pending','paid')");
-    $q->execute([$account]);return $earned-(int)$q->fetchColumn();
+    $q->execute([$account]);return $earned-(int)$q->fetchColumn()-neExpiredAdjustment($db,$account);
 }
 
 function nrRedemptionBalance(PDO $db,string $account): int {
@@ -102,6 +102,7 @@ function nrReserveRedemption(PDO $db,string $account,string $order,int $gross,in
         throw new RuntimeException('REF_INSUFFICIENT_BONUS_BALANCE');
     $q=$db->prepare('INSERT INTO numi_referral_redemptions(order_id,account_id,gross_kopeks,cash_kopeks,bonus_kopeks,club_price,created_at) VALUES(?,?,?,?,?,?,UTC_TIMESTAMP())');
     $q->execute([$order,$account,$gross,$cash,$bonus,(int)$clubPrice]);
+    neAllocate($db,$account,$order,$bonus);
     return ['already_reserved'=>false,'gross_kopeks'=>$gross,'cash_kopeks'=>$cash,'bonus_kopeks'=>$bonus];
 }
 
@@ -166,6 +167,7 @@ function nrBonusSnapshot(PDO $db): array {
     }
     $positive=0;$deficit=0;$suspended=0;
     foreach($balances as $id=>$balance){
+        $balance-=neExpiredAdjustment($db,(string)$id);
         if($balance<0){$deficit-=$balance;continue;}
         if(nrQualified($db,(string)$id))$positive+=$balance;else $suspended+=$balance;
     }

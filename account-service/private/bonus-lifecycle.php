@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/bonus-expiring.php';
 /** All timestamps are UTC. The burn total is permanent, including after renewal. */
 function nbBonusWindow(?string $expiry, ?string $firstCredit, DateTimeImmutable $now): array {
     $tz=new DateTimeZone('UTC');
@@ -74,6 +75,7 @@ function nbBonusState(PDO $db,string $account,?string $at=null,?string $settling
             }
             if($held && $settlingOrder!==null)throw new RuntimeException('BONUS_PAYMENT_RECONCILIATION_REQUIRED');
             if(!$held){
+                neRecordBurn($db,$account,$balance,$now->format('Y-m-d H:i:s'));
                 $db->prepare("INSERT INTO numi_bonus_burn_totals(account_id,burned_kopeks)
                     VALUES(?,?) ON DUPLICATE KEY UPDATE burned_kopeks=VALUES(burned_kopeks)")
                     ->execute([$account,$burned+$balance]);
