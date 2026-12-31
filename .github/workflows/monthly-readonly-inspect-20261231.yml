@@ -1,80 +1,60 @@
-name: Inspect monthly report deployment
+name: Align January monthly sources from live site
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
-  workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
 jobs:
-  inspect:
+  sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Read monthly files without changing site
+      - name: Fetch and validate exactly three live monthly files
         env:
-          REG_FTP_HOST: ${{ secrets.REG_FTP_HOST }}
-          REG_FTP_USER: ${{ secrets.REG_FTP_USER }}
-          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,hashlib
-          host=os.environ['REG_FTP_HOST'].strip()
+          import ftplib,ssl,socket,os,re,io,pathlib,hashlib,subprocess
+          host=os.environ['FTP_HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
-          ftp.connect(ptr,21);ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD']);ftp.prot_p()
-          home=ftp.pwd().rstrip('/')
-          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
-          private=home+'/private/numi-account-20261031/'
-          def read(path):
-              b=io.BytesIO();ftp.retrbinary('RETR '+path,b.write);return b.getvalue()
-          for local,remote in [
-              ('account-service/public/numi-monthly-magazine.php',root+'api/numi-monthly-magazine.php'),
-              ('monthly-report/report.js',root+'monthly-report/report.js'),
-              ('monthly-report/index.html',root+'monthly-report/index.html')]:
-              try:
-                  live=read(remote)
-                  print(local, 'MATCH' if live==pathlib.Path(local).read_bytes() else 'DIFFERENT', 'sha256',hashlib.sha256(live).hexdigest())
-              except ftplib.error_perm:
-                  print(local,'NOT_FOUND_OR_INACCESSIBLE')
-          for p in sorted(pathlib.Path('data/monthly-magazine').glob('2027-01-?-?.json')):
-              try:
-                  live=read(private+'monthly-magazine/'+p.name)
-                  print(p.name,'MATCH' if live==p.read_bytes() else 'DIFFERENT')
-              except ftplib.error_perm:
-                  print(p.name,'NOT_FOUND_OR_INACCESSIBLE')
-          api=read(root+'api/numi-monthly-magazine.php').decode('utf-8')
-          for i,line in enumerate(api.splitlines(),1):
-              if 8 <= i <= 36 or 75 <= i <= 102:
-                  print('LIVE_API',i,line.strip()[:250])
-          import subprocess,tempfile
-          with tempfile.TemporaryDirectory() as tmp:
-              source=pathlib.Path(tmp)/'live.php'
-              source.write_text(api,encoding='utf-8')
-              check=subprocess.run(['php','-l',str(source)],capture_output=True,text=True)
-              print('LIVE_PHP_SYNTAX', 'PASS' if check.returncode==0 else 'FAIL')
-              start=api.index('function numiMonthlyLink(')
-              end=api.index('\n}',start)+2
-              fn=api[start:end]
-              test=pathlib.Path(tmp)/'test.php'
-              test.write_text('<?php\n'+fn+'''
-          $cases=[
-            ['1986-09-09',[1,2]],
-            ['1986-01-01',[4,5]],
-            ['1986-01-16',[1,2]],
-            ['1986-01-31',[7,8]]
-          ];
-          foreach($cases as [$birth,$expected]){
-            $actual=numiMonthlyLink($birth,2027,1);
-            echo "CASE $birth ".json_encode($actual).PHP_EOL;
-          }
-          ''',encoding='utf-8')
-              result=subprocess.run(['php',str(test)],capture_output=True,text=True)
-              print('LIVE_CYCLE_TEST_RETURN',result.returncode)
-              print(result.stdout)
-              if result.returncode: print(result.stderr)
-          ftp.quit()
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          files=[
+            ('api/numi-monthly-magazine.php','account-service/public/numi-monthly-magazine.php','8a63cb922cb01077afe221d4282663ebca727fda178878d9c631d975c3cc9585'),
+            ('monthly-report/report.js','monthly-report/report.js','74d5285530b3753643356d73c6fb211b611c4b1885aee6dffa7fb3d91a622402'),
+            ('monthly-report/index.html','monthly-report/index.html','22bf7606e3670b290c1214928c9eda7823b34a436359ae33af63eed7f7d08cc5')]
+          for remote,local,expected in files:
+              b=io.BytesIO();f.retrbinary('RETR '+root+remote,b.write);data=b.getvalue()
+              assert 0<len(data)<2000000
+              assert hashlib.sha256(data).hexdigest()==expected,'LIVE_CHANGED_SINCE_INSPECTION'
+              assert not re.search(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|(?:sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})',data),'SENSITIVE_CONTENT_BLOCKED'
+              target=pathlib.Path(local)
+              assert target.is_file() and not target.is_symlink()
+              target.write_bytes(data)
+              print('SYNC_READY',local,'sha256',expected)
+          f.quit()
+          subprocess.run(['php','-l',files[0][1]],check=True)
+          subprocess.run(['node','--check',files[1][1]],check=True)
           PY
+      - name: Commit only monthly sources without publishing
+        run: |
+          git config user.name numi-live-source-sync
+          git config user.email actions@users.noreply.github.com
+          git add -- account-service/public/numi-monthly-magazine.php monthly-report/report.js monthly-report/index.html
+          if git diff --cached --quiet; then
+            echo ALREADY_MATCHES
+          else
+            git commit -m 'Sync live January monthly report [skip ci]'
+            git push origin HEAD:main
+            echo MONTHLY_LIVE_SOURCES_SYNCED
+          fi
