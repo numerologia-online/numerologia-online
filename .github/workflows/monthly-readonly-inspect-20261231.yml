@@ -1,81 +1,69 @@
-name: Count current subscribers and accounts
+name: Verify time-limited bonuses with synthetic data
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
   contents: read
-concurrency:
-  group: reg-ru-manual-publication
-  cancel-in-progress: false
 jobs:
-  counts:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: numi_holiday_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
-      - name: Read aggregate counts only
+      - uses: actions/checkout@v4
+      - name: Compare live accounting and test with synthetic data
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          NUMI_TEST_MYSQL_DSN: "mysql:host=127.0.0.1;port=3306;dbname=numi_holiday_test;charset=utf8mb4"
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,secrets,hashlib,time,json,urllib.request,urllib.error
-          host=os.environ['FTP_HOST'].strip()
-          socket.inet_aton(host)
+          import ftplib,ssl,socket,os,re,io,pathlib,subprocess,base64,tempfile
+          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
           f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
-          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
-          name='numi-aggregate-'+secrets.token_hex(16)+'.php'
-          remote=root+'api/'+name
-          expires=int(time.time())+180
-          php="""<?php
-          declare(strict_types=1);
-          header('Cache-Control: no-store');
-          header('Content-Type: application/json; charset=utf-8');
-          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){
-            http_response_code(404);exit;
-          }
-          try {
-            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
-            $db=naDB();
-            $db->exec('SET TRANSACTION READ ONLY');
-            $db->beginTransaction();
-            $counts=['registered_accounts'=>(int)$db->query('SELECT COUNT(*) FROM numi_accounts')->fetchColumn()];
-            $base=" FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB' AND o.provider IN ('real_wallet','real_subscription')";
-            foreach([49000,99000,2900] as $price){
-              $q=$db->prepare('SELECT COUNT(DISTINCT e.account_id)'.$base.' AND o.amount_kopeks=?');
-              $q->execute([$price]);$counts['active_'.$price]=(int)$q->fetchColumn();
-            }
-            $q=$db->query("SELECT COUNT(*) FROM (SELECT e.account_id,COUNT(DISTINCT o.amount_kopeks) n".$base." AND o.amount_kopeks IN (49000,99000) GROUP BY e.account_id HAVING n>1) overlap_accounts");
-            $counts['overlap_490_990']=(int)$q->fetchColumn();
-            $db->rollBack();
-            echo json_encode(['ok'=>true,'counts'=>$counts]);
-          } catch(Throwable $e) {
-            if(isset($db)&&$db->inTransaction())$db->rollBack();
-            http_response_code(500);echo json_encode(['ok'=>false,'error'=>'COUNT_UNAVAILABLE']);
-          } finally { @unlink(__FILE__); }
-          """.replace('__EXPIRY__',str(expires)).replace('__HASH__',digest).encode()
-          try:
-              f.storbinary('STOR '+remote,io.BytesIO(php))
-              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+name,
-                  headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
-              with urllib.request.urlopen(req,timeout=35) as res:
-                  data=json.loads(res.read(4000))
-              assert data.get('ok') is True
-              print('AGGREGATE_COUNTS',json.dumps(data['counts'],sort_keys=True),flush=True)
-          finally:
-              try:f.delete(remote)
-              except ftplib.error_perm as e:
-                  if not str(e).startswith('550'):raise
-              try:
-                  f.size(remote)
-              except ftplib.error_perm as e:
-                  if not str(e).startswith('550'):raise
-              else:raise RuntimeError('TEMPORARY_AUDIT_FILE_NOT_REMOVED')
-              f.quit()
+          root=f.pwd().rstrip('/')+'/private/numi-account-20261031/'
+          names=['bonus-lifecycle.php','referral-redemptions.php','referrals.php']
+          for name in names:
+              b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write)
+              assert b.getvalue()==(pathlib.Path('account-service/private')/name).read_bytes(),'LIVE_SOURCE_DIFFERS '+name
+          f.quit()
+          def replace(s,old,new):
+              assert s.count(old)==1,'SOURCE_MISMATCH '+old[:60]
+              return s.replace(old,new,1)
+          with tempfile.TemporaryDirectory() as td:
+              d=pathlib.Path(td)
+              for name in names+['club-plans.php']: (d/name).write_bytes((pathlib.Path('account-service/private')/name).read_bytes())
+              (d/'bonus-expiring.php').write_bytes(base64.b64decode('PD9waHAKZGVjbGFyZShzdHJpY3RfdHlwZXM9MSk7CgovKiogVGltZS1saW1pdGVkIGdyYW50cyBhcmUgaW5jbHVkZWQgaW4gdGhlIHVzdWFsIGJvbnVzIGJhbGFuY2UuIEV2ZXJ5CiAqIHJlZGVtcHRpb24gY29uc3VtZXMgdGhlIGVhcmxpZXN0LWV4cGlyaW5nIGFjdGl2ZSBncmFudCBmaXJzdC4gVGhlIGV4cGlyZWQKICogdW51c2VkIGFtb3VudCBpcyBleGNsdWRlZCwgd2hpbGUgc3BlbnQgYW5kIGxpZmVjeWNsZS1idXJuZWQgYW1vdW50cyByZW1haW4KICogaW4gdGhlIGxlZGdlciBzbyBvcmRpbmFyeSBib251c2VzIGNhbm5vdCBiZSBkZWR1Y3RlZCB0d2ljZS4gKi8KZnVuY3Rpb24gbmVVc2VkKFBETyAkZGIsc3RyaW5nICRrZXkpOiBpbnQgewogICAgJHE9JGRiLT5wcmVwYXJlKCJTRUxFQ1QgQ09BTEVTQ0UoU1VNKGEuYm9udXNfa29wZWtzKSwwKQogICAgICBGUk9NIG51bWlfYm9udXNfZXhwaXJpbmdfYWxsb2NhdGlvbnMgYQogICAgICBKT0lOIG51bWlfb3JkZXJzIG8gT04gby5pZD1hLm9yZGVyX2lkCiAgICAgIFdIRVJFIGEuZ3JhbnRfa2V5PT8gQU5EIG8uc3RhdHVzIElOICgncGVuZGluZycsJ3BhaWQnKSIpOwogICAgJHEtPmV4ZWN1dGUoWyRrZXldKTtyZXR1cm4gKGludCkkcS0+ZmV0Y2hDb2x1bW4oKTsKfQpmdW5jdGlvbiBuZUFjdGl2ZShQRE8gJGRiLHN0cmluZyAkYWNjb3VudCxzdHJpbmcgJGF0KTogYXJyYXkgewogICAgaWYoISRkYi0+aW5UcmFuc2FjdGlvbigpKXRocm93IG5ldyBSdW50aW1lRXhjZXB0aW9uKCdFWFBJUklOR19CT05VU19UUkFOU0FDVElPTl9SRVFVSVJFRCcpOwogICAgJHE9JGRiLT5wcmVwYXJlKCdTRUxFQ1QgZ3JhbnRfa2V5LGFtb3VudF9rb3Bla3MsYnVybmVkX2tvcGVrcyBGUk9NIG51bWlfYm9udXNfZXhwaXJpbmdfZ3JhbnRzIFdIRVJFIGFjY291bnRfaWQ9PyBBTkQgZXhwaXJlc19hdD4/IE9SREVSIEJZIGV4cGlyZXNfYXQsZ3JhbnRfa2V5IEZPUiBVUERBVEUnKTsKICAgICRxLT5leGVjdXRlKFskYWNjb3VudCwkYXRdKTtyZXR1cm4gJHEtPmZldGNoQWxsKFBETzo6RkVUQ0hfQVNTT0MpOwp9CmZ1bmN0aW9uIG5lQWxsb2NhdGUoUERPICRkYixzdHJpbmcgJGFjY291bnQsc3RyaW5nICRvcmRlcixpbnQgJGJvbnVzKTogdm9pZCB7CiAgICBpZighJGRiLT5pblRyYW5zYWN0aW9uKCkpdGhyb3cgbmV3IFJ1bnRpbWVFeGNlcHRpb24oJ0VYUElSSU5HX0JPTlVTX1RSQU5TQUNUSU9OX1JFUVVJUkVEJyk7CiAgICAkbm93PShuZXcgRGF0ZVRpbWVJbW11dGFibGUoJ25vdycsbmV3IERhdGVUaW1lWm9uZSgnVVRDJykpKS0+Zm9ybWF0KCdZLW0tZCBIOmk6cycpOwogICAgZm9yZWFjaChuZUFjdGl2ZSgkZGIsJGFjY291bnQsJG5vdykgYXMgJGdyYW50KXsKICAgICAgICAkbGVmdD1tYXgoMCwoaW50KSRncmFudFsnYW1vdW50X2tvcGVrcyddLShpbnQpJGdyYW50WydidXJuZWRfa29wZWtzJ10tbmVVc2VkKCRkYiwoc3RyaW5nKSRncmFudFsnZ3JhbnRfa2V5J10pKTsKICAgICAgICAkdGFrZT1taW4oJGxlZnQsJGJvbnVzKTsKICAgICAgICBpZigkdGFrZT4wKXsKICAgICAgICAgICAgJHE9JGRiLT5wcmVwYXJlKCdJTlNFUlQgSU5UTyBudW1pX2JvbnVzX2V4cGlyaW5nX2FsbG9jYXRpb25zKGdyYW50X2tleSxvcmRlcl9pZCxib251c19rb3Bla3MpIFZBTFVFUyg/LD8sPyknKTsKICAgICAgICAgICAgJHEtPmV4ZWN1dGUoWyhzdHJpbmcpJGdyYW50WydncmFudF9rZXknXSwkb3JkZXIsJHRha2VdKTskYm9udXMtPSR0YWtlOwogICAgICAgIH0KICAgICAgICBpZigkYm9udXM8PTApYnJlYWs7CiAgICB9Cn0KZnVuY3Rpb24gbmVSZWNvcmRCdXJuKFBETyAkZGIsc3RyaW5nICRhY2NvdW50LGludCAkYW1vdW50LHN0cmluZyAkYXQpOiB2b2lkIHsKICAgIGlmKCEkZGItPmluVHJhbnNhY3Rpb24oKSl0aHJvdyBuZXcgUnVudGltZUV4Y2VwdGlvbignRVhQSVJJTkdfQk9OVVNfVFJBTlNBQ1RJT05fUkVRVUlSRUQnKTsKICAgIGZvcmVhY2gobmVBY3RpdmUoJGRiLCRhY2NvdW50LCRhdCkgYXMgJGdyYW50KXsKICAgICAgICAkbGVmdD1tYXgoMCwoaW50KSRncmFudFsnYW1vdW50X2tvcGVrcyddLShpbnQpJGdyYW50WydidXJuZWRfa29wZWtzJ10tbmVVc2VkKCRkYiwoc3RyaW5nKSRncmFudFsnZ3JhbnRfa2V5J10pKTsKICAgICAgICAkdGFrZT1taW4oJGxlZnQsJGFtb3VudCk7CiAgICAgICAgaWYoJHRha2U+MCl7CiAgICAgICAgICAgICRxPSRkYi0+cHJlcGFyZSgnVVBEQVRFIG51bWlfYm9udXNfZXhwaXJpbmdfZ3JhbnRzIFNFVCBidXJuZWRfa29wZWtzPWJ1cm5lZF9rb3Bla3MrPyBXSEVSRSBncmFudF9rZXk9PycpOwogICAgICAgICAgICAkcS0+ZXhlY3V0ZShbJHRha2UsKHN0cmluZykkZ3JhbnRbJ2dyYW50X2tleSddXSk7JGFtb3VudC09JHRha2U7CiAgICAgICAgfQogICAgICAgIGlmKCRhbW91bnQ8PTApYnJlYWs7CiAgICB9Cn0KZnVuY3Rpb24gbmVFeHBpcmVkQWRqdXN0bWVudChQRE8gJGRiLHN0cmluZyAkYWNjb3VudCk6IGludCB7CiAgICAkcT0kZGItPnByZXBhcmUoJ1NFTEVDVCBncmFudF9rZXksYW1vdW50X2tvcGVrcyxidXJuZWRfa29wZWtzIEZST00gbnVtaV9ib251c19leHBpcmluZ19ncmFudHMgV0hFUkUgYWNjb3VudF9pZD0/IEFORCBleHBpcmVzX2F0PD1VVENfVElNRVNUQU1QKCknKTsKICAgICRxLT5leGVjdXRlKFskYWNjb3VudF0pOyRzdW09MDsKICAgIGZvcmVhY2goJHEtPmZldGNoQWxsKFBETzo6RkVUQ0hfQVNTT0MpIGFzICRncmFudCkKICAgICAgICAkc3VtKz1tYXgoMCwoaW50KSRncmFudFsnYW1vdW50X2tvcGVrcyddLShpbnQpJGdyYW50WydidXJuZWRfa29wZWtzJ10tbmVVc2VkKCRkYiwoc3RyaW5nKSRncmFudFsnZ3JhbnRfa2V5J10pKTsKICAgIHJldHVybiAkc3VtOwp9Cg=='))
+              (d/'test.php').write_bytes(base64.b64decode('PD9waHAKZGVjbGFyZShzdHJpY3RfdHlwZXM9MSk7CiRkc249Z2V0ZW52KCdOVU1JX1RFU1RfTVlTUUxfRFNOJyk7CmlmKCEkZHNufHwhc3RyX2NvbnRhaW5zKCRkc24sJ2RibmFtZT1udW1pX2hvbGlkYXlfdGVzdCcpKXRocm93IG5ldyBSdW50aW1lRXhjZXB0aW9uKCdURVNUX0RBVEFCQVNFX1JFUVVJUkVEJyk7CiRkYj1uZXcgUERPKCRkc24sJ3Jvb3QnLCd0ZXN0JyxbUERPOjpBVFRSX0VSUk1PREU9PlBETzo6RVJSTU9ERV9FWENFUFRJT04sUERPOjpBVFRSX0RFRkFVTFRfRkVUQ0hfTU9ERT0+UERPOjpGRVRDSF9BU1NPQyxQRE86OkFUVFJfRU1VTEFURV9QUkVQQVJFUz0+ZmFsc2VdKTsKZm9yZWFjaChbCiAnbnVtaV9hY2NvdW50cyhpZCBWQVJDSEFSKDY0KSBQUklNQVJZIEtFWSknLAogJ251bWlfb3JkZXJzKGlkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGFjY291bnRfaWQgVkFSQ0hBUig2NCkscHJvZHVjdF9jb2RlIFZBUkNIQVIoNjQpLGFtb3VudF9rb3Bla3MgQklHSU5ULGN1cnJlbmN5IFZBUkNIQVIoMykscHJvdmlkZXIgVkFSQ0hBUigzMiksc3RhdHVzIFZBUkNIQVIoMzIpLHZlcmlmaWVkX2F0IERBVEVUSU1FLGNyZWF0ZWRfYXQgREFURVRJTUUpJywKICdudW1pX2VudGl0bGVtZW50cyhpZCBWQVJDSEFSKDY0KSBQUklNQVJZIEtFWSxhY2NvdW50X2lkIFZBUkNIQVIoNjQpLG9yZGVyX2lkIFZBUkNIQVIoNjQpLHByb2R1Y3RfY29kZSBWQVJDSEFSKDY0KSxzdGF0dXMgVkFSQ0hBUigzMiksZXhwaXJlc19hdCBEQVRFVElNRSknLAogJ251bWlfcmVmZXJyYWxfcGlsb3RfZ3JhbnRzKGdyYW50X2tleSBWQVJDSEFSKDE5MSkgUFJJTUFSWSBLRVksYWNjb3VudF9pZCBWQVJDSEFSKDY0KSxib251c19rb3Bla3MgQklHSU5ULGNyZWF0ZWRfYXQgREFURVRJTUUpJywKICdudW1pX3JlZmVycmFsX3Jld2FyZHMob3JkZXJfaWQgVkFSQ0hBUig2NCkgUFJJTUFSWSBLRVksaW52aXRlZV9pZCBWQVJDSEFSKDY0KSxyZXdhcmRfa29wZWtzIEJJR0lOVCxhbW91bnRfa29wZWtzIEJJR0lOVCxyZWxlYXNlX2F0IERBVEVUSU1FKScsCiAnbnVtaV9yZWZlcnJhbF9iaW5kaW5ncyhpbnZpdGVlX2lkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGludml0ZXJfaWQgVkFSQ0hBUig2NCksc3RhdGUgVkFSQ0hBUigzMikpJywKICdudW1pX3JlZmVycmFsX3JlZGVtcHRpb25zKG9yZGVyX2lkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGFjY291bnRfaWQgVkFSQ0hBUig2NCksZ3Jvc3Nfa29wZWtzIEJJR0lOVCxjYXNoX2tvcGVrcyBCSUdJTlQsYm9udXNfa29wZWtzIEJJR0lOVCxjbHViX3ByaWNlIElOVCxjcmVhdGVkX2F0IERBVEVUSU1FKScsCiAnbnVtaV9ib251c19idXJuX3RvdGFscyhhY2NvdW50X2lkIFZBUkNIQVIoNjQpIFBSSU1BUlkgS0VZLGJ1cm5lZF9rb3Bla3MgQklHSU5UIFVOU0lHTkVEIE5PVCBOVUxMKScsCiAnbnVtaV9ib251c19leHBpcmluZ19ncmFudHMoZ3JhbnRfa2V5IFZBUkNIQVIoMTkxKSBQUklNQVJZIEtFWSxhY2NvdW50X2lkIFZBUkNIQVIoNjQpLGFtb3VudF9rb3Bla3MgQklHSU5UIFVOU0lHTkVEIE5PVCBOVUxMLGV4cGlyZXNfYXQgREFURVRJTUUgTk9UIE5VTEwsYnVybmVkX2tvcGVrcyBCSUdJTlQgVU5TSUdORUQgTk9UIE5VTEwgREVGQVVMVCAwLElOREVYKGFjY291bnRfaWQsZXhwaXJlc19hdCkpJywKICdudW1pX2JvbnVzX2V4cGlyaW5nX2FsbG9jYXRpb25zKGdyYW50X2tleSBWQVJDSEFSKDE5MSksb3JkZXJfaWQgVkFSQ0hBUig2NCksYm9udXNfa29wZWtzIEJJR0lOVCBVTlNJR05FRCBOT1QgTlVMTCxQUklNQVJZIEtFWShncmFudF9rZXksb3JkZXJfaWQpLElOREVYKG9yZGVyX2lkKSknCl0gYXMgJHNjaGVtYSkkZGItPmV4ZWMoJ0NSRUFURSBURU1QT1JBUlkgVEFCTEUgJy4kc2NoZW1hLicgRU5HSU5FPUlubm9EQicpOwpyZXF1aXJlIF9fRElSX18uJy9yZWZlcnJhbC1yZWRlbXB0aW9ucy5waHAnOwpmdW5jdGlvbiB2ZXJpZnkoYm9vbCAkb2ssc3RyaW5nICRsYWJlbCk6IHZvaWQge2lmKCEkb2spdGhyb3cgbmV3IFJ1bnRpbWVFeGNlcHRpb24oJGxhYmVsKTt9CmZ1bmN0aW9uIG1ha2VBY2NvdW50KFBETyAkZGIsc3RyaW5nICRpZCk6IHZvaWQgewogICAgJGRiLT5wcmVwYXJlKCdJTlNFUlQgSU5UTyBudW1pX2FjY291bnRzIFZBTFVFUyg/KScpLT5leGVjdXRlKFskaWRdKTsKICAgICRkYi0+cHJlcGFyZSgiSU5TRVJUIElOVE8gbnVtaV9vcmRlcnMgVkFMVUVTKD8sPywnY2x1Yl9tb250aCcsOTkwMDAsJ1JVQicsJ3JlYWxfd2FsbGV0JywncGFpZCcsVVRDX1RJTUVTVEFNUCgpLFVUQ19USU1FU1RBTVAoKSkiKS0+ZXhlY3V0ZShbJ2NsdWItJy4kaWQsJGlkXSk7CiAgICAkZGItPnByZXBhcmUoIklOU0VSVCBJTlRPIG51bWlfZW50aXRsZW1lbnRzIFZBTFVFUyg/LD8sPywnY2x1Yl9tb250aCcsJ2FjdGl2ZScsREFURV9BREQoVVRDX1RJTUVTVEFNUCgpLElOVEVSVkFMIDMwIERBWSkpIiktPmV4ZWN1dGUoWydlbnQtJy4kaWQsJGlkLCdjbHViLScuJGlkXSk7CiAgICAkZGItPnByZXBhcmUoIklOU0VSVCBJTlRPIG51bWlfcmVmZXJyYWxfcGlsb3RfZ3JhbnRzIFZBTFVFUyg/LD8sMjAwMDAwLFVUQ19USU1FU1RBTVAoKSkiKS0+ZXhlY3V0ZShbJ2NsdWItc3Vic2NyaXB0aW9uLWNsdWItJy4kaWQsJGlkXSk7CiAgICAkZGItPnByZXBhcmUoIklOU0VSVCBJTlRPIG51bWlfcmVmZXJyYWxfcGlsb3RfZ3JhbnRzIFZBTFVFUyg/LD8sMjAyNzAwLFVUQ19USU1FU1RBTVAoKSkiKS0+ZXhlY3V0ZShbJ2dpZnQtJy4kaWQsJGlkXSk7CiAgICAkZGItPnByZXBhcmUoIklOU0VSVCBJTlRPIG51bWlfYm9udXNfZXhwaXJpbmdfZ3JhbnRzKGdyYW50X2tleSxhY2NvdW50X2lkLGFtb3VudF9rb3Bla3MsZXhwaXJlc19hdCxidXJuZWRfa29wZWtzKSBWQUxVRVMoPyw/LDIwMjcwMCxEQVRFX0FERChVVENfVElNRVNUQU1QKCksSU5URVJWQUwgMTQgREFZKSwwKSIpLT5leGVjdXRlKFsnZ2lmdC0nLiRpZCwkaWRdKTsKfQpmdW5jdGlvbiByZXNlcnZlKFBETyAkZGIsc3RyaW5nICRhY2NvdW50LHN0cmluZyAkb3JkZXIsaW50ICRhbW91bnQsc3RyaW5nICRzdGF0dXM9J3BhaWQnKTogdm9pZCB7CiAgICAkZGItPnByZXBhcmUoIklOU0VSVCBJTlRPIG51bWlfb3JkZXJzIFZBTFVFUyg/LD8sJ3llYXJfZnVsbCcsMCwnUlVCJywncmVmZXJyYWxfYm9udXMnLD8sVVRDX1RJTUVTVEFNUCgpLFVUQ19USU1FU1RBTVAoKSkiKS0+ZXhlY3V0ZShbJG9yZGVyLCRhY2NvdW50LCRzdGF0dXNdKTsKICAgICRkYi0+YmVnaW5UcmFuc2FjdGlvbigpOwogICAgbnJSZXNlcnZlUmVkZW1wdGlvbigkZGIsJGFjY291bnQsJG9yZGVyLCRhbW91bnQsMCwkYW1vdW50LHRydWUpOwogICAgbnJSZXNlcnZlUmVkZW1wdGlvbigkZGIsJGFjY291bnQsJG9yZGVyLCRhbW91bnQsMCwkYW1vdW50LHRydWUpOwogICAgJGRiLT5jb21taXQoKTsKfQpmdW5jdGlvbiBiYWxhbmNlKFBETyAkZGIsc3RyaW5nICRpZCk6IGludCB7cmV0dXJuIG5iQm9udXNTdGF0ZSgkZGIsJGlkKVsnYmFsYW5jZV9rb3Bla3MnXTt9CmZ1bmN0aW9uIGV4cGlyZUdpZnQoUERPICRkYixzdHJpbmcgJGlkKTogdm9pZCB7JGRiLT5wcmVwYXJlKCJVUERBVEUgbnVtaV9ib251c19leHBpcmluZ19ncmFudHMgU0VUIGV4cGlyZXNfYXQ9REFURV9TVUIoVVRDX1RJTUVTVEFNUCgpLElOVEVSVkFMIDEgU0VDT05EKSBXSEVSRSBhY2NvdW50X2lkPT8iKS0+ZXhlY3V0ZShbJGlkXSk7fQptYWtlQWNjb3VudCgkZGIsJ2EnKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdhJyk9PT00MDI3MDAsJ2NvbWJpbmVkIGJhbGFuY2UnKTsKcmVzZXJ2ZSgkZGIsJ2EnLCdvcmRlci1hJywxMDAwMDAsJ3BlbmRpbmcnKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdhJyk9PT0zMDI3MDAsJ3BlbmRpbmcgc3BlbnQgb25jZScpOwpleHBpcmVHaWZ0KCRkYiwnYScpOwp2ZXJpZnkoYmFsYW5jZSgkZGIsJ2EnKT09PTIwMDAwMCwnb25seSB1bnNwZW50IGdpZnQgZXhwaXJlcycpOwokZGItPmV4ZWMoIlVQREFURSBudW1pX29yZGVycyBTRVQgc3RhdHVzPSdjYW5jZWxsZWQnIFdIRVJFIGlkPSdvcmRlci1hJyIpOwp2ZXJpZnkoYmFsYW5jZSgkZGIsJ2EnKT09PTIwMDAwMCwnY2FuY2VsIGFmdGVyIGRlYWRsaW5lIGNhbm5vdCByZXN0b3JlIGV4cGlyZWQgZ2lmdCcpOwpyZXNlcnZlKCRkYiwnYScsJ29yZGVyLWEyJyw1MDAwMCk7CnZlcmlmeShiYWxhbmNlKCRkYiwnYScpPT09MTUwMDAwLCdvcmRpbmFyeSBiYWxhbmNlIHNwZW5kYWJsZSBhZnRlciBleHBpcnknKTsKbWFrZUFjY291bnQoJGRiLCdiJyk7CnJlc2VydmUoJGRiLCdiJywnb3JkZXItYicsMjUwMDAwKTsKZXhwaXJlR2lmdCgkZGIsJ2InKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdiJyk9PT0xNTI3MDAsJ29yZGluYXJ5IGJhbGFuY2Ugb25seSBzcGVudCBhZnRlciBnaWZ0Jyk7Cm1ha2VBY2NvdW50KCRkYiwnYycpOwokZGItPmV4ZWMoIlVQREFURSBudW1pX2VudGl0bGVtZW50cyBTRVQgZXhwaXJlc19hdD1EQVRFX1NVQihVVENfVElNRVNUQU1QKCksSU5URVJWQUwgNCBEQVkpIFdIRVJFIGlkPSdlbnQtYyciKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdjJyk9PT0wLCdzdWJzY3JpcHRpb24gbGFwc2UgYnVybnMgbm9ybWFsIGJhbGFuY2UgYWZ0ZXIgZ3JhY2UnKTsKJGRiLT5leGVjKCJJTlNFUlQgSU5UTyBudW1pX29yZGVycyBWQUxVRVMoJ3JlbmV3LWMnLCdjJywnY2x1Yl9tb250aCcsOTkwMDAsJ1JVQicsJ3JlYWxfd2FsbGV0JywncGFpZCcsVVRDX1RJTUVTVEFNUCgpLFVUQ19USU1FU1RBTVAoKSkiKTsKJGRiLT5leGVjKCJJTlNFUlQgSU5UTyBudW1pX2VudGl0bGVtZW50cyBWQUxVRVMoJ2VudC1jMicsJ2MnLCdyZW5ldy1jJywnY2x1Yl9tb250aCcsJ2FjdGl2ZScsREFURV9BREQoVVRDX1RJTUVTVEFNUCgpLElOVEVSVkFMIDMwIERBWSkpIik7CiRkYi0+ZXhlYygiSU5TRVJUIElOVE8gbnVtaV9yZWZlcnJhbF9waWxvdF9ncmFudHMgVkFMVUVTKCdjbHViLXN1YnNjcmlwdGlvbi1yZW5ldy1jJywnYycsMjAwMDAwLFVUQ19USU1FU1RBTVAoKSkiKTsKdmVyaWZ5KGJhbGFuY2UoJGRiLCdjJyk9PT0yMDAwMDAsJ25ldyBvcmRpbmFyeSBib251cyBhZnRlciByZW5ld2FsJyk7CmV4cGlyZUdpZnQoJGRiLCdjJyk7CnZlcmlmeShiYWxhbmNlKCRkYiwnYycpPT09MjAwMDAwLCdnaWZ0IGV4cGlyeSBkb2VzIG5vdCBidXJuIG9yZGluYXJ5IGJvbnVzIHR3aWNlJyk7Cm1ha2VBY2NvdW50KCRkYiwnZCcpOwpleHBpcmVHaWZ0KCRkYiwnZCcpOwp2ZXJpZnkoYmFsYW5jZSgkZGIsJ2QnKT09PTIwMDAwMCwndW51c2VkIGdpZnQgcmVtb3ZlZCBhbmQgbm9ybWFsIHJldGFpbmVkJyk7CmVjaG8gIkNPTUJJTkVEX0JBTEFOQ0UgRklGT19FWFBJUlkgQ0FOQ0VMTEFUSU9OIEZVTExfU1BFTkQgTEFQU0VfUkVORVdBTCBBTExfT0tcbiI7Cg=='))
+              p=d/'bonus-lifecycle.php';s=p.read_text()
+              s=replace(s,"declare(strict_types=1);","declare(strict_types=1);\nrequire_once __DIR__.'/bonus-expiring.php';")
+              s=replace(s,"            if(!\$held){","            if(!\$held){\n                neRecordBurn(\$db,\$account,\$balance,\$now->format('Y-m-d H:i:s'));".replace('\\$','$'))
+              p.write_text(s)
+              p=d/'referral-redemptions.php';s=p.read_text()
+              s=replace(s,"    \$q->execute([\$account]);return \$earned-(int)\$q->fetchColumn();".replace('\\$','$'),"    \$q->execute([\$account]);return \$earned-(int)\$q->fetchColumn()-neExpiredAdjustment(\$db,\$account);".replace('\\$','$'))
+              old="    \$q->execute([\$order,\$account,\$gross,\$cash,\$bonus,(int)\$clubPrice]);".replace('\\$','$')
+              s=replace(s,old,old+"\n    neAllocate(\$db,\$account,\$order,\$bonus);".replace('\\$','$'))
+              old="    foreach(\$balances as \$id=>\$balance){".replace('\\$','$')
+              s=replace(s,old,old+"\n        \$balance-=neExpiredAdjustment(\$db,(string)\$id);".replace('\\$','$'))
+              p.write_text(s)
+              p=d/'referrals.php';s=p.read_text()
+              old="    \$db->prepare('UPDATE numi_referral_codes SET owner_id=? WHERE owner_id=?')->execute([\$to,\$from]);".replace('\\$','$')
+              new="    \$db->prepare('UPDATE numi_bonus_expiring_grants SET account_id=? WHERE account_id=?')->execute([\$to,\$from]);\n".replace('\\$','$')+old
+              s=replace(s,old,new);p.write_text(s)
+              for name in names+['bonus-expiring.php','test.php']:subprocess.run(['php','-l',str(d/name)],check=True)
+              subprocess.run(['php',str(d/'test.php')],check=True)
           PY
