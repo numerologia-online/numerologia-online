@@ -1,22 +1,27 @@
-name: Inspect monthly subscription entry
+name: Publish monthly entry and subscription notice
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
 jobs:
-  inspect:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Read live page entry
+      - uses: actions/checkout@v4
+      - name: Patch monthly entry and notice only
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,hashlib
+          import ftplib,ssl,socket,os,re,io,pathlib,subprocess,tempfile,hashlib
           host=os.environ['FTP_HOST'].strip()
           socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
@@ -24,10 +29,126 @@ jobs:
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
           f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
-          for name in ('index.html','monthly-report/index.html','monthly-report/report.js'):
-              b=io.BytesIO();f.retrbinary('RETR '+root+name,b.write)
-              raw=b.getvalue();text=raw.decode()
-              print('LIVE_FILE',name,hashlib.sha256(raw).hexdigest(),'premium_route',('monthly_premium' in text),'account_button',('data-account-open="profile"' in text),'report_script',bool(re.search(r'/monthly-report/report\.js',text)))
-          f.quit()
+          home=f.pwd().rstrip('/')
+          root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
+          private=home+'/private/numi-account-20261031/'
+          files={
+            'index.html':'2ddc13398ccd3ba8a39f646eb11273aa8ccf01500b705118ae5c5eb9ffaf4f27',
+            'monthly-report/report.js':'74d5285530b3753643356d73c6fb211b611c4b1885aee6dffa7fb3d91a622402',
+            'monthly-report/index.html':'22bf7606e3670b290c1214928c9eda7823b34a436359ae33af63eed7f7d08cc5'}
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data))
+              assert read(p)==data
+          originals={k:read(root+k) for k in files}
+          for k,v in originals.items():
+              assert hashlib.sha256(v).hexdigest()==files[k], 'LIVE_CHANGED: '+k
+          def replace_once(source,old,new):
+              assert source.count(old)==1, 'BASELINE_MISMATCH'
+              return source.replace(old,new,1)
+          homehtml=originals['index.html'].decode('utf-8')
+          start=homehtml.index('<script id="numi-monthly-magazine-owner-entry">')
+          end=homehtml.index('</script>',start)+len('</script>')
+          entry="""<script id="numi-monthly-magazine-owner-entry">
+          (()=>{
+            const card=document.getElementById('monthly-magazine-entry');
+            if(!card)return;
+            card.hidden=false;card.disabled=false;card.style.setProperty('display','flex','important');
+            card.addEventListener('click',()=>window.location.assign('/monthly-report/'));
+          })();
+          </script>"""
+          homehtml=homehtml[:start]+entry+homehtml[end:]
+          route="""<script id="numi-monthly-premium-entry">
+          (()=>{
+            if(new URLSearchParams(location.search).get('monthly_premium')!=='1')return;
+            let opened=false,done=false,tries=0;
+            function go(){
+              if(done)return;
+              const account=document.querySelector('[data-account-open="profile"]');
+              if(!opened&&account){opened=true;account.click();}
+              const price=[...document.querySelectorAll('[data-account-panel="prices"]')].find(x=>x.getClientRects().length);
+              if(price){price.click();done=true;setTimeout(()=>document.getElementById('numi-club-plan-list')?.scrollIntoView({block:'start',behavior:'smooth'}),500);}
+            }
+            window.addEventListener('numi:account-session-changed',go);
+            window.addEventListener('load',()=>{
+              go();
+              const timer=setInterval(()=>{go();if(done||++tries>=120)clearInterval(timer);},500);
+            },{once:true});
+          })();
+          </script>
+          """
+          assert 'id="numi-monthly-premium-entry"' not in homehtml
+          homehtml=replace_once(homehtml,'</body>',route+'</body>')
+          js=originals['monthly-report/report.js'].decode('utf-8')
+          login="""showState('Нужно войти в личный кабинет','Войдите на сайте через Telegram или почту, затем откройте журнал снова.',[{title:'Войти в личный кабинет',href:'/'}]);return;"""
+          login_new="""showState('Личный разбор месяца','Полный разбор открывается раз в месяц только при наличии подписки Премиум за 990 рублей.',[{title:'Оформить подписку Премиум',href:'/?monthly_premium=1'},{title:'Войти в личный кабинет',href:'/',alt:true}]);return;"""
+          premium="""showState('Доступно только по подписке 990 рублей','Личный разбор месяца доступен только при активной подписке «Клуб Премиум» за 990 рублей.',[{title:'Оформить премиум-подписку',href:'/?monthly_premium=1'}]);return;"""
+          premium_new="""showState('Личный разбор месяца','Полный разбор открывается раз в месяц только при наличии подписки Премиум за 990 рублей.',[{title:'Оформить подписку Премиум',href:'/?monthly_premium=1'}]);return;"""
+          before="""showState('Откроется 1 января 2027 года','Персональные январские журналы станут доступны подписчикам «Клуб Премиум» с первого января.');return;"""
+          before_new="""if(data.opens_on==='2027-01-01'){showCountdown();return;}
+          showState('Письмо готовится','Пожалуйста, загляните немного позже.');return;"""
+          js=replace_once(js,login,login_new)
+          js=replace_once(js,premium,premium_new)
+          js=replace_once(js,before,before_new)
+          countdown="""let countdownTimer=null;
+          function showCountdown(){
+            if(countdownTimer)clearInterval(countdownTimer);
+            showState('Ваше письмо на январь','');
+            const opens=Date.parse('2027-01-01T00:00:00+03:00');
+            function tick(){
+              const seconds=Math.max(0,Math.ceil((opens-Date.now())/1000));
+              if(!seconds){
+                if(countdownTimer)clearInterval(countdownTimer);
+                countdownTimer=null;
+                request().then(handle).catch(()=>showState('Временно недоступно','Не удалось проверить подписку. Попробуйте позже.'));
+                return;
+              }
+              const d=Math.floor(seconds/86400),h=Math.floor(seconds%86400/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+              message.textContent='С вашей подпиской вы увидите письмо с полным разбором вашего месяца через: '+(d?d+' д. ':'')+h+' ч. '+m+' мин. '+s+' сек.';
+            }
+            tick();
+            if(Date.now()<opens)countdownTimer=setInterval(tick,1000);
+          }
+          function handle(data){"""
+          js=replace_once(js,'function handle(data){',countdown)
+          page=originals['monthly-report/index.html'].decode('utf-8')
+          page=replace_once(page,'/monthly-report/report.js?v=monthly-april-art-2027-1','/monthly-report/report.js?v=monthly-premium-countdown-20261231')
+          updates={'index.html':homehtml.encode(),'monthly-report/report.js':js.encode(),'monthly-report/index.html':page.encode()}
+          with tempfile.TemporaryDirectory() as tmp:
+              for name,text in [('report.js',js),('entry.js',entry.split('>',1)[1].rsplit('</script>',1)[0]),('route.js',route.split('>',1)[1].rsplit('</script>',1)[0])]:
+                  p=pathlib.Path(tmp)/name;p.write_text(text,encoding='utf-8')
+                  subprocess.run(['node','--check',str(p)],check=True)
+          assert "o.amount_kopeks=99000" in pathlib.Path('account-service/public/numi-monthly-magazine.php').read_text()
+          for k in files: assert read(root+k)==originals[k], 'CONCURRENT_EDIT: '+k
+          staged={};promoted=[]
+          try:
+              for k in files:
+                  key=k.replace('/','_')
+                  put(private+'monthly-notice-backup-'+os.environ['RUN_ID']+'-'+key, originals[k])
+                  staged[k]=root+k+'.stage-'+os.environ['RUN_ID']
+                  put(staged[k],updates[k])
+              for k in files: assert read(root+k)==originals[k], 'CONCURRENT_EDIT: '+k
+              for k in ('monthly-report/report.js','monthly-report/index.html','index.html'):
+                  f.rename(staged[k],root+k);promoted.append(k)
+                  assert read(root+k)==updates[k]
+              print('MONTHLY_NOTICE_PUBLISHED')
+          except BaseException:
+              for k in reversed(promoted):
+                  restore=root+k+'.restore-'+os.environ['RUN_ID'];put(restore,originals[k]);f.rename(restore,root+k)
+              raise
+          finally:
+              f.quit()
+          for k,v in updates.items():
+              p=pathlib.Path(k);assert p.is_file() and not p.is_symlink();p.write_bytes(v)
           PY
+      - name: Sync changed live files to GitHub
+        run: |
+          git config user.name numi-live-source-sync
+          git config user.email actions@users.noreply.github.com
+          git add -- index.html monthly-report/report.js monthly-report/index.html
+          if git diff --cached --quiet; then echo ALREADY_SYNCED; else
+            git commit -m 'Sync monthly entry and subscription notice [skip ci]'
+            git push origin HEAD:main
+            echo GITHUB_SYNCED
+          fi
