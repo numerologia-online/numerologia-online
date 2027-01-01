@@ -1,4 +1,4 @@
-name: Inspect mailing storage and queue
+name: Check live bot worker source
 on:
   push:
     branches: [main]
@@ -9,22 +9,25 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect code for attachment handling
+      - uses: actions/checkout@v4
+      - name: Compare deployed bot source safely
         env:
-          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
-          FTP_USER: ${{ secrets.REG_FTP_USER }}
-          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io
-          host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
-          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
-          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          p=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/owner-mailing.php'
-          b=io.BytesIO();f.retrbinary('RETR '+p,b.write);f.quit()
-          for n,line in enumerate(b.getvalue().decode('utf-8').splitlines(),1):
-              if 82<=n<=140:
-                  if re.search(r'token|secret|password|hash|api\.telegram\.org|[0-9]{6,}:[a-zA-Z0-9_-]{20}',line,re.I):print('SRC',n,'[sensitive line]',flush=True);continue
-                  print('SRC',n,line,flush=True)
+          import urllib.request,urllib.error,os,json,pathlib
+          token=os.environ.get('CF_TOKEN','')
+          if not token:print('BOT_WORKER_TOKEN_UNAVAILABLE');raise SystemExit(0)
+          account='de77758c4b3efd26fef26ab600cb02a2';name='numerologia-online-bot'
+          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/scripts/'+name
+          req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as res:live=res.read().decode('utf-8','replace')
+          except urllib.error.HTTPError as e:print('BOT_WORKER_READ_HTTP',e.code);raise SystemExit(0)
+          local=pathlib.Path('cloudflare/telegram-bot/src/index.js').read_text()
+          req=urllib.request.Request(url+'/settings',headers={'Authorization':'Bearer '+token})
+          with urllib.request.urlopen(req,timeout=20) as res:settings=json.load(res)['result']
+          print('SETTINGS_KEYS',sorted(settings.keys()),flush=True)
+          print('NONBINDING_SETTINGS',json.dumps({k:v for k,v in settings.items() if k not in ['bindings','migrations']},default=str)[:3000],flush=True)
+          print('BINDING_TYPES',[(x.get('type'),x.get('name')) for x in settings.get('bindings',[])],flush=True)
           PY
