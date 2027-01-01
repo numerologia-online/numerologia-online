@@ -31,11 +31,6 @@ jobs:
           for label,remote,local in [('core',f.pwd().rstrip('/')+'/private/numi-account-20261031/core.php','account-service/private/core.php'),('client',root+'account-browser.js','account-browser.js')]:
               buf=io.BytesIO();f.retrbinary('RETR '+remote,buf.write);v=buf.getvalue()
               print('SOURCE_MATCH',label,v==pathlib.Path(local).read_bytes(),'SHA256',hashlib.sha256(v).hexdigest(),flush=True)
-          buf=io.BytesIO();f.retrbinary('RETR '+root+'account-browser.js',buf.write);client=buf.getvalue().decode('utf-8')
-          p=client.index('  async function updatePurchases()');q=client.index('  // Browser birth dates',p)
-          for n,line in enumerate(client[p:q].splitlines(),1):print('LIVE_SAVED_CODE',n,line[:300],flush=True)
-          indexbuf=io.BytesIO();f.retrbinary('RETR '+root+'index.html',indexbuf.write)
-          for match in re.findall(r'account-browser\\.js(?:\\?[^"\\s<>]+)?',indexbuf.getvalue().decode('utf-8')):print('CLIENT_TAG',match,flush=True)
           token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
           name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
           php="""<?php
@@ -48,18 +43,15 @@ jobs:
             require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
             $db=naDB();
             $q=$db->query("SELECT e.account_id,e.resource_id FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id LEFT JOIN numi_saved_hidden h ON h.entitlement_id=e.id WHERE e.product_code='ariel_question' AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL AND h.entitlement_id IS NULL AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP()) AND COALESCE(e.expires_at,DATE_ADD(o.verified_at,INTERVAL 1 YEAR))>UTC_TIMESTAMP() AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')");
-            $rows=$q->fetchAll(PDO::FETCH_ASSOC);$summary=['visible_records'=>count($rows),'recognizable'=>0,'other'=>0,'missing_snapshot'=>0,'missing_recoverable_from_current_dialogue'=>0,'missing_not_in_current_dialogue'=>0];
+            $rows=$q->fetchAll(PDO::FETCH_ASSOC);$summary=['new_format'=>0,'old_format'=>0,'other_format'=>0,'missing_snapshot'=>0,'missing_with_database_dialogue'=>0,'old_snapshot_present'=>0,'old_snapshot_missing'=>0];$check=$db->prepare('SELECT consultation_id,state_json FROM numi_ariel_consultations WHERE account_id=?');
             foreach($rows as $row){
                 $resource=(string)$row['resource_id'];$account=(string)$row['account_id'];
-                if(!preg_match('/^ariel:([a-f0-9]{64}):(10|[1-9])$/D',$resource,$m)){$summary['other']++;continue;}
-                $summary['recognizable']++;if(naRepeatRead('ariel_question',$resource)!==null)continue;$summary['missing_snapshot']++;
-                $file=dirname(__DIR__,3).'/private/numi-account-20261031/ariel-paid-state/'.hash('sha256',$account).'.json';
-                $record=is_file($file)&&filesize($file)<300000?json_decode((string)file_get_contents($file),true):null;
-                $cid=$record['cid']??null;$ctx=$record['state']['context']??[];$idx=(int)$m[2];
-                $valid=is_string($cid)&&preg_match('/^[a-f0-9]{32}$/D',$cid)&&hash('sha256',$account."\\0".$cid)===$m[1];
-                $part=$idx===1?['question'=>$ctx['situation']??null,'answer'=>$ctx['first_answer']??null]:($ctx['history'][$idx-2]??null);
-                if($valid&&is_array($part)&&is_string($part['question']??null)&&trim($part['question'])!==''&&is_string($part['answer']??null)&&trim($part['answer'])!=='')$summary['missing_recoverable_from_current_dialogue']++;
-                else $summary['missing_not_in_current_dialogue']++;
+                if(!preg_match('/^ariel:([a-f0-9]{32}|[a-f0-9]{64}):(10|[1-9])$/D',$resource,$m)){$summary['other_format']++;continue;}
+                $old=strlen($m[1])===32;$summary[$old?'old_format':'new_format']++;
+                $snapshot=naRepeatRead('ariel_question',$resource);
+                if($old)$summary[$snapshot!==null?'old_snapshot_present':'old_snapshot_missing']++;
+                if($snapshot!==null)continue;$summary['missing_snapshot']++;
+                $check->execute([$account]);foreach($check->fetchAll(PDO::FETCH_ASSOC) as $saved){$cid=(string)$saved['consultation_id'];if(($old&&$cid===$m[1])||(!$old&&hash('sha256',$account."\\0".$cid)===$m[1])){$state=json_decode((string)$saved['state_json'],true);$step=(int)$m[2];$turn=$state['turns'][$step-1]??null;if(is_array($turn)&&!empty($turn['answer']))$summary['missing_with_database_dialogue']++;break;}}
             }
             echo json_encode(['ok'=>true,'summary'=>$summary]);
 
