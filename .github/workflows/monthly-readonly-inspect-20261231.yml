@@ -25,24 +25,22 @@ jobs:
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
 
-          import urllib.parse,concurrent.futures
-          buf=io.BytesIO();f.retrbinary('RETR '+root+'api/profile.php',buf.write);f.quit()
-          src=buf.getvalue().decode('utf-8','replace')
-          origins=re.search(r'const ALLOWED_ORIGINS = \[(.*?)\];',src,re.S).group(1)
-          origins=re.findall(r"'(https://[^']+)'",origins)
-          print('ALLOWED_ORIGINS',json.dumps(origins),flush=True)
-          def probe(origin):
-              t=time.monotonic();result={'origin':origin}
-              try:
-                  host=urllib.parse.urlparse(origin).hostname
-                  result['addresses']=sorted(set(x[4][0] for x in socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)))
-                  req=urllib.request.Request(origin+'/api/profile.php',data=json.dumps({'action':'get','init_data':'invalid'}).encode(),headers={'Content-Type':'application/json','Origin':base,'Cache-Control':'no-store'})
-                  try:
-                      with urllib.request.urlopen(req,timeout=12) as res:result.update(status=res.status,allow_origin=res.headers.get('Access-Control-Allow-Origin'))
-                  except urllib.error.HTTPError as e:result.update(status=e.code,allow_origin=e.headers.get('Access-Control-Allow-Origin'))
-              except Exception as e:result['error']=type(e).__name__
-              result['seconds']=round(time.monotonic()-t,2)
-              return result
-          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-              for result in pool.map(probe,origins):print('ORIGIN_PROBE',json.dumps(result),flush=True)
+          from collections import Counter
+          for site in ['xn----8sbhhqijddjgdebdz2c2o.xn--p1ai','xn--c1adkkdfjbp1a4l.online']:
+              for kind in ['access','error']:
+                  buf=io.BytesIO()
+                  try:f.retrbinary('RETR logs/'+site+'.'+kind+'.log',buf.write)
+                  except Exception as e:print('LOG_READ_ERROR',site,kind,type(e).__name__,flush=True);continue
+                  lines=buf.getvalue().decode('utf-8','replace').splitlines()
+                  matched=[x for x in lines if '/api/profile.php' in x]
+                  print('LOG_MATCH_COUNT',site,kind,len(matched),flush=True)
+                  for line in matched[-15:]:
+                      date=re.search(r'\[([^]]+)\]',line);status=re.search(r'"(GET|POST|OPTIONS) [^"]* HTTP/[^"]+" (\d{3})',line)
+                      if kind=='access':print('PROFILE_REQUEST',site,date.group(1) if date else '?',status.groups() if status else '?',flush=True)
+                      else:
+                          clean=re.sub(r'client: [^,]+','client: [redacted]',line)
+                          clean=re.sub(r'request: ".*?"','request: [redacted]',clean)
+                          clean=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b','[ip]',clean)
+                          print('PROFILE_ERROR',site,clean[:400],flush=True)
+          f.quit()
           PY
