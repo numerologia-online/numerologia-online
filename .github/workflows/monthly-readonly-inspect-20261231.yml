@@ -25,28 +25,24 @@ jobs:
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
 
-          import secrets,hashlib
-          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
-          name='profile-probe-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
-          php="""<?php
-          declare(strict_types=1);
-          header('Cache-Control: no-store');header('Content-Type: application/json');
-          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
-          register_shutdown_function(static function(){@unlink(__FILE__);});
-          try{
-            $start=microtime(true);require_once dirname(__DIR__,3).'/private/db.php';$db=getDB();$connection=microtime(true);
-            $q=$db->prepare('SELECT birth_date FROM users WHERE telegram_id = ? LIMIT 1');$q->execute(['8438426778']);$q->fetch();$done=microtime(true);
-            $q=$db->prepare('EXPLAIN SELECT birth_date FROM users WHERE telegram_id = ? LIMIT 1');$q->execute(['8438426778']);$plan=$q->fetch(PDO::FETCH_ASSOC);
-            echo json_encode(['ok'=>true,'connection_ms'=>round(($connection-$start)*1000),'query_ms'=>round(($done-$connection)*1000),'query_type'=>$plan['type']??null,'index_used'=>isset($plan['key'])&&$plan['key']!==null]);
-          }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e)]);}
-          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
-          try:
-              f.storbinary('STOR '+remote,io.BytesIO(php))
-              req=urllib.request.Request(base+'/api/'+name,headers={'X-Audit-Token':token,'Cache-Control':'no-store'})
-              with urllib.request.urlopen(req,timeout=30) as res:print('PROFILE_DB_PROBE',res.read(4000).decode(),flush=True)
-          finally:
-              try:f.delete(remote)
-              except ftplib.error_perm as e:
-                  if not str(e).startswith('550'):raise
-              f.quit()
+          import urllib.parse,concurrent.futures
+          buf=io.BytesIO();f.retrbinary('RETR '+root+'api/profile.php',buf.write);f.quit()
+          src=buf.getvalue().decode('utf-8','replace')
+          origins=re.search(r'const ALLOWED_ORIGINS = \[(.*?)\];',src,re.S).group(1)
+          origins=re.findall(r"'(https://[^']+)'",origins)
+          print('ALLOWED_ORIGINS',json.dumps(origins),flush=True)
+          def probe(origin):
+              t=time.monotonic();result={'origin':origin}
+              try:
+                  host=urllib.parse.urlparse(origin).hostname
+                  result['addresses']=sorted(set(x[4][0] for x in socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)))
+                  req=urllib.request.Request(origin+'/api/profile.php',data=json.dumps({'action':'get','init_data':'invalid'}).encode(),headers={'Content-Type':'application/json','Origin':base,'Cache-Control':'no-store'})
+                  try:
+                      with urllib.request.urlopen(req,timeout=12) as res:result.update(status=res.status,allow_origin=res.headers.get('Access-Control-Allow-Origin'))
+                  except urllib.error.HTTPError as e:result.update(status=e.code,allow_origin=e.headers.get('Access-Control-Allow-Origin'))
+              except Exception as e:result['error']=type(e).__name__
+              result['seconds']=round(time.monotonic()-t,2)
+              return result
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              for result in pool.map(probe,origins):print('ORIGIN_PROBE',json.dumps(result),flush=True)
           PY
