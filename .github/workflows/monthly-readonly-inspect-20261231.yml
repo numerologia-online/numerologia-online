@@ -40,5 +40,9 @@ jobs:
           if bindings!=expected or settings.get('compatibility_date')!='2026-10-16' or settings.get('compatibility_flags')!=[]:raise RuntimeError('WORKER_SETTINGS_CHANGED')
           print('WORKER_ORIGINAL_SHA256',hashlib.sha256(live).hexdigest(),flush=True)
           print('WORKER_CANDIDATE_SHA256',hashlib.sha256(pathlib.Path('/tmp/numi-worker-candidate.mjs').read_bytes()).hexdigest(),flush=True)
+          try:
+              _,raw=get(url+'/deployments');deployments=json.loads(raw)
+              print('DEPLOYMENT_STATUS',json.dumps(deployments.get('result',{}),default=str)[:3000],flush=True)
+          except urllib.error.HTTPError as e:print('DEPLOYMENT_HTTP',e.code,flush=True)
           print('BOT_PHOTO_ROUTING_TESTS_OK',flush=True)
           PY
