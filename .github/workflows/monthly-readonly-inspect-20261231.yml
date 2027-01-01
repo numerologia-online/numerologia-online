@@ -19,23 +19,22 @@ jobs:
           python3 - <<'PY'
           import urllib.request,urllib.error,time,json,ftplib,ssl,socket,os,re,io
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          import urllib.parse,collections
-          url='https://check-host.net/check-http?'+urllib.parse.urlencode({'host':base+'/', 'max_nodes':12})
-          req=urllib.request.Request(url,headers={'Accept':'application/json','User-Agent':'SiteAvailabilityCheck/1.0'})
-          with urllib.request.urlopen(req,timeout=15) as res:job=json.load(res)
-          if not job.get('ok') or not job.get('request_id'):raise RuntimeError('PROBE_UNAVAILABLE')
-          rid=job['request_id'];results={}
-          for i in range(8):
-              time.sleep(2)
-              req=urllib.request.Request('https://check-host.net/check-result/'+urllib.parse.quote(rid,safe=''),headers={'Accept':'application/json'})
-              with urllib.request.urlopen(req,timeout=15) as res:results=json.load(res)
-              if all(results.get(k) is not None for k in job['nodes']):break
-          total=collections.Counter()
-          for key,meta in job['nodes'].items():
-              value=results.get(key);first=value[0] if isinstance(value,list) and value else None
-              if not first:print('REGIONAL',meta[1],meta[2],'PENDING',flush=True);continue
-              success,sec,reason,status,*rest=first
-              print('REGIONAL',meta[1],meta[2],'success',bool(success),'http',status,'reason',str(reason)[:100],flush=True)
-              total['ok' if success else 'failed']+=1
-          print('REGIONAL_TOTAL',json.dumps(total),flush=True)
+          endpoint='https://api.globalping.io/v1/measurements'
+          target='xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          def fetch(url,payload=None):
+              req=urllib.request.Request(url,headers={'Content-Type':'application/json','User-Agent':'SiteAvailabilityCheck/1.0'},data=json.dumps(payload).encode() if payload is not None else None)
+              with urllib.request.urlopen(req,timeout=15) as res:return json.load(res)
+          payload={'type':'http','target':target,'locations':[{'country':'DE','limit':2},{'country':'US','limit':1},{'country':'RU','limit':1}], 'measurementOptions':{'protocol':'HTTPS','ipVersion':4,'request':{'method':'GET','path':'/'}}}
+          try:
+              item=fetch(endpoint,payload);ident=item.get('id');print('PROBE_STARTED',bool(ident),'count',item.get('probesCount'),flush=True)
+              if ident:
+                  out={}
+                  for i in range(8):
+                      time.sleep(2);out=fetch(endpoint+'/'+ident)
+                      if out.get('status') not in ('in-progress','queued'):break
+                  for x in out.get('results',[]):
+                      loc=x.get('probe',{});res=x.get('result',{})
+                      print('PROBE_RESULT',loc.get('country'),loc.get('city'),res.get('status'),res.get('statusCode'),str(res.get('rawOutput',''))[-250:].replace('\n',' '),flush=True)
+          except urllib.error.HTTPError as e:print('PROBE_HTTP_ERROR',e.code,flush=True)
+          except Exception as e:print('PROBE_ERROR',type(e).__name__,flush=True)
           PY
