@@ -41,7 +41,7 @@ jobs:
           try{
             require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
             require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
-            $db=naDB();$rows=$db->query("SELECT e.account_id,e.resource_id FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='ariel_question' AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')")->fetchAll(PDO::FETCH_ASSOC);
+            $db=naDB();$rows=$db->query("SELECT e.account_id,e.resource_id,e.created_at FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='ariel_question' AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')")->fetchAll(PDO::FETCH_ASSOC);
             $out=[];
             foreach($rows as $row){
                 $resource=(string)$row['resource_id'];$account=(string)$row['account_id'];
@@ -53,7 +53,7 @@ jobs:
                 $cid=$record['cid']??null;$ctx=$record['state']['context']??[];$idx=(int)$m[2];
                 $valid=is_string($cid)&&preg_match('/^[a-f0-9]{32}$/D',$cid)&&hash('sha256',$account."\\0".$cid)===$m[1];
                 $part=$idx===1?['question'=>$ctx['situation']??null,'answer'=>$ctx['first_answer']??null]:($ctx['history'][$idx-2]??null);
-                $out[]=['identities'=>$identity,'account_tag'=>substr(hash('sha256',$account),0,12),'step'=>$idx,'current_dialogue_matches'=>$valid,'answer_available'=>$valid&&is_array($part)&&!empty($part['answer']),'question_available'=>$valid&&is_array($part)&&!empty($part['question'])];
+                $out[]=['identities'=>$identity,'account_tag'=>substr(hash('sha256',$account),0,12),'created_at'=>$row['created_at']??null,'step'=>$idx,'current_dialogue_matches'=>$valid,'answer_available'=>$valid&&is_array($part)&&!empty($part['answer']),'question_available'=>$valid&&is_array($part)&&!empty($part['question'])];
             }
             echo json_encode(['ok'=>true,'items'=>$out]);
 
