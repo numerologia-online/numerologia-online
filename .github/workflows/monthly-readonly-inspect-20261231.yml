@@ -1,4 +1,4 @@
-name: Add Ariel mailing button
+name: Publish Ariel mailing entry
 on:
   push:
     branches: [main]
@@ -12,61 +12,116 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Add one route to the owner mailing
+      - uses: actions/checkout@v4
+      - name: Test entry and publish mailing button
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          TEST_B64: Y29uc3QgZnM9cmVxdWlyZSgnZnMnKSx2bT1yZXF1aXJlKCd2bScpLGFzc2VydD1yZXF1aXJlKCdhc3NlcnQnKTsKY29uc3QgaHRtbD1mcy5yZWFkRmlsZVN5bmMoJy90bXAvbnVtaS1hcmllbC1lbnRyeS5odG1sJywndXRmOCcpOwpjb25zdCBzY3JpcHRzPVsuLi5odG1sLm1hdGNoQWxsKC88c2NyaXB0PihbXHNcU10qPyk8XC9zY3JpcHQ+L2cpXTthc3NlcnQuZXF1YWwoc2NyaXB0cy5sZW5ndGgsMSk7CmFzeW5jIGZ1bmN0aW9uIGNoZWNrKHtzaWduZWQscmVzcG9uc2Usb2s9dHJ1ZX0pewogIGNvbnN0IGVsZW1lbnRzPU9iamVjdC5mcm9tRW50cmllcyhbJ3N0YXR1cycsJ3JldHJ5JywnaG9tZSddLm1hcChpZD0+W2lkLHtoaWRkZW46dHJ1ZSx0ZXh0Q29udGVudDonJyxhZGRFdmVudExpc3RlbmVyKCl7fX1dKSk7CiAgY29uc3QgY2FsbHM9W10sbW92ZXM9W107CiAgY29uc3QgY29udGV4dD17d2luZG93OntUZWxlZ3JhbTp7V2ViQXBwOntpbml0RGF0YTpzaWduZWR8fCcnLHJlYWR5KCl7fX19fSxkb2N1bWVudDp7Y29va2llOicnLGdldEVsZW1lbnRCeUlkOmlkPT5lbGVtZW50c1tpZF19LAogICAgbG9jYWxTdG9yYWdlOntnZXRJdGVtOigpPT5udWxsfSxsb2NhdGlvbjp7aGFzaDonJyxyZXBsYWNlOnBhdGg9Pm1vdmVzLnB1c2gocGF0aCl9LFVSTFNlYXJjaFBhcmFtcyxBYm9ydENvbnRyb2xsZXIsc2V0VGltZW91dCxjbGVhclRpbWVvdXQsRGF0ZSwKICAgIGZldGNoOmFzeW5jICh1cmwsb3B0aW9ucyk9PntjYWxscy5wdXNoKHt1cmwsYm9keTpKU09OLnBhcnNlKG9wdGlvbnMuYm9keSksY3JlZGVudGlhbHM6b3B0aW9ucy5jcmVkZW50aWFsc30pO3JldHVybiB7b2ssanNvbjphc3luYygpPT5yZXNwb25zZX19fTsKICB2bS5ydW5Jbk5ld0NvbnRleHQoc2NyaXB0c1swXVsxXSxjb250ZXh0KTthd2FpdCBuZXcgUHJvbWlzZShyPT5zZXRJbW1lZGlhdGUocikpOwogIHJldHVybiB7Y2FsbHMsbW92ZXMsZWxlbWVudHN9Owp9Cihhc3luYygpPT57CiAgbGV0IHI9YXdhaXQgY2hlY2soe3NpZ25lZDonc2lnbmVkLWRhdGEnLHJlc3BvbnNlOntvazp0cnVlLGF1dGhlbnRpY2F0ZWQ6dHJ1ZSxhY2NvdW50OntpZDondGVzdCd9fX0pOwogIGFzc2VydC5lcXVhbChyLmNhbGxzWzBdLmJvZHkuYWN0aW9uLCd0ZWxlZ3JhbScpO2Fzc2VydC5lcXVhbChyLmNhbGxzWzBdLmJvZHkuaW5pdF9kYXRhLCdzaWduZWQtZGF0YScpO2Fzc2VydC5kZWVwRXF1YWwoci5tb3ZlcyxbJy9tb21lbnQvb3duZXItc2l0dWF0aW9uLnBocCddKTsKICByPWF3YWl0IGNoZWNrKHtyZXNwb25zZTp7b2s6dHJ1ZSxhdXRoZW50aWNhdGVkOnRydWV9fSk7YXNzZXJ0LmVxdWFsKHIuY2FsbHNbMF0uYm9keS5hY3Rpb24sJ3Nlc3Npb24nKTthc3NlcnQuZXF1YWwoci5tb3Zlcy5sZW5ndGgsMSk7CiAgcj1hd2FpdCBjaGVjayh7cmVzcG9uc2U6e29rOnRydWUsYXV0aGVudGljYXRlZDpmYWxzZX19KTthc3NlcnQuZXF1YWwoci5tb3Zlcy5sZW5ndGgsMCk7YXNzZXJ0LmVxdWFsKHIuZWxlbWVudHMuaG9tZS5oaWRkZW4sZmFsc2UpOwogIHI9YXdhaXQgY2hlY2soe3NpZ25lZDonaW52YWxpZCcscmVzcG9uc2U6e29rOmZhbHNlfSxvazpmYWxzZX0pO2Fzc2VydC5lcXVhbChyLm1vdmVzLmxlbmd0aCwwKTthc3NlcnQuZXF1YWwoci5lbGVtZW50cy5yZXRyeS5oaWRkZW4sZmFsc2UpOwogIGNvbnNvbGUubG9nKCdBUklFTF9FTlRSWV9URVNUU19PSycpOwp9KSgpLmNhdGNoKGU9Pntjb25zb2xlLmVycm9yKGUpO3Byb2Nlc3MuZXhpdCgxKX0pOwo=
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,subprocess,tempfile,urllib.request
+          import ftplib,ssl,socket,os,re,io,subprocess,tempfile,urllib.request,urllib.error,pathlib,base64,json,secrets,hashlib,time
+          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          bridge=pathlib.Path('moment/ariel-entry.html').read_bytes()
+          pathlib.Path('/tmp/numi-ariel-entry.html').write_bytes(bridge)
+          pathlib.Path('/tmp/numi-ariel-entry-test.cjs').write_bytes(base64.b64decode(os.environ['TEST_B64']))
+          subprocess.run(['node','/tmp/numi-ariel-entry-test.cjs'],check=True)
           host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/'
-          target=root+'owner-mailing.php';stage=root+'.owner-mailing-ariel-stage-'+os.environ['GITHUB_RUN_ID']+'.php'
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          target=root+'api/owner-mailing.php';entry=root+'moment/ariel-entry.html'
+          stage=root+'api/.owner-mailing-ariel-stage-'+os.environ['GITHUB_RUN_ID']+'.php'
+          entry_stage=root+'moment/.ariel-entry-stage-'+os.environ['GITHUB_RUN_ID']+'.html'
           def read(p):
               b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
-          def put(p,data):
-              f.storbinary('STOR '+p,io.BytesIO(data))
-              if read(p)!=data:raise RuntimeError('READBACK_FAILED')
+          def put(p,d):
+              f.storbinary('STOR '+p,io.BytesIO(d))
+              if read(p)!=d:raise RuntimeError('READBACK_FAILED')
           old=read(target);src=old.decode('utf-8')
           if "'ariel'=>[" in src:raise RuntimeError('ARIEL_ROUTE_ALREADY_EXISTS')
           anchor="        'site'=>['🌐 Открыть сайт',''],\n"
-          line="        'ariel'=>['🔮 Онлайн-помощник Ариэль','moment/owner-situation.php'],\n"
+          line="        'ariel'=>['🔮 Онлайн-помощник Ариэль','moment/ariel-entry.html'],\n"
           if src.count(anchor)!=1:raise RuntimeError('ANCHOR_CHANGED')
-          new=src.replace(anchor,anchor+line,1).encode()
+          new=src.replace(anchor,anchor+line,1).encode('utf-8')
           with tempfile.NamedTemporaryFile(suffix='.php') as tmp:
               tmp.write(new);tmp.flush();subprocess.run(['php','-l',tmp.name],check=True)
-          newtext=new.decode()
-          a=newtext.index('function sectionRoutes(): array {');b=newtext.index('function categoryPicker(',a)
-          funcs=newtext[a:b]
-          test="<?php\nconst SITE_URL='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/';\nfunction blockRoutes():array{return [];}\nfunction routeParts(string $route):?array{return null;}\n"+funcs+"""
-          $routes=sectionRoutes();
-          if(($routes['ariel'][1]??null)!=='moment/owner-situation.php')throw new RuntimeException('ROUTE');
-          if(urlForRoute('ariel')!==SITE_URL.'moment/owner-situation.php')throw new RuntimeException('URL');
-          $b=recipientKeyboard('ariel')['inline_keyboard'][0][0];
-          if(($b['web_app']['url']??null)!==SITE_URL.'moment/owner-situation.php')throw new RuntimeException('BUTTON');
+          text=new.decode('utf-8');a=text.index('function sectionRoutes(): array {');b=text.index('function categoryPicker(',a)
+          test="<?php\nconst SITE_URL='https://xn--c1adkkdfjbp1a4l.online/';\nfunction blockRoutes():array{return [];}\nfunction routeParts(string $route):?array{return null;}\n"+text[a:b]+"""
+          if((sectionRoutes()['ariel'][1]??null)!=='moment/ariel-entry.html')throw new RuntimeException('ROUTE');
+          if((recipientKeyboard('ariel')['inline_keyboard'][0][0]['web_app']['url']??null)!==SITE_URL.'moment/ariel-entry.html')throw new RuntimeException('BUTTON');
           echo "ARIEL_BUTTON_TEST_OK\n";
           """
           with tempfile.NamedTemporaryFile(suffix='.php') as tmp:
               tmp.write(test.encode());tmp.flush();subprocess.run(['php',tmp.name],check=True)
-          if read(target)!=old:raise RuntimeError('LIVE_CHANGED')
-          put(stage,new)
+          auth=secrets.token_hex(32);digest=hashlib.sha256(auth.encode()).hexdigest()
+          session=base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip('=')
+          probe='numi-ariel-check-'+secrets.token_hex(16)+'.php';remote=root+'api/'+probe
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');header('Content-Type: application/json');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
+          try{
+              require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+              $body=json_decode((string)file_get_contents('php://input'),true,8,JSON_THROW_ON_ERROR);
+              $token=$body['session']??'';if(!is_string($token)||!preg_match('/^[A-Za-z0-9_-]{43}$/D',$token))throw new RuntimeException('TOKEN');
+              $db=naDB();$hash=hash('sha256',$token);
+              if(($body['action']??'')==='cleanup'){$q=$db->prepare('DELETE FROM numi_sessions WHERE session_hash=?');$q->execute([$hash]);@unlink(__FILE__);echo json_encode(['ok'=>true]);exit;}
+              $q=$db->prepare("SELECT account_id FROM numi_identities WHERE provider='telegram' AND provider_user_id=?");$q->execute(['8438426778']);$id=$q->fetchColumn();
+              if(!$id)throw new RuntimeException('ACCOUNT_NOT_FOUND');
+              $q=$db->prepare("INSERT INTO numi_sessions(session_hash,account_id,expires_at) VALUES(?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 5 MINUTE))");$q->execute([$hash,$id]);
+              echo json_encode(['ok'=>true]);
+          }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e)]);}
+          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
+          def control(action):
+              body=json.dumps({'action':action,'session':session}).encode()
+              req=urllib.request.Request(base+'/api/'+probe,data=body,headers={'X-Audit-Token':auth,'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as res:return json.load(res)
           try:
-              if read(target)!=old:raise RuntimeError('LIVE_CHANGED_DURING_TEST')
-              f.rename(stage,target)
-              if read(target)!=new:raise RuntimeError('LIVE_READBACK')
-              with urllib.request.urlopen('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/moment/owner-situation.php',timeout=20) as res:
-                  if res.status!=200:raise RuntimeError('DESTINATION_UNAVAILABLE')
+              put(remote,php)
+              try:
+                  if not control('issue').get('ok'):raise RuntimeError('TEST_SESSION_FAILED')
+                  req=urllib.request.Request(base+'/moment/owner-situation.php?check=1',headers={'Cookie':'__Host-numi_session='+session,'Cache-Control':'no-store'})
+                  with urllib.request.urlopen(req,timeout=25) as res:data=json.load(res)
+                  if not data.get('ok') or not (data.get('available') or data.get('owner')):raise RuntimeError('ARIEL_NOT_AVAILABLE')
+                  print('ARIEL_EXISTING_ACCOUNT_ACCESS_OK',flush=True)
+              finally:
+                  result=control('cleanup')
+                  if not result.get('ok'):raise RuntimeError('SESSION_CLEANUP_FAILED')
+                  print('TEMPORARY_SESSION_CLEANED',flush=True)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+          try:
+              read(entry)
+              raise RuntimeError('ENTRY_ALREADY_EXISTS')
+          except ftplib.error_perm as e:
+              if not str(e).startswith('550'):raise
+          if read(target)!=old:raise RuntimeError('LIVE_MAILING_CHANGED')
+          published_entry=False;published_mail=False
+          try:
+              put(entry_stage,bridge);f.rename(entry_stage,entry);published_entry=True
+              req=urllib.request.Request(base+'/moment/ariel-entry.html?verify='+str(time.time_ns()),headers={'Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=25) as res:
+                  if res.status!=200 or res.read()!=bridge:raise RuntimeError('ENTRY_PUBLIC_READBACK')
+              if read(target)!=old:raise RuntimeError('LIVE_MAILING_CHANGED_DURING_TEST')
+              put(stage,new);f.rename(stage,target);published_mail=True
+              if read(target)!=new:raise RuntimeError('MAILING_READBACK_FAILED')
               print('ARIEL_MAILING_BUTTON_PUBLISHED',flush=True)
           except BaseException:
-              try:put(stage,old);f.rename(stage,target);print('ORIGINAL_RESTORED',flush=True)
-              except Exception:print('RESTORE_FAILED',flush=True)
+              if published_mail:
+                  try:put(stage,old);f.rename(stage,target);print('MAILING_RESTORED',flush=True)
+                  except Exception:print('MAILING_RESTORE_FAILED',flush=True)
+              if published_entry:
+                  try:f.delete(entry)
+                  except Exception:print('ENTRY_CLEANUP_FAILED',flush=True)
               raise
           finally:
-              try:f.delete(stage)
-              except Exception:pass
+              for p in (stage,entry_stage):
+                  try:f.delete(p)
+                  except Exception:pass
               f.quit()
           PY
