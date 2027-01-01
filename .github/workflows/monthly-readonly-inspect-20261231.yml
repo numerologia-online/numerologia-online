@@ -19,13 +19,14 @@ jobs:
           python3 - <<'PY'
           import urllib.request,urllib.error,time,json,ftplib,ssl,socket,os,re,io
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          import concurrent.futures
-          def test(i):
-              t=time.monotonic()
-              try:
-                  req=urllib.request.Request(base+'/api/profile.php',headers={'Cache-Control':'no-store'})
-                  with urllib.request.urlopen(req,timeout=18) as res:return [i,res.status,round(time.monotonic()-t,3)]
-              except Exception as e:return [i,type(e).__name__,round(time.monotonic()-t,3)]
-          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-              for x in pool.map(test,range(8)): print('PROFILE_HEALTH',json.dumps(x),flush=True)
+          host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\\.hosting\\.reg\\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          buf=io.BytesIO();f.retrbinary('RETR '+root+'api/profile.php',buf.write)
+          for n,line in enumerate(buf.getvalue().decode('utf-8','replace').splitlines(),1):
+              if 198<=n<=203:print('PROFILE_GET_CODE',n,line.strip(),flush=True)
+          print('TOP_DIRECTORIES',[x for x in f.nlst() if any(y in x.lower() for y in ['log','stat'])],flush=True)
+          f.quit()
           PY
