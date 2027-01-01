@@ -1,4 +1,4 @@
-name: Diagnose Telegram loading without changing data
+name: Diagnose profile timeout
 on:
   push:
     branches: [main]
@@ -10,90 +10,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check page scripts and bonus backend
+      - name: Measure and inspect profile endpoint
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import urllib.request,urllib.error,subprocess,json,html.parser,ftplib,ssl,socket,os,re,io,secrets,hashlib,time
+          import urllib.request,urllib.error,time,json,ftplib,ssl,socket,os,re,io
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          def get(path):
-              req=urllib.request.Request(base+path,headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'})
-              with urllib.request.urlopen(req,timeout=20) as res:return res.read()
-          for path in ['/app.js','/auth-profile.js','/account-browser.js','/bonus-ui.js','/wallet-client.js','/service-worker.js']:
+          for path,body in [('/api/profile.php',{'action':'get','init_data':'invalid'}),('/api/numi-account.php',{'action':'health'}),('/api/profile.php',{'action':'get','init_data':'invalid'})]:
+              req=urllib.request.Request(base+path,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Cache-Control':'no-store'})
+              t=time.monotonic()
               try:
-                  data=get(path)
-                  p=subprocess.run(['node','--input-type=module','--check'],input=data,capture_output=True)
-                  print('LIVE_JS',path,'OK' if p.returncode==0 else 'SYNTAX_ERROR',flush=True)
-              except Exception as e:print('LIVE_JS',path,'FETCH_ERROR',type(e).__name__,flush=True)
-          class Scripts(html.parser.HTMLParser):
-              def __init__(self):super().__init__();self.reading=False;self.parts=[];self.current=[]
-              def handle_starttag(self,tag,attrs):
-                  if tag!='script':return
-                  a=dict(attrs);self.reading='src' not in a and a.get('type','').lower() in ('','text/javascript','application/javascript','module')
-                  self.current=[]
-              def handle_data(self,data):
-                  if self.reading:self.current.append(data)
-              def handle_endtag(self,tag):
-                  if tag=='script' and self.reading:self.parts.append(''.join(self.current));self.reading=False
-          p=Scripts();p.feed(get('/').decode('utf-8'));invalid=[]
-          for i,script in enumerate(p.parts):
-              q=subprocess.run(['node','--input-type=module','--check'],input=script.encode(),capture_output=True)
-              if q.returncode:invalid.append(i+1)
-          print('INLINE_SCRIPTS',len(p.parts),'INVALID',invalid,flush=True)
-          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
-          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+                  with urllib.request.urlopen(req,timeout=25) as x: print('HTTP_TIMING',path,x.status,round(time.monotonic()-t,3),flush=True)
+              except urllib.error.HTTPError as e: print('HTTP_TIMING',path,e.code,round(time.monotonic()-t,3),flush=True)
+              except Exception as e: print('HTTP_TIMING',path,type(e).__name__,round(time.monotonic()-t,3),flush=True)
+          host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
-          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
-          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
-          name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
-          php="""<?php
-          declare(strict_types=1);
-          header('Cache-Control: no-store');header('Content-Type: application/json');
-          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
-          register_shutdown_function(static function(){@unlink(__FILE__);});
-          try{
-            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
-            require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
-            require_once dirname(__DIR__,3).'/private/numi-account-20261031/store.php';
-            $db=naDB();$db->beginTransaction();
-            $q=$db->prepare("SELECT account_id FROM numi_identities WHERE provider='telegram' AND provider_user_id=? FOR UPDATE");$q->execute(['8438426778']);$ids=$q->fetchAll(PDO::FETCH_COLUMN);if(count($ids)!==1)throw new RuntimeException('ACCOUNT_MATCH');
-            $id=(string)$ids[0];$q=$db->prepare('SELECT id FROM numi_accounts WHERE id=? FOR UPDATE');$q->execute([$id]);if(!$q->fetchColumn())throw new RuntimeException('ACCOUNT_MISSING');
-            $marker='owner-manual-premium-8438426778-20270101';
-            $q=$db->prepare("SELECT id FROM numi_orders WHERE account_id=? AND provider_payment_id=? FOR UPDATE");$q->execute([$id,$marker]);if($q->fetchColumn())throw new RuntimeException('ALREADY_GRANTED');
-            $q=$db->prepare("SELECT COUNT(*) FROM numi_orders WHERE account_id=? AND product_code='club_month' AND provider='real_subscription' AND status='pending'");$q->execute([$id]);if((int)$q->fetchColumn()>0)throw new RuntimeException('PENDING_SUBSCRIPTION');
-            $q=$db->prepare("SELECT COUNT(*) FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id WHERE e.account_id=? AND e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.status='paid' AND o.verified_at IS NOT NULL");$q->execute([$id]);if((int)$q->fetchColumn()>0)throw new RuntimeException('ACTIVE_SUBSCRIPTION');
-            $state=nbBonusState($db,$id);if(!empty($state['payment_pending']))throw new RuntimeException('PENDING_BONUS');
-            $before=nrRawRedemptionBalance($db,$id);$order=naUuid();$entitlement=naUuid();$start=new DateTimeImmutable('now',new DateTimeZone('UTC'));$expiry=naClubPlanExpiry(99000,$start);
-            $q=$db->prepare("INSERT INTO numi_orders(id,account_id,product_code,resource_id,amount_kopeks,currency,provider,provider_payment_id,status,verified_at) VALUES(?,?,'club_month','club',99000,'RUB','real_wallet',?,'paid',UTC_TIMESTAMP())");$q->execute([$order,$id,$marker]);
-            $q=$db->prepare("INSERT INTO numi_entitlements(id,account_id,order_id,product_code,resource_id,status,expires_at) VALUES(?,?,?,'club_month','club','active',?)");$q->execute([$entitlement,$id,$order,$expiry]);
-            nrClubSubscriptionGrant($db,$id,$order);
-            $q=$db->prepare("INSERT INTO numi_subscription_settings(account_id,product_code,auto_renew,source_order_id) VALUES(?,'club_month',0,?) ON DUPLICATE KEY UPDATE auto_renew=0,payment_method_id=NULL,source_order_id=VALUES(source_order_id)");$q->execute([$id,$order]);
-            $after=nrRawRedemptionBalance($db,$id);if($after-$before!==200000)throw new RuntimeException('BONUS_MISMATCH');
-            $q=$db->prepare("SELECT COUNT(*) FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id WHERE e.account_id=? AND e.id=? AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.amount_kopeks=99000 AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')");$q->execute([$id,$entitlement]);if((int)$q->fetchColumn()!==1)throw new RuntimeException('PREMIUM_CHECK');
-            $q=$db->prepare("SELECT auto_renew FROM numi_subscription_settings WHERE account_id=? AND product_code='club_month'");$q->execute([$id]);if((int)$q->fetchColumn()!==0)throw new RuntimeException('RENEWAL_CHECK');
-            $db->commit();echo json_encode(['ok'=>true,'premium'=>true,'bonus_added'=>2000,'expires_utc'=>$expiry,'automatic_renewal'=>false,'manual_account_credit'=>true]);
-
-          }catch(Throwable $e){
-            if(isset($db)&&$db->inTransaction())$db->rollBack();
-            http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>'backend_error']);
-          }
-          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
-          try:
-              f.storbinary('STOR '+remote,io.BytesIO(php))
-              req=urllib.request.Request(base+'/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
-              try:
-                  with urllib.request.urlopen(req,timeout=35) as res:data=json.loads(res.read(4000))
-              except urllib.error.HTTPError as ex:data=json.loads(ex.read(4000))
-              print('BONUS_BACKEND_DIAGNOSTIC',json.dumps(data,sort_keys=True),flush=True)
-          finally:
-              try:f.delete(remote)
-              except ftplib.error_perm as e:
-                  if not str(e).startswith('550'):raise
-              f.quit()
+          buf=io.BytesIO();f.retrbinary('RETR '+root+'api/profile.php',buf.write);f.quit()
+          src=buf.getvalue().decode('utf-8','replace')
+          print('PROFILE_BYTES',len(src),flush=True)
+          for n,line in enumerate(src.splitlines(),1):
+              if re.search(r'curl_|file_get_contents|mysqli|PDO|timeout|connect|http|require|include|sleep|session_start|flock',line,re.I):
+                  line=re.sub(r"(['\"])[^'\"]{5,}\1", "'[redacted]'",line)
+                  print('PROFILE_CODE',n,line.strip()[:240],flush=True)
           PY
