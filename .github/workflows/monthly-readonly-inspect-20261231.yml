@@ -25,7 +25,7 @@ jobs:
           b=io.BytesIO();f.retrbinary('RETR '+p,b.write);f.quit()
           lines=b.getvalue().decode('utf-8').splitlines();print('FILE_LENGTH',len(lines),flush=True)
           for n,line in enumerate(lines,1):
-              if re.search(r'^\s*function\s+\w+|photo|sendMessage|sendPhoto|blockRoutes|blockPicker|draft|caption|reply_markup|forward|broadcast|message_id|CREATE TABLE|ALTER TABLE',line,re.I):
-                  if re.search(r'token|secret|password|hash|api\.telegram\.org|[0-9]{6,}:[a-zA-Z0-9_-]{20}',line,re.I):continue
-                  print('SOURCE',n,line.strip()[:350],flush=True)
+              if 140<=n<=225 or 240<=n<=340 or 344<=n<=380 or 389<=n<=417:
+                  if re.search(r'TOKEN|SECRET|PASSWORD|SHA256|[0-9]{6,}:[a-zA-Z0-9_-]{20}',line,re.I):print('SRC',n,'[sensitive line]',flush=True);continue
+                  print('SRC',n,line[:450],flush=True)
           PY
