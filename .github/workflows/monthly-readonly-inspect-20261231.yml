@@ -19,13 +19,6 @@ jobs:
           python3 - <<'PY'
           import urllib.request,urllib.error,time,json,ftplib,ssl,socket,os,re,io
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          for path,body in [('/api/profile.php',{'action':'get','init_data':'invalid'}),('/api/numi-account.php',{'action':'health'}),('/api/profile.php',{'action':'get','init_data':'invalid'})]:
-              req=urllib.request.Request(base+path,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Cache-Control':'no-store'})
-              t=time.monotonic()
-              try:
-                  with urllib.request.urlopen(req,timeout=25) as x: print('HTTP_TIMING',path,x.status,round(time.monotonic()-t,3),flush=True)
-              except urllib.error.HTTPError as e: print('HTTP_TIMING',path,e.code,round(time.monotonic()-t,3),flush=True)
-              except Exception as e: print('HTTP_TIMING',path,type(e).__name__,round(time.monotonic()-t,3),flush=True)
           host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
@@ -35,7 +28,7 @@ jobs:
           src=buf.getvalue().decode('utf-8','replace')
           print('PROFILE_BYTES',len(src),flush=True)
           for n,line in enumerate(src.splitlines(),1):
-              if re.search(r'curl_|file_get_contents|mysqli|PDO|timeout|connect|http|require|include|sleep|session_start|flock',line,re.I):
-                  line=re.sub(r"(['\"])[^'\"]{5,}\1", "'[redacted]'",line)
-                  print('PROFILE_CODE',n,line.strip()[:240],flush=True)
+              if line.strip().startswith(('*','//','#')):continue
+              line=re.sub(r"(['\\"])(?:\\\\.|(?!\\1).)*?\\1", "'[redacted]'",line)
+              print('SRC',n,line.strip()[:300],flush=True)
           PY
