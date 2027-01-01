@@ -29,6 +29,6 @@ jobs:
           print('PROFILE_BYTES',len(src),flush=True)
           for n,line in enumerate(src.splitlines(),1):
               if line.strip().startswith(('*','//','#')):continue
-              line=re.sub(r"(['\\"])(?:\\\\.|(?!\\1).)*?\\1", "'[redacted]'",line)
+              line=re.sub(chr(39)+r'[^\x27]*'+chr(39), "'...'",line);line=re.sub(chr(34)+r'[^\x22]*'+chr(34), "'...'",line)
               print('SRC',n,line.strip()[:300],flush=True)
           PY
