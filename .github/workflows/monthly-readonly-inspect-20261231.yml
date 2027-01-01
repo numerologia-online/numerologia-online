@@ -1,31 +1,72 @@
-name: Inspect owner mailing photo support
+name: Add monthly report mailing button
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
   contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
 jobs:
-  inspect:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect private mailing code without sending
+      - name: Add one route to the owner mailing
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io
+          import ftplib,ssl,socket,os,re,io,subprocess,tempfile,urllib.request
           host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          p=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/owner-mailing.php'
-          b=io.BytesIO();f.retrbinary('RETR '+p,b.write);f.quit()
-          lines=b.getvalue().decode('utf-8').splitlines();print('FILE_LENGTH',len(lines),flush=True)
-          for n,line in enumerate(lines,1):
-              if 140<=n<=225 or 240<=n<=340 or 344<=n<=380 or 389<=n<=417:
-                  if re.search(r'TOKEN|SECRET|PASSWORD|SHA256|[0-9]{6,}:[a-zA-Z0-9_-]{20}',line,re.I):print('SRC',n,'[sensitive line]',flush=True);continue
-                  print('SRC',n,line[:450],flush=True)
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/'
+          target=root+'owner-mailing.php';stage=root+'.owner-mailing-month-stage-'+os.environ['GITHUB_RUN_ID']+'.php'
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,data):
+              f.storbinary('STOR '+p,io.BytesIO(data))
+              if read(p)!=data:raise RuntimeError('READBACK_FAILED')
+          old=read(target);src=old.decode('utf-8')
+          if "'month'=>[" in src:raise RuntimeError('MONTH_ROUTE_ALREADY_EXISTS')
+          anchor="        'year'=>['📅 Разбор года','?view=year'],\n"
+          line="        'month'=>['💌 Большой разбор месяца','monthly-report/'],\n"
+          if src.count(anchor)!=1:raise RuntimeError('ANCHOR_CHANGED')
+          new=src.replace(anchor,anchor+line,1).encode()
+          with tempfile.NamedTemporaryFile(suffix='.php') as tmp:
+              tmp.write(new);tmp.flush();subprocess.run(['php','-l',tmp.name],check=True)
+          newtext=new.decode()
+          a=newtext.index('function sectionRoutes(): array {');b=newtext.index('function categoryPicker(',a)
+          funcs=newtext[a:b]
+          test="<?php\nconst SITE_URL='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/';\nfunction blockRoutes():array{return [];}\nfunction routeParts(string $route):?array{return null;}\n"+funcs+"""
+          $routes=sectionRoutes();
+          if(($routes['month'][1]??null)!=='monthly-report/')throw new RuntimeException('ROUTE');
+          if(urlForRoute('month')!==SITE_URL.'monthly-report/')throw new RuntimeException('URL');
+          $b=recipientKeyboard('month')['inline_keyboard'][0][0];
+          if(($b['web_app']['url']??null)!==SITE_URL.'monthly-report/')throw new RuntimeException('BUTTON');
+          echo "MONTHLY_BUTTON_TEST_OK\n";
+          """
+          with tempfile.NamedTemporaryFile(suffix='.php') as tmp:
+              tmp.write(test.encode());tmp.flush();subprocess.run(['php',tmp.name],check=True)
+          if read(target)!=old:raise RuntimeError('LIVE_CHANGED')
+          put(stage,new)
+          try:
+              if read(target)!=old:raise RuntimeError('LIVE_CHANGED_DURING_TEST')
+              f.rename(stage,target)
+              if read(target)!=new:raise RuntimeError('LIVE_READBACK')
+              with urllib.request.urlopen('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/monthly-report/',timeout=20) as res:
+                  if res.status!=200:raise RuntimeError('DESTINATION_UNAVAILABLE')
+              print('MONTHLY_MAILING_BUTTON_PUBLISHED',flush=True)
+          except BaseException:
+              try:put(stage,old);f.rename(stage,target);print('ORIGINAL_RESTORED',flush=True)
+              except Exception:print('RESTORE_FAILED',flush=True)
+              raise
+          finally:
+              try:f.delete(stage)
+              except Exception:pass
+              f.quit()
           PY
