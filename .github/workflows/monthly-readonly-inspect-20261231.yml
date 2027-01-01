@@ -24,17 +24,17 @@ jobs:
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
-          from collections import Counter
+
+          import secrets,hashlib
+          buf=io.BytesIO();f.retrbinary('RETR '+root+'api/profile.php',buf.write)
+          for n,line in enumerate(buf.getvalue().decode('utf-8','replace').splitlines(),1):
+              if n in (54,201):print('PROFILE_PATH',n,line.strip(),flush=True)
           buf=io.BytesIO();f.retrbinary('RETR logs/xn--c1adkkdfjbp1a4l.online.access.log',buf.write)
           lines=buf.getvalue().decode('utf-8','replace').splitlines()
-          counts=Counter()
-          for line in lines:
-              if not re.search(r'01/Jan/2027:11:5[4-8]:',line):continue
-              match=re.search(r'"(GET|POST|OPTIONS) ([^ ?"]+)[^"]*" (\d{3})',line)
-              if match:
-                  method,path,status=match.groups()
-                  label=path if path.startswith('/api/') else '[other]'
-                  counts[(method,label,status)]+=1
-          print('INCIDENT_AGGREGATE',json.dumps([[*k,v] for k,v in counts.items()]),flush=True)
+          recent=[x for x in lines if '/api/profile.php' in x]
+          print('PROFILE_LOG_MATCHES',len(recent),flush=True)
+          for line in recent[-12:]:
+              date=re.search(r'\[([^]]+)\]',line);status=re.search(r'"(GET|POST|OPTIONS) [^"]* HTTP/[^"]+" (\d{3})',line)
+              print('RECENT_PROFILE',date.group(1) if date else '?',status.groups() if status else '?',flush=True)
           f.quit()
           PY
