@@ -60,13 +60,12 @@ jobs:
           try{
             require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
             require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
-            $db=naDB();$db->beginTransaction();
-            $q=$db->query("SELECT account_id FROM numi_bonus_expiring_grants WHERE grant_key LIKE 'newyear-2027-everyone-%' ORDER BY grant_key LIMIT 1");
-            $a=$q->fetchColumn();
-            $q=$db->query("SELECT account_id FROM numi_bonus_expiring_grants WHERE grant_key LIKE 'newyear-2027-premium-%' ORDER BY grant_key LIMIT 1");
-            $b=$q->fetchColumn();$checks=[];
-            foreach([$a,$b] as $id){if(!$id){$checks[]=false;continue;}$state=nbBonusState($db,(string)$id);$checks[]=is_array($state)&&isset($state['balance_kopeks'],$state['available_kopeks']);}
-            $db->rollBack();echo json_encode(['ok'=>true,'bonus_checks'=>$checks,'rolled_back'=>true]);
+            $db=naDB();
+            $q=$db->prepare("SELECT account_id FROM numi_identities WHERE provider='telegram' AND provider_user_id=?");$q->execute(['8438426778']);$ids=$q->fetchAll(PDO::FETCH_COLUMN);
+            $result=['matches'=>count($ids),'tables'=>[],'plans'=>[]];
+            foreach(['numi_gift_club','numi_entitlements','numi_orders','numi_subscription_settings'] as $table){try{$cols=$db->query("SHOW COLUMNS FROM `".$table."`")->fetchAll(PDO::FETCH_COLUMN);$result['tables'][$table]=$cols;}catch(Throwable $e){$result['tables'][$table]=null;}}
+            if(count($ids)===1){$q=$db->prepare("SELECT o.amount_kopeks,o.provider,o.status,e.expires_at,e.status AS entitlement_status FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id WHERE e.account_id=? AND e.product_code='club_month' ORDER BY e.expires_at DESC LIMIT 3");$q->execute([$ids[0]]);$result['plans']=$q->fetchAll(PDO::FETCH_ASSOC);$result['gift_expiry']=naGiftClubExpiry($db,(string)$ids[0]);}
+            echo json_encode($result);
           }catch(Throwable $e){
             if(isset($db)&&$db->inTransaction())$db->rollBack();
             http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>'backend_error']);
