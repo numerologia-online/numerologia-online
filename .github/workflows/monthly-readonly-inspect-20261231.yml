@@ -28,7 +28,7 @@ jobs:
               buf=io.BytesIO();f.retrbinary('RETR '+remote,buf.write);data=buf.getvalue();source=data.decode('utf-8')
               print('SOURCE_MATCH',label,data==pathlib.Path(local).read_bytes(),flush=True)
               for n,line in enumerate(source.splitlines(),1):
-                  if label=='sale' and (re.search(r'function (arielPlan|arielPrice|arielTariff|nsSaleQuote)|2900|4900|10000|arielPrice\(',line) or 15<=n<=40):
+                  if label=='sale' and 85<=n<=165:
                       if re.search(r'secret|token|password',line,re.I):continue
                       print('PRICE_SOURCE',n,line.strip()[:360],flush=True)
                   if label=='page' and re.search(r'29 ₽|49 ₽|price_kopeks|updateButtonPrices',line):
