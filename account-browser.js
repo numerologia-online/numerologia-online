@@ -1533,6 +1533,27 @@ const html = [
     return null;
   }
 
+  function groupSavedAriel(purchases) {
+    const result=[],groups=new Map();
+    for(const purchase of purchases){
+      const match=!purchase.is_test&&purchase.product_code==='ariel_question'&&purchase.entitlement_id
+        ?String(purchase.resource_id||'').match(/^ariel:([a-f0-9]{32}|[a-f0-9]{64}):(10|[1-9])$/):null;
+      if(!match){result.push(purchase);continue;}
+      const key=match[1];let group=groups.get(key);
+      if(!group){group={...purchase,ariel_parts:[]};groups.set(key,group);result.push(group);}
+      group.ariel_parts.push({purchase,step:Number(match[2])});
+    }
+    for(const group of groups.values()){
+      group.ariel_parts.sort((a,b)=>a.step-b.step);
+      const first=group.ariel_parts[0].purchase;
+      const named=group.ariel_parts.find(part=>typeof part.purchase.title==='string'&&part.purchase.title.trim())?.purchase;
+      group.title=named?named.title.replace(/\s*·\s*шаг\s+\d+\s*$/iu,''):'Ариэль · диалог';
+      group.created_at=first.created_at;
+    }
+    return result;
+  }
+  function arielAnswerCount(n){const last=n%10,second=n%100;return n+' '+(last===1&&second!==11?'ответ':last>=2&&last<=4&&(second<12||second>14)?'ответа':'ответов');}
+
   async function updatePurchases() {
     if(!savedPanel||!current)return;
     const accountId=current.id;
@@ -1541,7 +1562,7 @@ const html = [
       if(current?.id!==accountId)return;
       const container=savedPanel.querySelector("#numi-confirmed-purchases");
       if(!container)return;
-      const purchases=Array.isArray(result.purchases)?result.purchases:[];
+      const purchases=groupSavedAriel(Array.isArray(result.purchases)?result.purchases:[]);
       container.replaceChildren();
       savedPanel.querySelector(".account-empty-state")?.toggleAttribute("hidden",purchases.length>0);
       if(!purchases.length)return;
@@ -1560,10 +1581,11 @@ const html = [
         title.textContent=savedPurchaseTitle(purchase);
         row.append(title);
         const date=savedPurchaseDate(purchase);
-        if(date){
+        const answerCount=Array.isArray(purchase.ariel_parts)?arielAnswerCount(purchase.ariel_parts.length):"";
+        if(date||answerCount){
           const label=document.createElement("span");
           label.className="numi-saved-date";
-          label.textContent=date;
+          label.textContent=[date,answerCount].filter(Boolean).join(" · ");
           row.append(label);
         }
 
@@ -1592,7 +1614,16 @@ const html = [
             try{
               const {openMaterial}=await import("/store-material.js?v=2");
               if(!view.isConnected || current?.id!==accountId)return;
-              await openMaterial(view,purchase.entitlement_id);
+              if(Array.isArray(purchase.ariel_parts)){
+                view.remove();
+                for(const part of purchase.ariel_parts){
+                  if(!disclosure.open || !list.isConnected || current?.id!==accountId)break;
+                  const step=document.createElement("section");
+                  step.className="numi-saved-ariel-step";
+                  content.append(step);
+                  await openMaterial(step,part.purchase.entitlement_id);
+                }
+              }else await openMaterial(view,purchase.entitlement_id);
             }catch(_){
               view.textContent="Не удалось открыть материал. Попробуй ещё раз.";
             }

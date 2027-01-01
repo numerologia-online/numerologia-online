@@ -795,6 +795,28 @@ function naCatalogQuote(PDO $db,array $input): never {
     ]));
 }
 
+/** Include older paid steps of any dialogue already present in the first page. */
+function naAddArielSiblings(PDO $db,array $account,array $purchases,string $providerOnly): array {
+    if(count($purchases)!==100)return $purchases;
+    $prefixes=[];$seen=[];
+    foreach($purchases as $item){
+        $seen[(string)($item['entitlement_id']??'')]=true;
+        if(($item['product_code']??'')==='ariel_question' && preg_match('/\A(ariel:(?:[a-f0-9]{32}|[a-f0-9]{64})):(?:10|[1-9])\z/D',(string)($item['resource_id']??''),$m))$prefixes[$m[1]]=$m[1].':%';
+    }
+    if(!$prefixes)return $purchases;
+    $matches=implode(' OR ',array_fill(0,count($prefixes),'e.resource_id LIKE ?'));
+    $q=$db->prepare("SELECT e.id AS entitlement_id,e.product_code,e.resource_id,e.expires_at,e.created_at
+        FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id
+        LEFT JOIN numi_saved_hidden h ON h.entitlement_id=e.id
+        WHERE e.account_id=? AND e.product_code='ariel_question' AND e.status='active'
+          AND o.status='paid' AND o.verified_at IS NOT NULL AND h.entitlement_id IS NULL
+          AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
+          AND COALESCE(e.expires_at,DATE_ADD(o.verified_at,INTERVAL 1 YEAR))>UTC_TIMESTAMP()
+          AND ($matches) $providerOnly ORDER BY e.created_at DESC");
+    $q->execute(array_merge([(string)$account['id']],array_values($prefixes)));
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $item){$id=(string)$item['entitlement_id'];if(!isset($seen[$id])){$purchases[]=$item;$seen[$id]=true;}}
+    return $purchases;
+}
 function naPurchases(PDO $db): never {
     $account=naCurrent($db);
     if (!$account) naReply(401,['ok'=>false,'error'=>'LOGIN_REQUIRED']);
@@ -824,7 +846,7 @@ function naPurchases(PDO $db): never {
             $providerOnly
         ORDER BY e.created_at DESC LIMIT 100");
     $stmt->execute([$account['id']]);
-    $purchases=$stmt->fetchAll();
+    $purchases=naAddArielSiblings($db,$account,$stmt->fetchAll(),$providerOnly);
     $arielBackfilled=false;
     foreach($purchases as &$purchase){
         if($purchase['product_code']==='ariel_question'&&!$arielBackfilled){

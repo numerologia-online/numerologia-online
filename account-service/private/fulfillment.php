@@ -184,12 +184,29 @@ function naMaterialEntitlement(PDO $db,array $account,string $id): ?array {
           AND o.status='paid' AND o.verified_at IS NOT NULL $providerOnly");
     $q->execute([$id,$account['id']]);return $q->fetch()?:null;
 }
+/** Recover legacy paid Ariel material from its original saved consultation, without writing it. */
+function naMaterialArielLegacy(PDO $db,array $account,string $resource): ?array {
+    if(!preg_match('/\Aariel:([a-f0-9]{32}):(10|[1-9])\z/D',$resource,$m))return null;
+    require_once __DIR__.'/ariel-sales.php';
+    $state=arielState($db,(string)$account['id'],$m[1]);
+    $turn=$state['turns'][(int)$m[2]-1]??null;
+    if(!is_array($turn)||!is_string($turn['question']??null)||trim($turn['question'])===''||!is_string($turn['answer']??null)||trim($turn['answer'])==='')return null;
+    $subject=$state['context']['situation']??($state['turns'][0]['question']??'Твоя ситуация');
+    $subject=is_string($subject)?preg_replace('/\s+/u',' ',trim($subject)):'';
+    $subject=is_string($subject)&&$subject!==''?mb_substr($subject,0,65):'Твоя ситуация';
+    return ['title'=>'Ариэль · '.$subject.' · шаг '.(int)$m[2],
+        'sections'=>[['title'=>'Твой вопрос','paragraphs'=>[trim($turn['question'])]],['title'=>'Ответ Ариэль','paragraphs'=>[trim($turn['answer'])]]],
+        'links'=>[],'pdf_available'=>false];
+}
 function naMaterialServe(PDO $db,array $body): never {
     $account=naCurrent($db);if(!$account)naReply(401,['ok'=>false,'error'=>'LOGIN_REQUIRED']);
     $id=$body['entitlement_id']??null;if(!is_string($id)||!preg_match('/^[a-f0-9-]{36}$/D',$id))naReply(400,['ok'=>false,'error'=>'INVALID_ENTITLEMENT']);
     $entitlement=naMaterialEntitlement($db,$account,$id);if(!$entitlement)naReply(403,['ok'=>false,'error'=>'ACCESS_REQUIRED']);
     try{if($entitlement['product_code']==='ariel_question'){require_once __DIR__.'/ariel-sales.php';nsSaleBackfillCurrent($db,$account);}
-        $doc=naMaterialBuild($entitlement['product_code'],$entitlement['resource_id']);
+        $doc=null;
+        if($entitlement['product_code']==='ariel_question' && naRepeatRead('ariel_question',(string)$entitlement['resource_id'])===null)
+            $doc=naMaterialArielLegacy($db,$account,(string)$entitlement['resource_id']);
+        $doc??=naMaterialBuild($entitlement['product_code'],$entitlement['resource_id']);
         if($entitlement['product_code']==='club_month'){
             $birth=$account['birth_date']??null;
             if(!is_string($birth)||!naCatalogDate($birth))naReply(409,['ok'=>false,'error'=>'PROFILE_BIRTH_REQUIRED']);
