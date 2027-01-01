@@ -19,20 +19,18 @@ jobs:
           python3 - <<'PY'
           import urllib.request,urllib.error,time,json,ftplib,ssl,socket,os,re,io
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
-          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
-          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
-
-          for path in ['.htaccess','api/.htaccess']:
+          import concurrent.futures,urllib.parse
+          host='xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          resolvers=[('google','https://dns.google/resolve?'),('cloudflare','https://cloudflare-dns.com/dns-query?'),('quad9','https://dns.quad9.net:5053/dns-query?')]
+          def test(item):
+              name,url,typ=item;t=time.monotonic()
               try:
-                  buf=io.BytesIO();f.retrbinary('RETR '+root+path,buf.write)
-                  lines=buf.getvalue().decode('utf-8','replace').splitlines()
-                  for n,line in enumerate(lines,1):
-                      if re.search(r'deny|allow|block|forbid|country|geo|ip|rewrite|rate|proxy|cloudflare|error|security',line,re.I):
-                          line=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b','[ip]',line)
-                          print('HOST_RULE',path,n,line[:250],flush=True)
-              except Exception as e:print('RULE_FILE',path,type(e).__name__,flush=True)
-          f.quit()
+                  q=urllib.parse.urlencode({'name':host,'type':typ})
+                  req=urllib.request.Request(url+q,headers={'Accept':'application/dns-json'})
+                  with urllib.request.urlopen(req,timeout=8) as res:obj=json.load(res)
+                  answers=[(x.get('type'),x.get('data')) for x in obj.get('Answer',[]) if x.get('type') in (1,5,28)]
+                  return {'resolver':name,'type':typ,'status':obj.get('Status'),'answers':answers,'s':round(time.monotonic()-t,2)}
+              except Exception as e:return {'resolver':name,'type':typ,'error':type(e).__name__}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+              for item in pool.map(test,[(n,u,t) for n,u in resolvers for t in ['A','AAAA']]):print('DNS_RESULT',json.dumps(item),flush=True)
           PY
