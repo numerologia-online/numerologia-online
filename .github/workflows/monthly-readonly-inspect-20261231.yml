@@ -28,5 +28,6 @@ jobs:
           for n,line in enumerate(buf.getvalue().decode('utf-8','replace').splitlines(),1):
               if 198<=n<=203:print('PROFILE_GET_CODE',n,line.strip(),flush=True)
           print('TOP_DIRECTORIES',[x for x in f.nlst() if any(y in x.lower() for y in ['log','stat'])],flush=True)
+          print('LOG_FILES',f.nlst('logs')[:40],flush=True)
           f.quit()
           PY
