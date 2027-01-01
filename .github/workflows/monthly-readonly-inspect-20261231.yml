@@ -25,16 +25,12 @@ jobs:
               with urllib.request.urlopen(req,timeout=20) as res:live=res.read().decode('utf-8','replace')
           except urllib.error.HTTPError as e:print('BOT_WORKER_READ_HTTP',e.code);raise SystemExit(0)
           local=pathlib.Path('cloudflare/telegram-bot/src/index.js').read_text()
-          markers=['const ownerMailsCommand','const ownerMailsReply','const ownerMailsCallback','personalDayCallback','handleDaySave','deliverRedFlagTicket','const SECTION_BUTTONS','2026-11-04-remove-persistent-menu']
-          for marker in markers:print('WORKER_MARKER',marker,'live',marker in live,'repo',marker in local,flush=True)
-          print('WORKER_SIZE',len(live),'REPO_SIZE',len(local),flush=True)
-          print('LIVE_FIRST',live[:350].replace('\n',' '),flush=True)
-          print('LIVE_LAST',live[-450:].replace('\n',' '),flush=True)
-          req=urllib.request.Request(url+'/settings',headers={'Authorization':'Bearer '+token})
-          try:
-              with urllib.request.urlopen(req,timeout=20) as res:settings=json.load(res)
-              d=settings.get('result',{})
-              print('BINDING_TYPES',[(x.get('type'),x.get('name')) for x in d.get('bindings',[])],flush=True)
-              print('WORKER_COMPAT',d.get('compatibility_date'),d.get('compatibility_flags'),flush=True)
-          except urllib.error.HTTPError as e:print('SETTINGS_HTTP',e.code,flush=True)
+          from email.parser import BytesParser
+          from email.policy import default
+          req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token})
+          with urllib.request.urlopen(req,timeout=20) as res:kind=res.headers.get('Content-Type');raw=res.read()
+          print('WORKER_CONTENT_TYPE',kind,flush=True)
+          msg=BytesParser(policy=default).parsebytes(('Content-Type: '+kind+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
+          for part in msg.iter_parts():
+              print('WORKER_PART',part.get_param('name',header='content-disposition'),part.get_content_type(),len(part.get_payload(decode=True) or b''),flush=True)
           PY
