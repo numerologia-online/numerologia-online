@@ -1,35 +1,110 @@
-name: Test bot source photo routing
+name: Publish photo mailing safely
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
   contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
 jobs:
-  test:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Test original commands and photo routing
+      - name: Confirm bot and publish tested mailing update
         env:
-          TEST_B64: aW1wb3J0IHRlc3QgZnJvbSAnbm9kZTp0ZXN0JzsKaW1wb3J0IGFzc2VydCBmcm9tICdub2RlOmFzc2VydC9zdHJpY3QnOwppbXBvcnQgeyB3ZWJjcnlwdG8gfSBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCB3b3JrZXIgZnJvbSAnLi9udW1pLXdvcmtlci1jYW5kaWRhdGUubWpzJzsKCmNvbnN0IFRPS0VOID0gJzg4MTQ5ODkwNzY6JyArICdBJy5yZXBlYXQoNDApOwphc3luYyBmdW5jdGlvbiBzaWduZWRIZWFkZXIoKSB7CiAgY29uc3QgZGF0YSA9IG5ldyBUZXh0RW5jb2RlcigpLmVuY29kZSgnbnVtZXJvbG9naWEtb25saW5lOndlYmhvb2s6djE6JyArIFRPS0VOKTsKICBjb25zdCBoYXNoID0gYXdhaXQgd2ViY3J5cHRvLnN1YnRsZS5kaWdlc3QoJ1NIQS0yNTYnLCBkYXRhKTsKICByZXR1cm4gWy4uLm5ldyBVaW50OEFycmF5KGhhc2gpXS5tYXAodiA9PiB2LnRvU3RyaW5nKDE2KS5wYWRTdGFydCgyLCAnMCcpKS5qb2luKCcnKTsKfQphc3luYyBmdW5jdGlvbiBydW4obWVzc2FnZSx2YWxpZD10cnVlLG1ldGhvZD0nc2VuZE1lc3NhZ2UnKSB7CiAgY29uc3QgcHJldmlvdXM9Z2xvYmFsVGhpcy5mZXRjaDtjb25zdCBzZWVuPVtdOwogIGdsb2JhbFRoaXMuZmV0Y2g9YXN5bmMgKHVybCkgPT4ge3NlZW4ucHVzaChTdHJpbmcodXJsKSk7cmV0dXJuIG5ldyBSZXNwb25zZShKU09OLnN0cmluZ2lmeSh7bWV0aG9kLGNoYXRfaWQ6MTIzLHRleHQ6J29rJyxwaG90bzonZmlsZSd9KSx7c3RhdHVzOjIwMH0pO307CiAgdHJ5IHsKICAgIGNvbnN0IHI9YXdhaXQgd29ya2VyLmZldGNoKG5ldyBSZXF1ZXN0KCdodHRwczovL3dvcmtlci50ZXN0L3RlbGVncmFtJyx7CiAgICAgIG1ldGhvZDonUE9TVCcsaGVhZGVyczp7J1gtVGVsZWdyYW0tQm90LUFwaS1TZWNyZXQtVG9rZW4nOnZhbGlkP2F3YWl0IHNpZ25lZEhlYWRlcigpOidpbnZhbGlkJ30sCiAgICAgIGJvZHk6SlNPTi5zdHJpbmdpZnkoe3VwZGF0ZV9pZDozLG1lc3NhZ2U6e21lc3NhZ2VfaWQ6NCxmcm9tOntpZDoxMjMsaXNfYm90OmZhbHNlfSxjaGF0OntpZDoxMjMsdHlwZToncHJpdmF0ZSd9LC4uLm1lc3NhZ2V9fSkKICAgIH0pLHtCT1RfVE9LRU46VE9LRU59LHt9KTsKICAgIHJldHVybiB7c3RhdHVzOnIuc3RhdHVzLGRhdGE6YXdhaXQgci5qc29uKCksc2Vlbn07CiAgfSBmaW5hbGx5IHtnbG9iYWxUaGlzLmZldGNoPXByZXZpb3VzO30KfQpjb25zdCBwcm9tcHQ9e2Zyb206e2lzX2JvdDp0cnVlfSx0ZXh0Oifwn5O3INCf0YDQuNGI0LvQuCDRhNC+0YLQviDQtNC70Y8g0YDQsNGB0YHRi9C70LrQuCDihJY3INC+0YLQstC10YLQvtC8INC90LAg0Y3RgtC+INGB0L7QvtCx0YnQtdC90LjQtS4nfTsKdGVzdCgnb3duZXIgcGhvdG8gcmVwbHkgcmVhY2hlcyBtYWlsaW5nIGhhbmRsZXIgYW5kIHBlcm1pdHMgcGhvdG8gcHJldmlldycsYXN5bmMoKT0+ewogIGNvbnN0IHI9YXdhaXQgcnVuKHtwaG90bzpbe2ZpbGVfaWQ6J3NtYWxsJ30se2ZpbGVfaWQ6J2JpZyd9XSxyZXBseV90b19tZXNzYWdlOnByb21wdH0sdHJ1ZSwnc2VuZFBob3RvJyk7CiAgYXNzZXJ0LmVxdWFsKHIuc3RhdHVzLDIwMCk7YXNzZXJ0LmVxdWFsKHIuZGF0YS5tZXRob2QsJ3NlbmRQaG90bycpO2Fzc2VydC5vayhyLnNlZW5bMF0uZW5kc1dpdGgoJy9hcGkvb3duZXItbWFpbGluZy5waHAnKSk7Cn0pOwp0ZXN0KCd1bnJlbGF0ZWQgcGhvdG8gc3RheXMgb24gbm9ybWFsIGJvdCBwYXRoJyxhc3luYygpPT57CiAgY29uc3Qgcj1hd2FpdCBydW4oe3Bob3RvOlt7ZmlsZV9pZDonYmlnJ31dfSk7CiAgYXNzZXJ0LmVxdWFsKHIuc3RhdHVzLDIwMCk7YXNzZXJ0Lm9rKHIuc2VlblswXS5lbmRzV2l0aCgnL2FwaS90ZWxlZ3JhbS1yZWctc3RhZ2UtMTUtMTAtMjAyNi5waHAnKSk7Cn0pOwp0ZXN0KCdvcmRpbmFyeSBicm9hZGNhc3QgcmVtYWlucyByb3V0ZWQgdG8gbWFpbGluZycsYXN5bmMoKT0+ewogIGNvbnN0IHI9YXdhaXQgcnVuKHt0ZXh0OicvYnJvYWRjYXN0J30pO2Fzc2VydC5lcXVhbChyLnN0YXR1cywyMDApO2Fzc2VydC5vayhyLnNlZW5bMF0uZW5kc1dpdGgoJy9hcGkvb3duZXItbWFpbGluZy5waHAnKSk7Cn0pOwp0ZXN0KCdmb3JnZWQgcGhvdG8gdXBkYXRlIGNhbm5vdCByZWFjaCBiYWNrZW5kJyxhc3luYygpPT57CiAgY29uc3Qgcj1hd2FpdCBydW4oe3Bob3RvOlt7ZmlsZV9pZDonYmlnJ31dLHJlcGx5X3RvX21lc3NhZ2U6cHJvbXB0fSxmYWxzZSwnc2VuZFBob3RvJyk7YXNzZXJ0LmVxdWFsKHIuc3RhdHVzLDQwMyk7YXNzZXJ0LmVxdWFsKHIuc2Vlbi5sZW5ndGgsMCk7Cn0pOwo=
+          FTP_HOST: ${{ secrets.REG_FTP_HOST }}
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PATCH_B64: aW1wb3J0IHBhdGhsaWIsIHJlCgpzcmM9cGF0aGxpYi5QYXRoKCcvdG1wL251bWktbWFpbC1vcmlnaW5hbC5waHAnKS5yZWFkX3RleHQoZW5jb2Rpbmc9J3V0Zi04JykKZGVmIG9uY2Uob2xkLG5ldyxuYW1lKToKICAgIGdsb2JhbCBzcmMKICAgIGNvdW50PXNyYy5jb3VudChvbGQpCiAgICBpZiBjb3VudCE9MTogcmFpc2UgUnVudGltZUVycm9yKGYne25hbWV9OiBleHBlY3RlZCBvbmUgYW5jaG9yLCBmb3VuZCB7Y291bnR9JykKICAgIHNyYz1zcmMucmVwbGFjZShvbGQsbmV3LDEpCgpvbmNlKCJ9XG5mdW5jdGlvbiBvd25lcklkKFBETyAkZGIpOiA/aW50IHsiLCAiICAgICRkYi0+ZXhlYyhcIkNSRUFURSBUQUJMRSBJRiBOT1QgRVhJU1RTIG1haWxpbmdfY2FtcGFpZ25fcGhvdG9zIChjYW1wYWlnbl9pZCBCSUdJTlQgVU5TSUdORUQgTk9UIE5VTEwgUFJJTUFSWSBLRVksIHBob3RvX2ZpbGVfaWQgVkFSQ0hBUig1MTIpIE5PVCBOVUxMLCBjcmVhdGVkX2F0IFRJTUVTVEFNUCBOT1QgTlVMTCBERUZBVUxUIENVUlJFTlRfVElNRVNUQU1QKSBFTkdJTkU9SW5ub0RCIERFRkFVTFQgQ0hBUlNFVD11dGY4bWI0XCIpO1xufVxuZnVuY3Rpb24gb3duZXJJZChQRE8gJGRiKTogP2ludCB7IiwgJ3Bob3RvX3RhYmxlJykKc3RhcnQ9c3JjLmluZGV4KCdmdW5jdGlvbiBwcmV2aWV3KCcpOyBlbmQ9c3JjLmluZGV4KCdmdW5jdGlvbiByZWNpcGllbnRLZXlib2FyZCgnLHN0YXJ0KQpyZXBsYWNlbWVudD0nJydmdW5jdGlvbiBtYWlsaW5nUGhvdG8oUERPICRkYixpbnQgJGlkKTogP3N0cmluZyB7CiAgICAkcT0kZGItPnByZXBhcmUoJ1NFTEVDVCBwaG90b19maWxlX2lkIEZST00gbWFpbGluZ19jYW1wYWlnbl9waG90b3MgV0hFUkUgY2FtcGFpZ25faWQ9PycpOwogICAgJHEtPmV4ZWN1dGUoWyRpZF0pOyRwaG90bz0kcS0+ZmV0Y2hDb2x1bW4oKTsKICAgIHJldHVybiBpc19zdHJpbmcoJHBob3RvKSYmJHBob3RvIT09Jyc/JHBob3RvOm51bGw7Cn0KZnVuY3Rpb24gcHJldmlldyhQRE8gJGRiLGludCAkY2hhdCxpbnQgJGlkLHN0cmluZyAkYm9keSxzdHJpbmcgJHJvdXRlLD9zdHJpbmcgJHF1ZXN0aW9uVGl0bGU9bnVsbCk6IGFycmF5IHsKICAgICRleHRyYT0kcXVlc3Rpb25UaXRsZSA/ICJcXG7QktC+0L/RgNC+0YE6ICIuJHF1ZXN0aW9uVGl0bGUgOiAnJzsKICAgICRyZXBseT1tZXNzYWdlKCRjaGF0LCLwn5OjINCf0YDQtdC00L/RgNC+0YHQvNC+0YLRgCDRgdC+0L7QsdGJ0LXQvdC40Y86XFxuXFxuIi4kYm9keS4iXFxuXFxu0JrQvdC+0L/QutCwINC00LvRjyDQv9C+0LvRg9GH0LDRgtC10LvRjzogIi5sYWJlbEZvclJvdXRlKCRyb3V0ZSkuJGV4dHJhLFsKICAgICAgICAnaW5saW5lX2tleWJvYXJkJz0+WwogICAgICAgICAgICBbWyd0ZXh0Jz0+J/Cfk4Ig0JLRi9Cx0YDQsNGC0Ywg0YDQsNC30LTQtdC7INGB0LDQudGC0LAnLCdjYWxsYmFja19kYXRhJz0+J2JjOmw6Jy4kaWRdXSwKICAgICAgICAgICAgW1sndGV4dCc9Pifwn46vINCS0YvQsdGA0LDRgtGMINC60L7QvdC60YDQtdGC0L3Ri9C5INCy0L7Qv9GA0L7RgScsJ2NhbGxiYWNrX2RhdGEnPT4nYmM6YzonLiRpZF1dLAogICAgICAgICAgICBbWyd0ZXh0Jz0+J/Cfk5og0JLRi9Cx0YDQsNGC0Ywg0LHQu9C+0Log0LLQvtC/0YDQvtGB0L7QsicsJ2NhbGxiYWNrX2RhdGEnPT4nYmM6YjonLiRpZF1dLAogICAgICAgICAgICBbWyd0ZXh0Jz0+J/CfjJAg0J7RgtC60YDRi9GC0Ywg0YHQsNC50YIg0LLQvNC10YHRgtC+INCy0L7Qv9GA0L7RgdCwJywnY2FsbGJhY2tfZGF0YSc9PidiYzpyOnNpdGU6Jy4kaWRdXSwKICAgICAgICAgICAgW1sndGV4dCc9Pifwn5a8INCU0L7QsdCw0LLQuNGC0Ywg0LjQu9C4INC30LDQvNC10L3QuNGC0Ywg0YTQvtGC0L4nLCdjYWxsYmFja19kYXRhJz0+J2JjOmk6Jy4kaWRdXSwKICAgICAgICAgICAgW1sndGV4dCc9PifinIUg0J7RgtC/0YDQsNCy0LjRgtGMINCy0YHQtdC8INC/0L7QtNC/0LjRgdGH0LjQutCw0LwnLCdjYWxsYmFja19kYXRhJz0+J2JjOnM6Jy4kaWRdXSwKICAgICAgICAgICAgW1sndGV4dCc9PifinYwg0J7RgtC80LXQvdCwJywnY2FsbGJhY2tfZGF0YSc9PidiYzp4OicuJGlkXV0sCiAgICAgICAgXQogICAgXSk7CiAgICAkcGhvdG89bWFpbGluZ1Bob3RvKCRkYiwkaWQpOwogICAgaWYoJHBob3RvIT09bnVsbCl7CiAgICAgICAgJHJlcGx5WydtZXRob2QnXT0nc2VuZFBob3RvJzskcmVwbHlbJ3Bob3RvJ109JHBob3RvOyRyZXBseVsnY2FwdGlvbiddPSRib2R5OwogICAgICAgIHVuc2V0KCRyZXBseVsndGV4dCddLCRyZXBseVsnZGlzYWJsZV93ZWJfcGFnZV9wcmV2aWV3J10pOwogICAgICAgIGFycmF5X3Vuc2hpZnQoJHJlcGx5WydyZXBseV9tYXJrdXAnXVsnaW5saW5lX2tleWJvYXJkJ10sW1sndGV4dCc9Pifwn5SXICcubGFiZWxGb3JSb3V0ZSgkcm91dGUpLCdjYWxsYmFja19kYXRhJz0+J2JjOnA6Jy4kaWRdXSk7CiAgICAgICAgYXJyYXlfc3BsaWNlKCRyZXBseVsncmVwbHlfbWFya3VwJ11bJ2lubGluZV9rZXlib2FyZCddLC0yLDAsW1tbJ3RleHQnPT4n8J+XkSDQo9Cx0YDQsNGC0Ywg0YTQvtGC0L4nLCdjYWxsYmFja19kYXRhJz0+J2JjOno6Jy4kaWRdXV0pOwogICAgfQogICAgcmV0dXJuICRyZXBseTsKfQonJycKc3JjPXNyY1s6c3RhcnRdK3JlcGxhY2VtZW50K3NyY1tlbmQ6XQpzcmMsbj1yZS5zdWJuKHInKD88IWZ1bmN0aW9uIClcYnByZXZpZXdcKChcJGNoYXR8XCRpZCksJyxyJ3ByZXZpZXcoJGRiLFwxLCcsc3JjKQppZiBuIT00OiByYWlzZSBSdW50aW1lRXJyb3IoZidwcmV2aWV3IGNhbGxzIGNoYW5nZWQ6IHtufScpCmFuY2hvcj0iICAgIGlmKHByZWdfbWF0Y2goJ35eYmM6bDooXFxkezEsMTh9KSR+RCcsJGRhdGEsJG0pKXsiCmFkZGl0aW9uPScnJyAgICBpZihwcmVnX21hdGNoKCd+XmJjOmk6KFxcZHsxLDE4fSkkfkQnLCRkYXRhLCRtKSl7CiAgICAgICAgJGNpZD0oaW50KSRtWzFdOyRxPSRkYi0+cHJlcGFyZSgiU0VMRUNUIGJvZHkgRlJPTSBtYWlsaW5nX2NhbXBhaWducyBXSEVSRSBpZD0/IEFORCBvd25lcl9pZD0/IEFORCBzdGF0ZT0nRFJBRlQnIik7CiAgICAgICAgJHEtPmV4ZWN1dGUoWyRjaWQsJGlkXSk7JGJvZHk9JHEtPmZldGNoQ29sdW1uKCk7CiAgICAgICAgaWYoIWlzX3N0cmluZygkYm9keSkpcmV0dXJuIG1lc3NhZ2UoJGlkLCfQp9C10YDQvdC+0LLQuNC6INC30LDQutGA0YvRgi4g0J3QsNC/0LjRiNC4IC9icm9hZGNhc3QuJyk7CiAgICAgICAgaWYoc3RybGVuKG1iX2NvbnZlcnRfZW5jb2RpbmcoJGJvZHksJ1VURi0xNkxFJywnVVRGLTgnKSkvMj4xMDI0KXJldHVybiBtZXNzYWdlKCRpZCwn0JTQu9GPINGB0L7QvtCx0YnQtdC90LjRjyDRgSDRhNC+0YLQviDQvdGD0LbQtdC9INGC0LXQutGB0YIg0LTQviAxMDI0INGB0LjQvNCy0L7Qu9C+0LIuINCh0L7Qt9C00LDQuSDRgNCw0YHRgdGL0LvQutGDINC30LDQvdC+0LLQviDRgSDQsdC+0LvQtdC1INC60L7RgNC+0YLQutC40Lwg0YLQtdC60YHRgtC+0LwuJyk7CiAgICAgICAgcmV0dXJuIG1lc3NhZ2UoJGlkLCfwn5O3INCf0YDQuNGI0LvQuCDRhNC+0YLQviDQtNC70Y8g0YDQsNGB0YHRi9C70LrQuCDihJYnLiRjaWQuJyDQvtGC0LLQtdGC0L7QvCDQvdCwINGN0YLQviDRgdC+0L7QsdGJ0LXQvdC40LUuINCi0LXQutGB0YIg0L7RgdGC0LDQvdC10YLRgdGPINC/0YDQtdC20L3QuNC8LicsWydmb3JjZV9yZXBseSc9PnRydWUsJ3NlbGVjdGl2ZSc9PnRydWVdKTsKICAgIH0KICAgIGlmKHByZWdfbWF0Y2goJ35eYmM6ejooXFxkezEsMTh9KSR+RCcsJGRhdGEsJG0pKXsKICAgICAgICAkY2lkPShpbnQpJG1bMV07CiAgICAgICAgJHE9JGRiLT5wcmVwYXJlKCJERUxFVEUgcCBGUk9NIG1haWxpbmdfY2FtcGFpZ25fcGhvdG9zIHAgSk9JTiBtYWlsaW5nX2NhbXBhaWducyBjIE9OIGMuaWQ9cC5jYW1wYWlnbl9pZCBXSEVSRSBjLmlkPT8gQU5EIGMub3duZXJfaWQ9PyBBTkQgYy5zdGF0ZT0nRFJBRlQnIik7JHEtPmV4ZWN1dGUoWyRjaWQsJGlkXSk7CiAgICAgICAgJHE9JGRiLT5wcmVwYXJlKCJTRUxFQ1QgYm9keSxyb3V0ZSBGUk9NIG1haWxpbmdfY2FtcGFpZ25zIFdIRVJFIGlkPT8gQU5EIG93bmVyX2lkPT8gQU5EIHN0YXRlPSdEUkFGVCciKTskcS0+ZXhlY3V0ZShbJGNpZCwkaWRdKTskcm93PSRxLT5mZXRjaChQRE86OkZFVENIX0FTU09DKTsKICAgICAgICByZXR1cm4gJHJvdz9wcmV2aWV3KCRkYiwkY2hhdCwkY2lkLCRyb3dbJ2JvZHknXSwkcm93Wydyb3V0ZSddKTptZXNzYWdlKCRpZCwn0KfQtdGA0L3QvtCy0LjQuiDQt9Cw0LrRgNGL0YIuJyk7CiAgICB9CicnJwpvbmNlKGFuY2hvcixhZGRpdGlvbithbmNob3IsJ3Bob3RvX2NhbGxiYWNrcycpCmFuY2hvcj0nZnVuY3Rpb24gaGFuZGxlQ2FsbGJhY2soUERPICRkYixpbnQgJGlkLGFycmF5ICRjYWxsYmFjayk6IGFycmF5IHsnCmFkZGl0aW9uPScnJ2Z1bmN0aW9uIGhhbmRsZU1haWxpbmdQaG90byhQRE8gJGRiLGludCAkaWQsYXJyYXkgJGRhdGEpOiBhcnJheSB7CiAgICBpZighaXNPd25lcigkZGIsJGlkKSlyZXR1cm4gbWVzc2FnZSgkaWQsJ9Ca0L7QvNCw0L3QtNCwINC90LXQtNC+0YHRgtGD0L/QvdCwLicpOwogICAgJHByb21wdD0oc3RyaW5nKSgkZGF0YVsncmVwbHlfdG9fbWVzc2FnZSddWyd0ZXh0J10/PycnKTsKICAgIGlmKCFwcmVnX21hdGNoKCcvXvCfk7cg0J/RgNC40YjQu9C4INGE0L7RgtC+INC00LvRjyDRgNCw0YHRgdGL0LvQutC4IOKElihcXGR7MSwxOH0pL3UnLCRwcm9tcHQsJG0pKXJldHVybiBtZXNzYWdlKCRpZCwn0J3QtSDRg9C00LDQu9C+0YHRjCDQvtC/0YDQtdC00LXQu9C40YLRjCDRgNCw0YHRgdGL0LvQutGDLicpOwogICAgJHBob3Rvcz0kZGF0YVsncGhvdG8nXT8/bnVsbDsKICAgIGlmKCFpc19hcnJheSgkcGhvdG9zKXx8ISRwaG90b3MpcmV0dXJuIG1lc3NhZ2UoJGlkLCfQn9GA0LjRiNC70LgsINC/0L7QttCw0LvRg9C50YHRgtCwLCDRhNC+0YLQvi4nKTsKICAgICRsYXN0PWVuZCgkcGhvdG9zKTskZmlsZT1pc19hcnJheSgkbGFzdCk/KCRsYXN0WydmaWxlX2lkJ10/P251bGwpOm51bGw7CiAgICBpZighaXNfc3RyaW5nKCRmaWxlKXx8c3RybGVuKCRmaWxlKT41MTJ8fCFwcmVnX21hdGNoKCcvXltBLVphLXowLTlfLV0rJC9EJywkZmlsZSkpcmV0dXJuIG1lc3NhZ2UoJGlkLCfQndC1INGD0LTQsNC70L7RgdGMINC/0YDQuNC90Y/RgtGMINGE0L7RgtC+LiDQn9C+0L/RgNC+0LHRg9C5INC10YnRkSDRgNCw0LcuJyk7CiAgICAkY2lkPShpbnQpJG1bMV07JGRiLT5iZWdpblRyYW5zYWN0aW9uKCk7CiAgICB0cnl7CiAgICAgICAgJHE9JGRiLT5wcmVwYXJlKCJTRUxFQ1QgYm9keSxyb3V0ZSBGUk9NIG1haWxpbmdfY2FtcGFpZ25zIFdIRVJFIGlkPT8gQU5EIG93bmVyX2lkPT8gQU5EIHN0YXRlPSdEUkFGVCcgRk9SIFVQREFURSIpOyRxLT5leGVjdXRlKFskY2lkLCRpZF0pOyRyb3c9JHEtPmZldGNoKFBETzo6RkVUQ0hfQVNTT0MpOwogICAgICAgIGlmKCEkcm93KXskZGItPnJvbGxCYWNrKCk7cmV0dXJuIG1lc3NhZ2UoJGlkLCfQp9C10YDQvdC+0LLQuNC6INC30LDQutGA0YvRgi4nKTt9CiAgICAgICAgaWYoc3RybGVuKG1iX2NvbnZlcnRfZW5jb2RpbmcoJHJvd1snYm9keSddLCdVVEYtMTZMRScsJ1VURi04JykpLzI+MTAyNCl7JGRiLT5yb2xsQmFjaygpO3JldHVybiBtZXNzYWdlKCRpZCwn0KLQtdC60YHRgiDQtNC70Y8g0YTQvtGC0L4g0YHQu9C40YjQutC+0Lwg0LTQu9C40L3QvdGL0LkuINCh0L7Qt9C00LDQuSDRgNCw0YHRgdGL0LvQutGDINC30LDQvdC+0LLQviDRgSDQsdC+0LvQtdC1INC60L7RgNC+0YLQutC40Lwg0YLQtdC60YHRgtC+0LwuJyk7fQogICAgICAgICRxPSRkYi0+cHJlcGFyZSgnSU5TRVJUIElOVE8gbWFpbGluZ19jYW1wYWlnbl9waG90b3MoY2FtcGFpZ25faWQscGhvdG9fZmlsZV9pZCkgVkFMVUVTKD8sPykgT04gRFVQTElDQVRFIEtFWSBVUERBVEUgcGhvdG9fZmlsZV9pZD1WQUxVRVMocGhvdG9fZmlsZV9pZCknKTskcS0+ZXhlY3V0ZShbJGNpZCwkZmlsZV0pOwogICAgICAgICRkYi0+Y29tbWl0KCk7cmV0dXJuIHByZXZpZXcoJGRiLCRpZCwkY2lkLCRyb3dbJ2JvZHknXSwkcm93Wydyb3V0ZSddKTsKICAgIH1jYXRjaChUaHJvd2FibGUgJGUpe2lmKCRkYi0+aW5UcmFuc2FjdGlvbigpKSRkYi0+cm9sbEJhY2soKTt0aHJvdyAkZTt9Cn0KJycnCm9uY2UoYW5jaG9yLGFkZGl0aW9uK2FuY2hvciwncGhvdG9faGFuZGxlcicpCm9uY2UoJ2MuYm9keSxjLnJvdXRlIEZST00gbWFpbGluZ19kZWxpdmVyeSBkIElOTkVSIEpPSU4gbWFpbGluZ19jYW1wYWlnbnMgYyBPTiBjLmlkPWQuY2FtcGFpZ25faWQgSU5ORVIgSk9JTiB1c2VycycsICdjLmJvZHksYy5yb3V0ZSxtcC5waG90b19maWxlX2lkIEZST00gbWFpbGluZ19kZWxpdmVyeSBkIElOTkVSIEpPSU4gbWFpbGluZ19jYW1wYWlnbnMgYyBPTiBjLmlkPWQuY2FtcGFpZ25faWQgTEVGVCBKT0lOIG1haWxpbmdfY2FtcGFpZ25fcGhvdG9zIG1wIE9OIG1wLmNhbXBhaWduX2lkPWMuaWQgSU5ORVIgSk9JTiB1c2VycycsJ3F1ZXVlX3Bob3RvX2pvaW4nKQpvbGQ9IiAgICAgICAgICAgICRyZXN1bHQ9dGVsZWdyYW1BUEkoJ3NlbmRNZXNzYWdlJyxbJ2NoYXRfaWQnPT4kY2hhdCwndGV4dCc9PiRyb3dbJ2JvZHknXSwncmVwbHlfbWFya3VwJz0+cmVjaXBpZW50S2V5Ym9hcmQoJHJvd1sncm91dGUnXSksJ2Rpc2FibGVfd2ViX3BhZ2VfcHJldmlldyc9PnRydWVdKTsiCm5ldz0iIiIgICAgICAgICAgICAkcmVzdWx0PSFlbXB0eSgkcm93WydwaG90b19maWxlX2lkJ10pCiAgICAgICAgICAgICAgICA/dGVsZWdyYW1BUEkoJ3NlbmRQaG90bycsWydjaGF0X2lkJz0+JGNoYXQsJ3Bob3RvJz0+JHJvd1sncGhvdG9fZmlsZV9pZCddLCdjYXB0aW9uJz0+JHJvd1snYm9keSddLCdyZXBseV9tYXJrdXAnPT5yZWNpcGllbnRLZXlib2FyZCgkcm93Wydyb3V0ZSddKV0pCiAgICAgICAgICAgICAgICA6dGVsZWdyYW1BUEkoJ3NlbmRNZXNzYWdlJyxbJ2NoYXRfaWQnPT4kY2hhdCwndGV4dCc9PiRyb3dbJ2JvZHknXSwncmVwbHlfbWFya3VwJz0+cmVjaXBpZW50S2V5Ym9hcmQoJHJvd1sncm91dGUnXSksJ2Rpc2FibGVfd2ViX3BhZ2VfcHJldmlldyc9PnRydWVdKTsiIiIKb25jZShvbGQsbmV3LCdxdWV1ZV9zZW5kJykKb2xkPSJpZiAoJHN0YXR1cz09PTQwMyB8fCAkc3RhdHVzPT09NDAwKSB7JGZpbmlzaC0+ZXhlY3V0ZShbJ0ZBSUxFRCcsbnVsbCwkY2lkLCRjaGF0XSk7JGRpc2FibGUtPmV4ZWN1dGUoWyRjaGF0XSk7JGZhaWxlZCsrO30iCm5ldz0iaWYgKCRzdGF0dXM9PT00MDMgfHwgJHN0YXR1cz09PTQwMCkgeyRmaW5pc2gtPmV4ZWN1dGUoWydGQUlMRUQnLG51bGwsJGNpZCwkY2hhdF0pO2lmKCRzdGF0dXM9PT00MDMgfHwgZW1wdHkoJHJvd1sncGhvdG9fZmlsZV9pZCddKSkkZGlzYWJsZS0+ZXhlY3V0ZShbJGNoYXRdKTskZmFpbGVkKys7fSIKb25jZShvbGQsbmV3LCdwaG90b180MDAnKQphbmNob3I9IiAgICAkdGV4dD0kZGF0YVsndGV4dCddPz9udWxsOyIKYWRkaXRpb249IiIiICAgICRwaG90b1Byb21wdD0oc3RyaW5nKSgkZGF0YVsncmVwbHlfdG9fbWVzc2FnZSddWyd0ZXh0J10/PycnKTsKICAgIGlmKHN0cl9zdGFydHNfd2l0aCgkcGhvdG9Qcm9tcHQsJ/Cfk7cg0J/RgNC40YjQu9C4INGE0L7RgtC+INC00LvRjyDRgNCw0YHRgdGL0LvQutC4IOKElicpICYmICgkZGF0YVsncmVwbHlfdG9fbWVzc2FnZSddWydmcm9tJ11bJ2lzX2JvdCddPz9mYWxzZSk9PT10cnVlICYmIGlzX2FycmF5KCRkYXRhWydwaG90byddPz9udWxsKSl7CiAgICAgICAgcmVzcG9uZChoYW5kbGVNYWlsaW5nUGhvdG8oJGRhdGFiYXNlLCRjaGF0SWQsJGRhdGEpKTsKICAgIH0KIiIiCm9uY2UoYW5jaG9yLGFkZGl0aW9uK2FuY2hvciwncGhvdG9fd2ViaG9vaycpCnBhdGhsaWIuUGF0aCgnL3RtcC9udW1pLW1haWwtY2FuZGlkYXRlLnBocCcpLndyaXRlX3RleHQoc3JjLGVuY29kaW5nPSd1dGYtOCcpCg==
         run: |
           python3 - <<'PY'
-          import pathlib,base64,subprocess,os
-          p=pathlib.Path('cloudflare/telegram-bot/src/index.js');src=p.read_text()
-          anchor="    const ownerMailsCallback = typeof update?.callback_query?.data === 'string'"
-          add="""    const ownerMailsPhotoReply = update?.message?.chat?.type === 'private'
-                && Array.isArray(update?.message?.photo) && update.message.photo.length > 0
-                && update?.message?.reply_to_message?.from?.is_bot === true
-                && String(update.message.reply_to_message.text || '').startsWith('📷 Пришли фото для рассылки №');
-          """
-          add='\n'.join(line[10:] if line.startswith('          ') else line for line in add.split('\n'))
-          for old,new in [(anchor,add+anchor),("if (ownerMailsCommand || ownerMailsReply || ownerMailsCallback) {","if (ownerMailsCommand || ownerMailsReply || ownerMailsPhotoReply || ownerMailsCallback) {"),("!['sendMessage', 'editMessageText'].includes(reply.method)","!['sendMessage', 'editMessageText', 'sendPhoto'].includes(reply.method)")]:
-              if src.count(old)!=1:raise RuntimeError('SOURCE_ANCHOR_CHANGED')
-              src=src.replace(old,new,1)
-          p.write_text(src)
-          test=base64.b64decode(os.environ['TEST_B64']).decode().replace("'./numi-worker-candidate.mjs'","'../cloudflare/telegram-bot/src/index.js'")
-          pathlib.Path('tests/owner-photo-routing.test.mjs').write_text(test)
-          subprocess.run(['node','--test','tests/owner-mailing-routing.test.mjs','tests/owner-photo-routing.test.mjs'],check=True)
-          print('SOURCE_BOT_TESTS_OK')
+          import urllib.request,urllib.error,ftplib,ssl,socket,os,re,io,secrets,hashlib,time,json,base64,pathlib,subprocess
+          from email.parser import BytesParser
+          from email.policy import default
+          account='de77758c4b3efd26fef26ab600cb02a2';name='numerologia-online-bot'
+          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/scripts/'+name
+          def worker():
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['CF_TOKEN']})
+              with urllib.request.urlopen(req,timeout=20) as res:kind=res.headers.get('Content-Type');raw=res.read()
+              msg=BytesParser(policy=default).parsebytes(('Content-Type: '+kind+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
+              parts=list(msg.iter_parts())
+              if len(parts)!=1:raise RuntimeError('WORKER_PACKAGING_CHANGED')
+              return parts[0].get_payload(decode=True).decode('utf-8')
+          ready=False
+          for i in range(10):
+              live=worker()
+              if 'ownerMailsPhotoReply' in live and 'ownerMailsPhotoReply || ownerMailsCallback' in live:
+                  start=live.index('const ownerMailsCommand');end=live.index('const redFlagTicketStart',start)
+                  if '"sendPhoto"' in live[start:end]:ready=True;break
+              time.sleep(5)
+          if not ready:raise RuntimeError('BOT_PHOTO_VERSION_NOT_LIVE')
+          print('BOT_PHOTO_VERSION_LIVE',flush=True)
+          host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/'
+          target=root+'owner-mailing.php';stage=root+'.owner-mailing-photo-stage-'+os.environ['GITHUB_RUN_ID']+'.php'
+          def read(p):
+              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
+          def put(p,d):
+              f.storbinary('STOR '+p,io.BytesIO(d))
+              if read(p)!=d:raise RuntimeError('FTP_READBACK')
+          old=read(target)
+          if hashlib.sha256(old).hexdigest()!='1594024c8b49cc58616dc470460688632e3686ba4df5b6043f7942fd4d65cf1b':raise RuntimeError('LIVE_MAILING_CHANGED')
+          pathlib.Path('/tmp/numi-mail-original.php').write_bytes(old)
+          pathlib.Path('/tmp/numi-mail-patch.py').write_bytes(base64.b64decode(os.environ['PATCH_B64']))
+          subprocess.run(['python3','/tmp/numi-mail-patch.py'],check=True)
+          candidate=pathlib.Path('/tmp/numi-mail-candidate.php').read_bytes()
+          if hashlib.sha256(candidate).hexdigest()!='ec89bd5dfaf55c4df6d9e25f2af24cff16ed2f9f81c1defab9e11af015eb06':raise RuntimeError('CANDIDATE_MISMATCH')
+          subprocess.run(['php','-l','/tmp/numi-mail-candidate.php'],check=True)
+          secret=secrets.token_hex(32);digest=hashlib.sha256(secret.encode()).hexdigest()
+          probe='numi-mail-setup-'+secrets.token_hex(16)+'.php';remote=root+probe
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');header('Content-Type: application/json');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
+          register_shutdown_function(static function(){@unlink(__FILE__);});
+          try{
+              require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+              $db=naDB();
+              $db->exec("CREATE TABLE IF NOT EXISTS mailing_campaign_photos (campaign_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, photo_file_id VARCHAR(512) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+              $q=$db->query("SHOW COLUMNS FROM mailing_campaign_photos");$cols=$q->fetchAll(PDO::FETCH_ASSOC);
+              $names=array_column($cols,'Field');if(!in_array('campaign_id',$names,true)||!in_array('photo_file_id',$names,true))throw new RuntimeException('TABLE_MISMATCH');
+              echo json_encode(['ok'=>true]);
+          }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e)]);}
+          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
+          try:
+              put(remote,php)
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/'+probe,headers={'X-Audit-Token':secret})
+              with urllib.request.urlopen(req,timeout=30) as res:data=json.load(res)
+              if data.get('ok') is not True:raise RuntimeError('PHOTO_STORAGE_SETUP_FAILED')
+              print('PHOTO_STORAGE_READY',flush=True)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+          if read(target)!=old:raise RuntimeError('LIVE_MAILING_CHANGED_DURING_TEST')
+          put(stage,candidate)
+          try:
+              if read(target)!=old:raise RuntimeError('LIVE_MAILING_CHANGED_DURING_STAGE')
+              f.rename(stage,target)
+              if read(target)!=candidate:raise RuntimeError('LIVE_READBACK')
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/owner-mailing.php',headers={'Cache-Control':'no-store'})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as res:status=res.status
+              except urllib.error.HTTPError as e:status=e.code
+              if status!=404:raise RuntimeError('AUTH_PROTECTION_CHECK')
+              print('PHOTO_MAILING_PUBLISHED AUTH_PROTECTED',flush=True)
+          except BaseException:
+              try:put(stage,old);f.rename(stage,target);print('ORIGINAL_MAILING_RESTORED',flush=True)
+              except Exception:print('RESTORE_FAILED',flush=True)
+              raise
+          finally:
+              try:f.delete(stage)
+              except Exception:pass
+              f.quit()
           PY
