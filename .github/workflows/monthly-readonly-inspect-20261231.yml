@@ -25,31 +25,14 @@ jobs:
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
 
-          from collections import Counter
-          for typ in ['access','error']:
-              buf=io.BytesIO();f.retrbinary('RETR logs/xn--c1adkkdfjbp1a4l.online.'+typ+'.log',buf.write)
-              lines=buf.getvalue().decode('utf-8','replace').splitlines()
-              if typ=='access':
-                  counts=Counter()
-                  for line in lines:
-                      m=re.search(r'\[01/Jan/2027:12:(\d{2}):[^]]+\] "(GET|POST|OPTIONS) ([^ ?"]+)[^"]*" (\d{3})',line)
-                      if not m:continue
-                      minute,method,path,status=m.groups()
-                      if int(minute)<15:continue
-                      category='home' if path in ['/','/index.html'] else 'profile' if path=='/api/profile.php' else 'account' if path=='/api/numi-account.php' else 'month' if 'monthly' in path else None
-                      if category:counts[(category,method,status)]+=1
-                  print('LIVE_TRAFFIC',json.dumps([[*k,v] for k,v in counts.items()]),flush=True)
-              else:
-                  buckets=Counter()
-                  for line in lines:
-                      if re.search(r'2027/01/01 12:(1[5-9]|[2-5]\d):',line):
-                          for word in ['timed out','upstream','profile.php','numi-account','prematurely closed','connection refused']:
-                              if word in line.lower():buckets[word]+=1
-                  print('RECENT_ERRORS',json.dumps(buckets),flush=True)
-          f.quit()
-          for path in ['/','/api/profile.php','/monthly-report/','/auth-profile.js']:
-              t=time.monotonic()
+          for path in ['.htaccess','api/.htaccess']:
               try:
-                  with urllib.request.urlopen(urllib.request.Request(base+path,headers={'Cache-Control':'no-cache'}),timeout=15) as res:print('LIVE_STATUS',path,res.status,round(time.monotonic()-t,2),flush=True)
-              except Exception as e:print('LIVE_STATUS',path,type(e).__name__,round(time.monotonic()-t,2),flush=True)
+                  buf=io.BytesIO();f.retrbinary('RETR '+root+path,buf.write)
+                  lines=buf.getvalue().decode('utf-8','replace').splitlines()
+                  for n,line in enumerate(lines,1):
+                      if re.search(r'deny|allow|block|forbid|country|geo|ip|rewrite|rate|proxy|cloudflare|error|security',line,re.I):
+                          line=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b','[ip]',line)
+                          print('HOST_RULE',path,n,line[:250],flush=True)
+              except Exception as e:print('RULE_FILE',path,type(e).__name__,flush=True)
+          f.quit()
           PY
