@@ -1,4 +1,4 @@
-name: Test bot photo routing safely
+name: Test bot source photo routing
 on:
   push:
     branches: [main]
@@ -9,40 +9,27 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Test live bot routing with no messages
+      - uses: actions/checkout@v4
+      - name: Test original commands and photo routing
         env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          PATCH_B64: aW1wb3J0IHBhdGhsaWIKCnA9cGF0aGxpYi5QYXRoKCcvdG1wL251bWktd29ya2VyLW9yaWdpbmFsLm1qcycpCnNyYz1wLnJlYWRfdGV4dChlbmNvZGluZz0ndXRmLTgnKQpkZWYgb25jZShvbGQsbmV3LG5hbWUpOgogICAgZ2xvYmFsIHNyYwogICAgaWYgc3JjLmNvdW50KG9sZCkhPTE6cmFpc2UgUnVudGltZUVycm9yKCdXT1JLRVJfQkFTRUxJTkVfQ0hBTkdFRF8nK25hbWUpCiAgICBzcmM9c3JjLnJlcGxhY2Uob2xkLG5ldywxKQoKYW5jaG9yPScgICAgY29uc3Qgb3duZXJNYWlsc0NhbGxiYWNrID0gdHlwZW9mIHVwZGF0ZT8uY2FsbGJhY2tfcXVlcnk/LmRhdGEgPT09ICJzdHJpbmciJwphZGRpdGlvbj0nJycgICAgY29uc3Qgb3duZXJNYWlsc1Bob3RvUmVwbHkgPSB1cGRhdGU/Lm1lc3NhZ2U/LmNoYXQ/LnR5cGUgPT09ICJwcml2YXRlIgogICAgICAmJiBBcnJheS5pc0FycmF5KHVwZGF0ZT8ubWVzc2FnZT8ucGhvdG8pICYmIHVwZGF0ZS5tZXNzYWdlLnBob3RvLmxlbmd0aCA+IDAKICAgICAgJiYgdXBkYXRlPy5tZXNzYWdlPy5yZXBseV90b19tZXNzYWdlPy5mcm9tPy5pc19ib3QgPT09IHRydWUKICAgICAgJiYgU3RyaW5nKHVwZGF0ZS5tZXNzYWdlLnJlcGx5X3RvX21lc3NhZ2UudGV4dCB8fCAiIikuc3RhcnRzV2l0aCgi8J+TtyDQn9GA0LjRiNC70Lgg0YTQvtGC0L4g0LTQu9GPINGA0LDRgdGB0YvQu9C60Lgg4oSWIik7CicnJwpvbmNlKGFuY2hvcixhZGRpdGlvbithbmNob3IsJ3Bob3RvX3JvdXRlJykKb25jZSgnaWYgKG93bmVyTWFpbHNDb21tYW5kIHx8IG93bmVyTWFpbHNSZXBseSB8fCBvd25lck1haWxzQ2FsbGJhY2spIHsnLCdpZiAob3duZXJNYWlsc0NvbW1hbmQgfHwgb3duZXJNYWlsc1JlcGx5IHx8IG93bmVyTWFpbHNQaG90b1JlcGx5IHx8IG93bmVyTWFpbHNDYWxsYmFjaykgeycsJ2Rpc3BhdGNoJykKb25jZSgnIVsic2VuZE1lc3NhZ2UiLCAiZWRpdE1lc3NhZ2VUZXh0Il0uaW5jbHVkZXMocmVwbHkyLm1ldGhvZCknLCchWyJzZW5kTWVzc2FnZSIsICJlZGl0TWVzc2FnZVRleHQiLCAic2VuZFBob3RvIl0uaW5jbHVkZXMocmVwbHkyLm1ldGhvZCknLCdwaG90b19yZXNwb25zZScpCnBhdGhsaWIuUGF0aCgnL3RtcC9udW1pLXdvcmtlci1jYW5kaWRhdGUubWpzJykud3JpdGVfdGV4dChzcmMsZW5jb2Rpbmc9J3V0Zi04JykK
           TEST_B64: aW1wb3J0IHRlc3QgZnJvbSAnbm9kZTp0ZXN0JzsKaW1wb3J0IGFzc2VydCBmcm9tICdub2RlOmFzc2VydC9zdHJpY3QnOwppbXBvcnQgeyB3ZWJjcnlwdG8gfSBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCB3b3JrZXIgZnJvbSAnLi9udW1pLXdvcmtlci1jYW5kaWRhdGUubWpzJzsKCmNvbnN0IFRPS0VOID0gJzg4MTQ5ODkwNzY6JyArICdBJy5yZXBlYXQoNDApOwphc3luYyBmdW5jdGlvbiBzaWduZWRIZWFkZXIoKSB7CiAgY29uc3QgZGF0YSA9IG5ldyBUZXh0RW5jb2RlcigpLmVuY29kZSgnbnVtZXJvbG9naWEtb25saW5lOndlYmhvb2s6djE6JyArIFRPS0VOKTsKICBjb25zdCBoYXNoID0gYXdhaXQgd2ViY3J5cHRvLnN1YnRsZS5kaWdlc3QoJ1NIQS0yNTYnLCBkYXRhKTsKICByZXR1cm4gWy4uLm5ldyBVaW50OEFycmF5KGhhc2gpXS5tYXAodiA9PiB2LnRvU3RyaW5nKDE2KS5wYWRTdGFydCgyLCAnMCcpKS5qb2luKCcnKTsKfQphc3luYyBmdW5jdGlvbiBydW4obWVzc2FnZSx2YWxpZD10cnVlLG1ldGhvZD0nc2VuZE1lc3NhZ2UnKSB7CiAgY29uc3QgcHJldmlvdXM9Z2xvYmFsVGhpcy5mZXRjaDtjb25zdCBzZWVuPVtdOwogIGdsb2JhbFRoaXMuZmV0Y2g9YXN5bmMgKHVybCkgPT4ge3NlZW4ucHVzaChTdHJpbmcodXJsKSk7cmV0dXJuIG5ldyBSZXNwb25zZShKU09OLnN0cmluZ2lmeSh7bWV0aG9kLGNoYXRfaWQ6MTIzLHRleHQ6J29rJyxwaG90bzonZmlsZSd9KSx7c3RhdHVzOjIwMH0pO307CiAgdHJ5IHsKICAgIGNvbnN0IHI9YXdhaXQgd29ya2VyLmZldGNoKG5ldyBSZXF1ZXN0KCdodHRwczovL3dvcmtlci50ZXN0L3RlbGVncmFtJyx7CiAgICAgIG1ldGhvZDonUE9TVCcsaGVhZGVyczp7J1gtVGVsZWdyYW0tQm90LUFwaS1TZWNyZXQtVG9rZW4nOnZhbGlkP2F3YWl0IHNpZ25lZEhlYWRlcigpOidpbnZhbGlkJ30sCiAgICAgIGJvZHk6SlNPTi5zdHJpbmdpZnkoe3VwZGF0ZV9pZDozLG1lc3NhZ2U6e21lc3NhZ2VfaWQ6NCxmcm9tOntpZDoxMjMsaXNfYm90OmZhbHNlfSxjaGF0OntpZDoxMjMsdHlwZToncHJpdmF0ZSd9LC4uLm1lc3NhZ2V9fSkKICAgIH0pLHtCT1RfVE9LRU46VE9LRU59LHt9KTsKICAgIHJldHVybiB7c3RhdHVzOnIuc3RhdHVzLGRhdGE6YXdhaXQgci5qc29uKCksc2Vlbn07CiAgfSBmaW5hbGx5IHtnbG9iYWxUaGlzLmZldGNoPXByZXZpb3VzO30KfQpjb25zdCBwcm9tcHQ9e2Zyb206e2lzX2JvdDp0cnVlfSx0ZXh0Oifwn5O3INCf0YDQuNGI0LvQuCDRhNC+0YLQviDQtNC70Y8g0YDQsNGB0YHRi9C70LrQuCDihJY3INC+0YLQstC10YLQvtC8INC90LAg0Y3RgtC+INGB0L7QvtCx0YnQtdC90LjQtS4nfTsKdGVzdCgnb3duZXIgcGhvdG8gcmVwbHkgcmVhY2hlcyBtYWlsaW5nIGhhbmRsZXIgYW5kIHBlcm1pdHMgcGhvdG8gcHJldmlldycsYXN5bmMoKT0+ewogIGNvbnN0IHI9YXdhaXQgcnVuKHtwaG90bzpbe2ZpbGVfaWQ6J3NtYWxsJ30se2ZpbGVfaWQ6J2JpZyd9XSxyZXBseV90b19tZXNzYWdlOnByb21wdH0sdHJ1ZSwnc2VuZFBob3RvJyk7CiAgYXNzZXJ0LmVxdWFsKHIuc3RhdHVzLDIwMCk7YXNzZXJ0LmVxdWFsKHIuZGF0YS5tZXRob2QsJ3NlbmRQaG90bycpO2Fzc2VydC5vayhyLnNlZW5bMF0uZW5kc1dpdGgoJy9hcGkvb3duZXItbWFpbGluZy5waHAnKSk7Cn0pOwp0ZXN0KCd1bnJlbGF0ZWQgcGhvdG8gc3RheXMgb24gbm9ybWFsIGJvdCBwYXRoJyxhc3luYygpPT57CiAgY29uc3Qgcj1hd2FpdCBydW4oe3Bob3RvOlt7ZmlsZV9pZDonYmlnJ31dfSk7CiAgYXNzZXJ0LmVxdWFsKHIuc3RhdHVzLDIwMCk7YXNzZXJ0Lm9rKHIuc2VlblswXS5lbmRzV2l0aCgnL2FwaS90ZWxlZ3JhbS1yZWctc3RhZ2UtMTUtMTAtMjAyNi5waHAnKSk7Cn0pOwp0ZXN0KCdvcmRpbmFyeSBicm9hZGNhc3QgcmVtYWlucyByb3V0ZWQgdG8gbWFpbGluZycsYXN5bmMoKT0+ewogIGNvbnN0IHI9YXdhaXQgcnVuKHt0ZXh0OicvYnJvYWRjYXN0J30pO2Fzc2VydC5lcXVhbChyLnN0YXR1cywyMDApO2Fzc2VydC5vayhyLnNlZW5bMF0uZW5kc1dpdGgoJy9hcGkvb3duZXItbWFpbGluZy5waHAnKSk7Cn0pOwp0ZXN0KCdmb3JnZWQgcGhvdG8gdXBkYXRlIGNhbm5vdCByZWFjaCBiYWNrZW5kJyxhc3luYygpPT57CiAgY29uc3Qgcj1hd2FpdCBydW4oe3Bob3RvOlt7ZmlsZV9pZDonYmlnJ31dLHJlcGx5X3RvX21lc3NhZ2U6cHJvbXB0fSxmYWxzZSwnc2VuZFBob3RvJyk7YXNzZXJ0LmVxdWFsKHIuc3RhdHVzLDQwMyk7YXNzZXJ0LmVxdWFsKHIuc2Vlbi5sZW5ndGgsMCk7Cn0pOwo=
         run: |
           python3 - <<'PY'
-          import urllib.request,urllib.error,os,json,pathlib,subprocess,base64,hashlib
-          from email.parser import BytesParser
-          from email.policy import default
-          token=os.environ['CF_TOKEN'];account='de77758c4b3efd26fef26ab600cb02a2';name='numerologia-online-bot'
-          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/scripts/'+name
-          def get(url):
-              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token})
-              with urllib.request.urlopen(req,timeout=25) as res:return res.headers.get('Content-Type'),res.read()
-          kind,raw=get(url)
-          msg=BytesParser(policy=default).parsebytes(('Content-Type: '+kind+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
-          parts=list(msg.iter_parts())
-          if len(parts)!=1 or parts[0].get_param('name',header='content-disposition')!='index.js':raise RuntimeError('WORKER_PACKAGING_CHANGED')
-          live=parts[0].get_payload(decode=True);pathlib.Path('/tmp/numi-worker-original.mjs').write_bytes(live)
-          pathlib.Path('/tmp/numi-worker-patch.py').write_bytes(base64.b64decode(os.environ['PATCH_B64']))
-          pathlib.Path('/tmp/numi-worker-test.mjs').write_bytes(base64.b64decode(os.environ['TEST_B64']))
-          subprocess.run(['python3','/tmp/numi-worker-patch.py'],check=True)
-          subprocess.run(['node','--check','/tmp/numi-worker-candidate.mjs'],check=True)
-          subprocess.run(['node','--test','/tmp/numi-worker-test.mjs'],check=True)
-          _,raw=get(url+'/settings');settings=json.loads(raw)['result']
-          bindings=sorted((x.get('type'),x.get('name')) for x in settings.get('bindings',[]))
-          expected=sorted([('secret_text','BOT_TOKEN'),('plain_text','WEB_APP_URL')])
-          if bindings!=expected or settings.get('compatibility_date')!='2026-10-16' or settings.get('compatibility_flags')!=[]:raise RuntimeError('WORKER_SETTINGS_CHANGED')
-          print('WORKER_ORIGINAL_SHA256',hashlib.sha256(live).hexdigest(),flush=True)
-          print('WORKER_CANDIDATE_SHA256',hashlib.sha256(pathlib.Path('/tmp/numi-worker-candidate.mjs').read_bytes()).hexdigest(),flush=True)
-          try:
-              _,raw=get(url+'/deployments');deployments=json.loads(raw)
-              print('DEPLOYMENT_STATUS',json.dumps(deployments.get('result',{}),default=str)[:3000],flush=True)
-          except urllib.error.HTTPError as e:print('DEPLOYMENT_HTTP',e.code,flush=True)
-          print('BOT_PHOTO_ROUTING_TESTS_OK',flush=True)
+          import pathlib,base64,subprocess
+          p=pathlib.Path('cloudflare/telegram-bot/src/index.js');src=p.read_text()
+          anchor="    const ownerMailsCallback = typeof update?.callback_query?.data === 'string'"
+          add="""    const ownerMailsPhotoReply = update?.message?.chat?.type === 'private'
+                && Array.isArray(update?.message?.photo) && update.message.photo.length > 0
+                && update?.message?.reply_to_message?.from?.is_bot === true
+                && String(update.message.reply_to_message.text || '').startsWith('📷 Пришли фото для рассылки №');
+          """
+          add='\n'.join(line[10:] if line.startswith('          ') else line for line in add.split('\n'))
+          for old,new in [(anchor,add+anchor),("if (ownerMailsCommand || ownerMailsReply || ownerMailsCallback) {","if (ownerMailsCommand || ownerMailsReply || ownerMailsPhotoReply || ownerMailsCallback) {"),("!['sendMessage', 'editMessageText'].includes(reply.method)","!['sendMessage', 'editMessageText', 'sendPhoto'].includes(reply.method)")]:
+              if src.count(old)!=1:raise RuntimeError('SOURCE_ANCHOR_CHANGED')
+              src=src.replace(old,new,1)
+          p.write_text(src)
+          test=base64.b64decode(os.environ['TEST_B64']).decode().replace("'./numi-worker-candidate.mjs'","'../cloudflare/telegram-bot/src/index.js'")
+          pathlib.Path('tests/owner-photo-routing.test.mjs').write_text(test)
+          subprocess.run(['node','--test','tests/owner-mailing-routing.test.mjs','tests/owner-photo-routing.test.mjs'],check=True)
+          print('SOURCE_BOT_TESTS_OK')
           PY
