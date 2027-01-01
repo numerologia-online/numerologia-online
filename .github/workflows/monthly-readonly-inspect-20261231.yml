@@ -1,4 +1,4 @@
-name: Verify live monthly subscription access
+name: Inspect owner mailing photo support
 on:
   push:
     branches: [main]
@@ -6,85 +6,26 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
+  inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
-      - name: Check live access with temporary sessions
+      - name: Inspect private mailing code without sending
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import urllib.request,urllib.error,ftplib,ssl,socket,os,re,io,secrets,hashlib,time,json,base64
-          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          import ftplib,ssl,socket,os,re,io
           host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/'
-          auth=secrets.token_hex(32);digest=hashlib.sha256(auth.encode()).hexdigest()
-          tokens={k:base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip('=') for k in ['none','club490','premium990']}
-          name='numi-access-check-'+secrets.token_hex(16)+'.php';remote=root+name
-          php="""<?php
-          declare(strict_types=1);
-          header('Cache-Control: no-store');header('Content-Type: application/json');
-          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
-          try{
-            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
-            $input=json_decode((string)file_get_contents('php://input'),true,8,JSON_THROW_ON_ERROR);
-            $tokens=$input['tokens']??[];if(!is_array($tokens)||count($tokens)!==3)throw new RuntimeException('TOKENS');
-            foreach(['none','club490','premium990'] as $role){if(!is_string($tokens[$role]??null)||!preg_match('/^[A-Za-z0-9_-]{43}$/D',$tokens[$role]))throw new RuntimeException('TOKEN_INVALID');}
-            $db=naDB();
-            if(($input['action']??'')==='cleanup'){
-              $q=$db->prepare('DELETE FROM numi_sessions WHERE session_hash=?');
-              foreach($tokens as $token)$q->execute([hash('sha256',$token)]);
-              @unlink(__FILE__);echo json_encode(['ok'=>true,'cleaned'=>true]);exit;
-            }
-            if(($input['action']??'')!=='issue')throw new RuntimeException('INVALID_ACTION');
-            $rows=$db->query("SELECT a.id,a.email,a.email_verified_at,a.birth_date,
-              EXISTS(SELECT 1 FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.account_id=a.id AND e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB' AND o.amount_kopeks=99000 AND o.provider IN ('real_wallet','real_subscription')) AS premium,
-              EXISTS(SELECT 1 FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.account_id=a.id AND e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.currency='RUB' AND o.amount_kopeks=49000 AND o.provider IN ('real_wallet','real_subscription')) AS club490
-              FROM numi_accounts a")->fetchAll(PDO::FETCH_ASSOC);
-            $chosen=[];foreach($rows as $row){
-              if(naTestOwner($row))continue;
-              $role=(int)$row['premium']===1?'premium990':((int)$row['club490']===1?'club490':'none');
-              if(!isset($chosen[$role]))$chosen[$role]=$row['id'];
-            }
-            if(count($chosen)!==3){echo json_encode(['ok'=>false,'available'=>array_keys($chosen)]);exit;}
-            $db->beginTransaction();$q=$db->prepare("INSERT INTO numi_sessions(session_hash,account_id,expires_at) VALUES(?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 5 MINUTE))");
-            foreach($chosen as $role=>$id)$q->execute([hash('sha256',$tokens[$role]),$id]);
-            $db->commit();echo json_encode(['ok'=>true,'roles'=>array_keys($chosen)]);
-          }catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e)]);}
-          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
-          def control(action):
-              body=json.dumps({'action':action,'tokens':tokens}).encode()
-              req=urllib.request.Request(base+'/api/'+name,data=body,headers={'X-Audit-Token':auth,'Content-Type':'application/json','Cache-Control':'no-store'})
-              with urllib.request.urlopen(req,timeout=30) as res:return json.loads(res.read())
-          uploaded=False
-          try:
-              f.storbinary('STOR '+remote,io.BytesIO(php));uploaded=True
-              issued=control('issue')
-              if issued.get('ok') is not True:raise RuntimeError('TEST_ACCOUNTS_NOT_AVAILABLE '+str(issued.get('available')))
-              for role in ['none','club490','premium990']:
-                  req=urllib.request.Request(base+'/api/numi-monthly-magazine.php',headers={'Cookie':'__Host-numi_session='+tokens[role],'Cache-Control':'no-store','Accept':'application/json'})
-                  try:
-                      with urllib.request.urlopen(req,timeout=30) as res:status=res.status;data=json.loads(res.read())
-                  except urllib.error.HTTPError as e:status=e.code;data=json.loads(e.read())
-                  state=data.get('state')
-                  expected=(state=='premium_required') if role!='premium990' else state in ('ready_to_open','open','birth_required','content_pending','not_yet_available')
-                  print('LIVE_SUBSCRIPTION_CHECK',role,'http',status,'state',state,'PASS' if status==200 and data.get('ok') is True and expected else 'FAIL',flush=True)
-                  if status!=200 or data.get('ok') is not True or not expected:raise RuntimeError('ACCESS_CHECK_FAILED')
-          finally:
-              if uploaded:
-                  try:
-                      cleaned=control('cleanup')
-                      print('TEMPORARY_SESSIONS_CLEANED',cleaned.get('cleaned') is True,flush=True)
-                      if cleaned.get('cleaned') is not True:raise RuntimeError('SESSION_CLEANUP_FAILED')
-                  finally:
-                      try:f.delete(remote)
-                      except ftplib.error_perm as e:
-                          if not str(e).startswith('550'):raise
-              f.quit()
+          p=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/owner-mailing.php'
+          b=io.BytesIO();f.retrbinary('RETR '+p,b.write);f.quit()
+          lines=b.getvalue().decode('utf-8').splitlines();print('FILE_LENGTH',len(lines),flush=True)
+          for n,line in enumerate(lines,1):
+              if re.search(r'^\s*function\s+\w+|photo|sendMessage|sendPhoto|blockRoutes|blockPicker|draft|caption|reply_markup|forward|broadcast|message_id|CREATE TABLE|ALTER TABLE',line,re.I):
+                  if re.search(r'token|secret|password|hash|api\.telegram\.org|[0-9]{6,}:[a-zA-Z0-9_-]{20}',line,re.I):continue
+                  print('SOURCE',n,line.strip()[:350],flush=True)
           PY
