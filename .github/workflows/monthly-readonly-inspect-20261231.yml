@@ -35,9 +35,10 @@ jobs:
                       m=re.search(r'"(?:GET|POST|OPTIONS) [^"]* HTTP/[^"]+" (\d{3})',line)
                       counts[m.group(1) if m else 'unknown']+=1
                   print('PROFILE_ACCESS_COUNTS',len(matched),json.dumps(counts),flush=True)
-                  for line in matched[-8:]:
+                  for line in matched:
                       date=re.search(r'\[([^]]+)\]',line);status=re.search(r'"(?:GET|POST|OPTIONS) [^"]* HTTP/[^"]+" (\d{3})',line)
-                      print('RECENT_PROFILE',date.group(1) if date else '?',status.group(1) if status else '?',flush=True)
+                      method=re.search(r'"(GET|POST|OPTIONS) ',line)
+                      print('RECENT_PROFILE',date.group(1) if date else '?',method.group(1) if method else '?',status.group(1) if status else '?',flush=True)
               else:
                   print('PROFILE_ERROR_COUNT',len(matched),flush=True)
                   for line in matched[-8:]:
