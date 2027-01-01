@@ -1,4 +1,4 @@
-name: Diagnose profile timeout
+name: Diagnose Telegram loading without changing data
 on:
   push:
     branches: [main]
@@ -10,31 +10,60 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Measure and inspect profile endpoint
+      - uses: actions/checkout@v4
+      - name: Check page scripts and bonus backend
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import urllib.request,urllib.error,time,json,ftplib,ssl,socket,os,re,io
+          import urllib.request,urllib.error,subprocess,json,html.parser,ftplib,ssl,socket,os,re,io,secrets,hashlib,time
           base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          endpoint='https://api.globalping.io/v1/measurements'
-          target='xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          def fetch(url,payload=None):
-              req=urllib.request.Request(url,headers={'Content-Type':'application/json','User-Agent':'SiteAvailabilityCheck/1.0'},data=json.dumps(payload).encode() if payload is not None else None)
-              with urllib.request.urlopen(req,timeout=15) as res:return json.load(res)
-          payload={'type':'http','target':target,'locations':[{'country':'DE','limit':2},{'country':'US','limit':1},{'country':'RU','limit':1}], 'measurementOptions':{'protocol':'HTTPS','ipVersion':4,'request':{'method':'GET','path':'/'}}}
+          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
+          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          import pathlib
+          live=io.BytesIO();f.retrbinary('RETR '+root+'api/numi-monthly-magazine.php',live.write)
+          expected=pathlib.Path('account-service/public/numi-monthly-magazine.php').read_bytes()
+          print('MONTHLY_MATCHES_REPO',live.getvalue()==expected,flush=True)
+          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
+          name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');header('Content-Type: application/json');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
+          register_shutdown_function(static function(){@unlink(__FILE__);});
+          try{
+            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+            require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
+            $db=naDB();
+            $q=$db->prepare("SELECT a.id,a.birth_date FROM numi_identities i JOIN numi_accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_user_id=?");$q->execute(['8438426778']);$acc=$q->fetch();
+            if(!$acc)throw new RuntimeException('ACCOUNT_NOT_FOUND');
+            $q=$db->prepare('SELECT birth_date FROM users WHERE telegram_id=? LIMIT 1');$q->execute(['8438426778']);$legacy=$q->fetchColumn();
+            $q=$db->prepare("SELECT COUNT(*) FROM numi_monthly_magazine_claims WHERE account_id=? AND calendar_year=2027 AND calendar_month=1");$q->execute([$acc['id']]);$claimed=(int)$q->fetchColumn()>0;
+            $q=$db->query("SELECT COUNT(*) FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.amount_kopeks=99000 AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')");
+            echo json_encode(['ok'=>true,'target_account_date_present'=>!empty($acc['birth_date']),'target_telegram_date_present'=>!empty($legacy),'target_already_claimed'=>$claimed,'active_premium_count'=>(int)$q->fetchColumn()]);
+
+          }catch(Throwable $e){
+            if(isset($db)&&$db->inTransaction())$db->rollBack();
+            http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>'backend_error']);
+          }
+          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
           try:
-              item=fetch(endpoint,payload);ident=item.get('id');print('PROBE_STARTED',bool(ident),'count',item.get('probesCount'),flush=True)
-              if ident:
-                  out={}
-                  for i in range(8):
-                      time.sleep(2);out=fetch(endpoint+'/'+ident)
-                      if out.get('status') not in ('in-progress','queued'):break
-                  for x in out.get('results',[]):
-                      loc=x.get('probe',{});res=x.get('result',{})
-                      print('PROBE_RESULT',loc.get('country'),loc.get('city'),res.get('status'),res.get('statusCode'),str(res.get('rawOutput',''))[-250:].replace('\n',' '),flush=True)
-          except urllib.error.HTTPError as e:print('PROBE_HTTP_ERROR',e.code,flush=True)
-          except Exception as e:print('PROBE_ERROR',type(e).__name__,flush=True)
+              f.storbinary('STOR '+remote,io.BytesIO(php))
+              req=urllib.request.Request(base+'/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
+              try:
+                  with urllib.request.urlopen(req,timeout=35) as res:data=json.loads(res.read(4000))
+              except urllib.error.HTTPError as ex:data=json.loads(ex.read(4000))
+              print('BONUS_BACKEND_DIAGNOSTIC',json.dumps(data,sort_keys=True),flush=True)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              f.quit()
           PY
