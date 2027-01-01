@@ -59,7 +59,7 @@ jobs:
           pathlib.Path('/tmp/numi-mail-patch.py').write_bytes(base64.b64decode(os.environ['PATCH_B64']))
           subprocess.run(['python3','/tmp/numi-mail-patch.py'],check=True)
           candidate=pathlib.Path('/tmp/numi-mail-candidate.php').read_bytes()
-          if hashlib.sha256(candidate).hexdigest()!='ec89bd5dfaf55c4df6d9e25f2af24cff16ed2f9f81c1defab9e11af015eb06':raise RuntimeError('CANDIDATE_MISMATCH')
+          if hashlib.sha256(candidate).hexdigest()!='ec89bd5dfaf55c4df5f6d9e25f2af24cff16ed2f9f81c1defab9e11af015eb06':raise RuntimeError('CANDIDATE_MISMATCH')
           subprocess.run(['php','-l','/tmp/numi-mail-candidate.php'],check=True)
           secret=secrets.token_hex(32);digest=hashlib.sha256(secret.encode()).hexdigest()
           probe='numi-mail-setup-'+secrets.token_hex(16)+'.php';remote=root+probe
