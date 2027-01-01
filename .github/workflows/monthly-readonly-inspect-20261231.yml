@@ -31,6 +31,9 @@ jobs:
           with urllib.request.urlopen(req,timeout=20) as res:kind=res.headers.get('Content-Type');raw=res.read()
           print('WORKER_CONTENT_TYPE',kind,flush=True)
           msg=BytesParser(policy=default).parsebytes(('Content-Type: '+kind+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
-          for part in msg.iter_parts():
-              print('WORKER_PART',part.get_param('name',header='content-disposition'),part.get_content_type(),len(part.get_payload(decode=True) or b''),flush=True)
+          parts=list(msg.iter_parts())
+          if len(parts)!=1:raise RuntimeError('UNEXPECTED_MULTIPART')
+          code=parts[0].get_payload(decode=True).decode('utf-8')
+          p=code.index('const ownerMailsCommand')
+          print('LIVE_OWNER_START',code[p:p+2400].replace('\n',' ')[:2400],flush=True)
           PY
