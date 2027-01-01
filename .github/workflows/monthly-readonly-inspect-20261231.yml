@@ -1,41 +1,67 @@
-name: Sync verified Ariel source to main
+name: Diagnose Telegram loading without changing data
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  sync:
+  diagnose:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Sync only the verified live Ariel source
+      - name: Check page scripts and bonus backend
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,hashlib,subprocess
-          host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          import urllib.request,urllib.error,subprocess,json,html.parser,ftplib,ssl,socket,os,re,io,secrets,hashlib,time
+          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
+          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          p=f.pwd().rstrip('/')+'/private/numi-account-20261031/ariel-sales.php'
-          b=io.BytesIO();f.retrbinary('RETR '+p,b.write);f.quit()
-          live=b.getvalue()
-          if hashlib.sha256(live).hexdigest()!='a535a8b3511b68ed995316fd6f478cd8f6624163dc4711a12c04b3a4e0f552d0':raise RuntimeError('LIVE_SOURCE_CHANGED')
-          src=live.decode('utf-8')
-          if src.count("$price=match($plan){'max'=>4900,'day','month','legacy'=>4900,default=>10000};")!=1:raise RuntimeError('PRICE_NOT_VERIFIED')
-          if re.search(r'(?:[0-9]{6,15}:[A-Za-z0-9_-]{30,60}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{20,}|(?:password|api_key|secret)\s*=)',src,re.I):raise RuntimeError('SECRET_REVIEW_REQUIRED')
-          target=pathlib.Path('account-service/private/ariel-sales.php');target.write_bytes(live)
-          subprocess.run(['php','-l',str(target)],check=True)
-          subprocess.run(['git','diff','--check'],check=True)
-          subprocess.run(['git','add','--',str(target)],check=True)
-          names=subprocess.check_output(['git','diff','--cached','--name-only'],text=True).splitlines()
-          if names!=[str(target)]:raise RuntimeError('UNEXPECTED_FILES')
-          subprocess.run(['git','-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Sync verified live Ariel price [skip ci]'],check=True)
-          subprocess.run(['git','push','origin','HEAD:main'],check=True)
-          print('VERIFIED_ARIEL_SOURCE_SYNCED',flush=True)
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
+          import pathlib,hashlib
+          for label,remote,local in [('core',f.pwd().rstrip('/')+'/private/numi-account-20261031/core.php','account-service/private/core.php'),('client',root+'account-browser.js','account-browser.js')]:
+              buf=io.BytesIO();f.retrbinary('RETR '+remote,buf.write);v=buf.getvalue()
+              print('SOURCE_MATCH',label,v==pathlib.Path(local).read_bytes(),'SHA256',hashlib.sha256(v).hexdigest(),flush=True)
+          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
+          name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');header('Content-Type: application/json');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
+          register_shutdown_function(static function(){@unlink(__FILE__);});
+          try{
+            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
+            require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
+            $db=naDB();
+            $q=$db->query("SELECT e.resource_id FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='ariel_question' AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())");
+            $rows=$q->fetchAll(PDO::FETCH_COLUMN);$summary=['records'=>count($rows),'recognizable'=>0,'other'=>0,'saved_material_present'=>0,'saved_material_missing'=>0,'groups'=>0];$groups=[];
+            foreach($rows as $resource){if(preg_match('/^ariel:([a-f0-9]{64}):(10|[1-9])$/D',(string)$resource,$m)){$summary['recognizable']++;$groups[$m[1]]=true;if(naRepeatRead('ariel_question',(string)$resource)!==null)$summary['saved_material_present']++;else $summary['saved_material_missing']++;}else $summary['other']++;}
+            $summary['groups']=count($groups);echo json_encode(['ok'=>true,'summary'=>$summary]);
+
+          }catch(Throwable $e){
+            if(isset($db)&&$db->inTransaction())$db->rollBack();
+            http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>'backend_error']);
+          }
+          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
+          try:
+              f.storbinary('STOR '+remote,io.BytesIO(php))
+              req=urllib.request.Request(base+'/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
+              try:
+                  with urllib.request.urlopen(req,timeout=35) as res:data=json.loads(res.read(4000))
+              except urllib.error.HTTPError as ex:data=json.loads(ex.read(4000))
+              print('BONUS_BACKEND_DIAGNOSTIC',json.dumps(data,sort_keys=True),flush=True)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              f.quit()
           PY
