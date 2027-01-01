@@ -32,7 +32,7 @@ jobs:
           expected=pathlib.Path('account-service/public/numi-monthly-magazine.php').read_bytes()
           print('MONTHLY_MATCHES_REPO',live.getvalue()==expected,flush=True)
           src=pathlib.Path('account-service/public/numi-monthly-magazine.php').read_text(encoding='utf-8')
-          functions=src[src.index('function numiMonthlyLink('):src.index("try {\\n    if (!in_array(\\$_SERVER".replace('\\$','$'))]
+          functions=src[src.index('function numiMonthlyLink('):src.index('try {',src.index('function numiMonthlyStoredBirth('))]
           token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
           name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
           php="""<?php
