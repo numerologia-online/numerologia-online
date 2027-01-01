@@ -1,105 +1,35 @@
-name: Correct live Ariel premium price
+name: Check Ariel source synchronization
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
   contents: read
-concurrency:
-  group: reg-ru-manual-publication
-  cancel-in-progress: false
 jobs:
-  publish:
+  inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Test and fix only Ariel premium tariff
+      - uses: actions/checkout@v4
+      - name: Compare live code without publishing data
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
-          TEST_B64: PD9waHAKZGVjbGFyZShzdHJpY3RfdHlwZXM9MSk7CmZ1bmN0aW9uIG5hUmVhbFdhbGxldEhhc0FjY2VzcyhQRE8gJGRiLGFycmF5ICRhY2NvdW50LHN0cmluZyAkY29kZSxzdHJpbmcgJHJlc291cmNlKTpib29se3JldHVybiAhZW1wdHkoJGFjY291bnRbJ2xlZ2FjeSddKTt9CmZ1bmN0aW9uIG5yQXZhaWxhYmxlKFBETyAkZGIsc3RyaW5nICRpZCk6aW50e3JldHVybiAwO30KZnVuY3Rpb24gbmJCb251c1N0YXRlKFBETyAkZGIsc3RyaW5nICRpZCk6YXJyYXl7cmV0dXJuIFsnYWN0aXZlJz0+ZmFsc2UsJ2RhaWx5X2JvbnVzX2xpbWl0X2tvcGVrcyc9Pm51bGwsJ2JhbGFuY2Vfa29wZWtzJz0+MF07fQpmdW5jdGlvbiBuclF1YWxpZmllZChQRE8gJGRiLHN0cmluZyAkaWQpOmJvb2x7cmV0dXJuIGZhbHNlO30KZnVuY3Rpb24gbmFSZWFsV2FsbGV0QmFsYW5jZShQRE8gJGRiLHN0cmluZyAkaWQpOmludHtyZXR1cm4gMDt9CnJlcXVpcmUgJy90bXAvbnVtaS1hcmllbC1wcmljZS1mdW5jdGlvbnMucGhwJzsKJGRiPW5ldyBQRE8oJ3NxbGl0ZTo6bWVtb3J5OicpOyRkYi0+c2V0QXR0cmlidXRlKFBETzo6QVRUUl9FUlJNT0RFLFBETzo6RVJSTU9ERV9FWENFUFRJT04pOwokZGItPnNxbGl0ZUNyZWF0ZUZ1bmN0aW9uKCdVVENfVElNRVNUQU1QJyxmbigpPT5nbWRhdGUoJ1ktbS1kIEg6aTpzJykpOwokZGItPmV4ZWMoIkNSRUFURSBUQUJMRSBudW1pX2VudGl0bGVtZW50cyhhY2NvdW50X2lkIFRFWFQscHJvZHVjdF9jb2RlIFRFWFQscmVzb3VyY2VfaWQgVEVYVCxzdGF0dXMgVEVYVCxleHBpcmVzX2F0IFRFWFQsb3JkZXJfaWQgVEVYVCkiKTsKJGRiLT5leGVjKCJDUkVBVEUgVEFCTEUgbnVtaV9vcmRlcnMoaWQgVEVYVCxhY2NvdW50X2lkIFRFWFQscHJvZHVjdF9jb2RlIFRFWFQsc3RhdHVzIFRFWFQsdmVyaWZpZWRfYXQgVEVYVCxwcm92aWRlciBURVhULGFtb3VudF9rb3Bla3MgSU5URUdFUikiKTsKZm9yZWFjaChbJ21heCc9Pjk5MDAwLCdtb250aCc9PjQ5MDAwLCdkYXknPT4yOTAwXSBhcyAkaWQ9PiRwcmljZSl7CiAgJGRiLT5wcmVwYXJlKCJJTlNFUlQgSU5UTyBudW1pX29yZGVycyBWQUxVRVMoPyw/LCdjbHViX21vbnRoJywncGFpZCcsJzIwMjYtMTItMzEnLCdyZWFsX3dhbGxldCcsPykiKS0+ZXhlY3V0ZShbJGlkLCRpZCwkcHJpY2VdKTsKICAkZGItPnByZXBhcmUoIklOU0VSVCBJTlRPIG51bWlfZW50aXRsZW1lbnRzIFZBTFVFUyg/LCdjbHViX21vbnRoJywnY2x1YicsJ2FjdGl2ZScsJzIwOTktMTItMzEnLD8pIiktPmV4ZWN1dGUoWyRpZCwkaWRdKTsKfQpmb3JlYWNoKFtbJ21heCcsZmFsc2UsNDkwMF0sWydtb250aCcsZmFsc2UsNDkwMF0sWydkYXknLHRydWUsNDkwMF0sWydub25lJyxmYWxzZSwxMDAwMF0sWydnaWZ0Jyx0cnVlLDQ5MDBdXSBhcyBbJGlkLCRsZWdhY3ksJGV4cGVjdGVkXSl7CiAgJGFjY291bnQ9WydpZCc9PiRpZCwnbGVnYWN5Jz0+JGxlZ2FjeV07JHF1b3RlPW5zU2FsZVF1b3RlKCRkYiwkYWNjb3VudCk7CiAgaWYoJHF1b3RlWydwcmljZV9rb3Bla3MnXSE9PSRleHBlY3RlZCl0aHJvdyBuZXcgUnVudGltZUV4Y2VwdGlvbignUVVPVEVfJy4kaWQpOwogICRyZXNvbHZlZD1uc1NhbGVSZXNvbHZlKCRkYiwkYWNjb3VudCwnYXJpZWw6Jy5zdHJfcmVwZWF0KCdhJyw2NCkuJzoxJyk7CiAgaWYoJHJlc29sdmVkWydpdGVtJ11bJ3ByaWNlX2tvcGVrcyddIT09JGV4cGVjdGVkKXRocm93IG5ldyBSdW50aW1lRXhjZXB0aW9uKCdDSEFSR0VfSVRFTV8nLiRpZCk7CiAgaWYoJHF1b3RlWydib251c19rb3Bla3MnXSskcXVvdGVbJ2Nhc2hfa29wZWtzJ10hPT0kZXhwZWN0ZWQpdGhyb3cgbmV3IFJ1bnRpbWVFeGNlcHRpb24oJ1NQTElUXycuJGlkKTsKfQppZihhcmllbFByaWNlKCdtYXgnKSE9PTQ5MDApdGhyb3cgbmV3IFJ1bnRpbWVFeGNlcHRpb24oJ0xFR0FDWV9QUklDRV9NSVNNQVRDSCcpOwplY2hvICJBUklFTF9QUklDSU5HX1RFU1RTX09LXG4iOwo=
         run: |
           python3 - <<'PY'
-          import ftplib,ssl,socket,os,re,io,pathlib,subprocess,base64,urllib.request,urllib.error,secrets,hashlib,time,json
-          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
+          import ftplib,ssl,socket,os,re,io,pathlib,difflib,hashlib
           host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          home=f.pwd().rstrip('/');private=home+'/private/numi-account-20261031/'
-          target=private+'ariel-sales.php';stage=private+'.ariel-price-stage-'+os.environ['GITHUB_RUN_ID']+'.php'
-          root=home+'/www/xn--c1adkkdfjbp1a4l.online/api/'
-          def read(p):
-              b=io.BytesIO();f.retrbinary('RETR '+p,b.write);return b.getvalue()
-          def put(p,data):
-              f.storbinary('STOR '+p,io.BytesIO(data))
-              if read(p)!=data:raise RuntimeError('FTP_READBACK')
-          old=read(target);src=old.decode('utf-8')
-          before="$price=match($plan){'max'=>2900,'day','month','legacy'=>4900,default=>10000};"
-          after="$price=match($plan){'max'=>4900,'day','month','legacy'=>4900,default=>10000};"
-          if src.count(before)!=1:raise RuntimeError('LIVE_PRICE_ANCHOR_CHANGED')
-          updated=src.replace(before,after,1).encode('utf-8')
-          if updated.replace(after.encode(),before.encode(),1)!=old:raise RuntimeError('UNEXPECTED_CHANGE')
-          pathlib.Path('/tmp/numi-ariel-sales-candidate.php').write_bytes(updated)
-          subprocess.run(['php','-l','/tmp/numi-ariel-sales-candidate.php'],check=True)
-          candidate=updated.decode('utf-8')
-          price=re.search(r"function arielPrice\(string \$plan\): int \{[^\n]+\}",candidate)
-          if not price:raise RuntimeError('ARIEL_PRICE_FUNCTION_CHANGED')
-          a=candidate.index('function nsSaleTariff(');b=candidate.index('function nsSaleReceipt(',a)
-          pathlib.Path('/tmp/numi-ariel-price-functions.php').write_text('<?php\n'+price.group(0)+'\n'+candidate[a:b],encoding='utf-8')
-          pathlib.Path('/tmp/numi-ariel-price-test.php').write_bytes(base64.b64decode(os.environ['TEST_B64']))
-          subprocess.run(['php','/tmp/numi-ariel-price-test.php'],check=True)
-          secret=secrets.token_hex(32);digest=hashlib.sha256(secret.encode()).hexdigest()
-          probe='numi-price-check-'+secrets.token_hex(16)+'.php';remote=root+probe
-          php="""<?php
-          declare(strict_types=1);
-          header('Cache-Control: no-store');header('Content-Type: application/json');
-          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
-          register_shutdown_function(static function(){@unlink(__FILE__);});
-          try{
-              require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
-              require_once dirname(__DIR__,3).'/private/numi-account-20261031/ariel-sales.php';
-              $db=naDB();$db->beginTransaction();
-              $q=$db->prepare("SELECT a.id FROM numi_identities i JOIN numi_accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_user_id=?");$q->execute(['8438426778']);$id=$q->fetchColumn();
-              if(!$id)throw new RuntimeException('TARGET_MISSING');
-              $target=['id'=>(string)$id];$targetTariff=nsSaleTariff($db,$target);if($targetTariff['plan']!=='max')throw new RuntimeException('TARGET_NOT_PREMIUM');
-              $roles=['max'=>$target];$all=$db->query('SELECT id FROM numi_accounts')->fetchAll(PDO::FETCH_ASSOC);
-              foreach($all as $account){$tariff=nsSaleTariff($db,$account);$plan=$tariff['plan'];if(in_array($plan,['month','none'],true)&&!isset($roles[$plan]))$roles[$plan]=$account;if(count($roles)===3)break;}
-              if(count($roles)!==3)throw new RuntimeException('TEST_ROLE_MISSING');
-              $result=[];
-              foreach($roles as $role=>$account){
-                  $quote=nsSaleQuote($db,$account);$item=nsSaleResolve($db,$account,'ariel:'.str_repeat('a',64).':1');
-                  $expected=$role==='none'?10000:4900;
-                  if($quote['price_kopeks']!==$expected||$item['item']['price_kopeks']!==$expected||$quote['cash_kopeks']+$quote['bonus_kopeks']!==$expected)throw new RuntimeException('LIVE_PRICE_MISMATCH');
-                  $result[$role]=['quote_rubles'=>$quote['price_kopeks']/100,'charge_item_rubles'=>$item['item']['price_kopeks']/100];
-              }
-              $db->rollBack();echo json_encode(['ok'=>true,'results'=>$result,'rolled_back'=>true]);
-          }catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'error_code'=>preg_match('/^[A-Z_]{1,60}$/D',$e->getMessage())?$e->getMessage():'CHECK_FAILED']);}
-          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
-          put(stage,updated)
-          try:
-              if read(target)!=old:raise RuntimeError('LIVE_SOURCE_CHANGED')
-              f.rename(stage,target)
-              if read(target)!=updated:raise RuntimeError('LIVE_READBACK')
-              try:
-                  put(remote,php)
-                  req=urllib.request.Request(base+'/api/'+probe,headers={'X-Audit-Token':secret,'Cache-Control':'no-store'})
-                  try:
-                      with urllib.request.urlopen(req,timeout=30) as res:result=json.load(res)
-                  except urllib.error.HTTPError as e:result=json.loads(e.read())
-                  print('LIVE_ARIEL_PRICE_CHECK',json.dumps(result,sort_keys=True),flush=True)
-                  if not result.get('ok') or not result.get('rolled_back'):raise RuntimeError('LIVE_VERIFICATION_FAILED')
-              finally:
-                  try:f.delete(remote)
-                  except ftplib.error_perm as e:
-                      if not str(e).startswith('550'):raise
-              print('ARIEL_49_PREMIUM_PUBLISHED',flush=True)
-          except BaseException:
-              try:put(stage,old);f.rename(stage,target);print('ARIEL_SOURCE_RESTORED',flush=True)
-              except Exception:print('ARIEL_RESTORE_FAILED',flush=True)
-              raise
-          finally:
-              try:f.delete(stage)
-              except Exception:pass
-              f.quit()
+          p=f.pwd().rstrip('/')+'/private/numi-account-20261031/ariel-sales.php'
+          b=io.BytesIO();f.retrbinary('RETR '+p,b.write);f.quit()
+          live=b.getvalue().decode('utf-8');repo=pathlib.Path('account-service/private/ariel-sales.php').read_text(encoding='utf-8')
+          diffs=list(difflib.unified_diff(repo.splitlines(),live.splitlines(),n=0))
+          changes=[x for x in diffs if x.startswith(('+','-')) and not x.startswith(('+++','---'))]
+          suspicious=[x for x in live.splitlines() if re.search(r'(?:[0-9]{6,15}:[A-Za-z0-9_-]{30,60}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{20,}|(?:password|api_key|secret)\s*=\s*['"'"'"][^'"'"'"]{8,})',x,re.I)]
+          print('SOURCE_DIFF_CHANGED_LINES',len(changes),'SUSPICIOUS_SECRET_LINES',len(suspicious),flush=True)
+          print('LIVE_SHA256',hashlib.sha256(live.encode()).hexdigest(),flush=True)
+          for x in changes:
+              if x.startswith('@@') or re.match(r'^[+-]\s*(?:function |final class |class |const )',x):print('CHANGED_FUNCTION',x[:160],flush=True)
           PY
