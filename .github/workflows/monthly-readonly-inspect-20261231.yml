@@ -27,7 +27,7 @@ jobs:
           live=b.getvalue().decode('utf-8');repo=pathlib.Path('account-service/private/ariel-sales.php').read_text(encoding='utf-8')
           diffs=list(difflib.unified_diff(repo.splitlines(),live.splitlines(),n=0))
           changes=[x for x in diffs if x.startswith(('+','-')) and not x.startswith(('+++','---'))]
-          suspicious=[x for x in live.splitlines() if re.search(r'(?:[0-9]{6,15}:[A-Za-z0-9_-]{30,60}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{20,}|(?:password|api_key|secret)\s*=\s*['"'"'"][^'"'"'"]{8,})',x,re.I)]
+          suspicious=[x for x in live.splitlines() if re.search(r'(?:[0-9]{6,15}:[A-Za-z0-9_-]{30,60}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{20,}|(?:password|api_key|secret)\s*=)',x,re.I)]
           print('SOURCE_DIFF_CHANGED_LINES',len(changes),'SUSPICIOUS_SECRET_LINES',len(suspicious),flush=True)
           print('LIVE_SHA256',hashlib.sha256(live.encode()).hexdigest(),flush=True)
           for x in changes:
