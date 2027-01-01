@@ -53,7 +53,7 @@ function arielReady(PDO $db,string $accountId,string $resource): bool {
     if(!preg_match('/\Aariel:([a-f0-9]{32}):(10|[1-9])\z/D',$resource,$m))return false;
     $s=arielState($db,$accountId,$m[1]);
     return (int)($s['step']??0)===(int)$m[2]-1 && ($s['prepared']['resource']??'')===$resource
-      && is_string($s['prepared']['answer']??null) && (mb_strlen($s['prepared']['answer'])>=30 || (($s['prepared']['journal_verified']??false)===true && trim($s['prepared']['answer'])!==''));
+      && is_string($s['prepared']['answer']??null) && mb_strlen($s['prepared']['answer'])>=30;
 }
 /** Only this endpoint can set the internal context. Generic checkout cannot sell this product. */
 function arielPurchase(PDO $db,array $account,string $cid,int $step,int $expected,int $bonus): array {
@@ -89,8 +89,20 @@ function nsSaleEnabled(): bool {
     return is_file($marker)&&trim((string)file_get_contents($marker))==='ariel-v1';
 }
 function nsSaleTariff(PDO $db,array $account): array {
-    $plan=arielPlan($db,(string)$account['id']);
-    return ['plan'=>$plan,'price_kopeks'=>arielPrice($plan),'bonus_allowed'=>true];
+    $q=$db->prepare("SELECT o.amount_kopeks FROM numi_entitlements e
+        JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id
+        WHERE e.account_id=? AND e.product_code='club_month' AND e.resource_id='club'
+          AND e.status='active' AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP())
+          AND o.product_code='club_month' AND o.status='paid' AND o.verified_at IS NOT NULL
+          AND o.provider IN ('real_wallet','real_subscription','referral_bonus')
+        ORDER BY o.verified_at DESC,o.id DESC LIMIT 1");
+    $q->execute([$account['id']]);$v=$q->fetchColumn();
+    $plan=match($v===false?0:(int)$v){100=>'day',49000=>'month',99000=>'max',default=>'none'};
+    // Existing verified legacy or gift Club access receives the ordinary Club
+    // price, but not bonus eligibility of the explicitly paid monthly plans.
+    if($plan==='none'&&naRealWalletHasAccess($db,$account,'club_month','club'))$plan='legacy';
+    $price=match($plan){'max'=>4900,'day','month','legacy'=>4900,default=>10000};
+    return ['plan'=>$plan,'price_kopeks'=>$price,'bonus_allowed'=>true];
 }
 function nsSaleQuote(PDO $db,array $account): array {
     $t=nsSaleTariff($db,$account);
@@ -105,11 +117,17 @@ function nsSaleQuote(PDO $db,array $account): array {
 }
 function nsSaleResource(string $account,string $cid,int $step): string {
     if(!preg_match('/\A[a-f0-9]{32}\z/D',$cid)||$step<1||$step>10)throw new InvalidArgumentException('INVALID_CONSULTATION');
-    return arielResource($cid,$step);
+    return 'ariel:'.hash('sha256',$account."\0".$cid).':'.$step;
 }
-function nsSaleKey(string $resource): string {
-    if(!preg_match('/\Aariel:([a-f0-9]{32}):(10|[1-9])\z/D',$resource,$m))throw new InvalidArgumentException('INVALID_CONSULTATION');
-    return 'ariel-'.$m[1].'-'.$m[2];
+function nsSaleKey(string $resource): string {return 'ariel-'.substr(hash('sha256',$resource),0,56);}
+function nsSaleResolve(PDO $db,array $account,string $resource): array {
+    if(!preg_match('/\Aariel:[a-f0-9]{64}:(?:[1-9]|10)\z/D',$resource))throw new InvalidArgumentException('INVALID_CONSULTATION');
+    $t=nsSaleQuote($db,$account);
+    return ['item'=>['product_code'=>'ariel_question','resource_id'=>$resource,'kind'=>'question',
+        'price_kopeks'=>$t['price_kopeks'],'currency'=>'RUB','club_active'=>$t['plan']!=='none',
+        'member_included'=>false,'availability'=>'FULFILLMENT_NOT_CONNECTED'],
+        'input'=>['product_code'=>'ariel_question','use_bonus'=>$t['bonus_kopeks']>0,
+        'expected_bonus_kopeks'=>$t['bonus_kopeks']]];
 }
 // A paid receipt is looked up only by authenticated account, resource and stable
 // request key. It is not inferred from a browser success flag or wallet balance.
@@ -126,24 +144,13 @@ function nsSaleReceipt(PDO $db,array $account,string $resource): ?array {
     $cash=(int)$row['kopeks'];$bonus=(int)$row['bonus_kopeks'];
     return ['cash_kopeks'=>$cash,'bonus_kopeks'=>$bonus,'gross_kopeks'=>$cash+$bonus];
 }
-function nsSalePurchase(PDO $db,array $account,array $config,string $resource,int $maximum,callable $ready,string $answer): array {
+function nsSalePurchase(PDO $db,array $account,array $config,string $resource,int $maximum,callable $ready): array {
     if(!in_array($maximum,[2900,4900,10000],true))throw new InvalidArgumentException('REAL_PRICE_CHANGED');
-    if(!$ready()||trim($answer)==='')throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-    if(($existing=nsSaleReceipt($db,$account,$resource))!==null)return $existing;
-    if(!preg_match('/\Aariel:([a-f0-9]{32}):(10|[1-9])\z/D',$resource,$m))throw new InvalidArgumentException('INVALID_CONSULTATION');
-    naRealWalletRequireLive($config);
-    $offer=nsSaleQuote($db,$account);
-    if($offer['price_kopeks']!==$maximum)throw new RuntimeException('REAL_PRICE_CHANGED');
-    if($offer['balance_kopeks']<$offer['cash_kopeks'])throw new RuntimeException('REAL_INSUFFICIENT_BALANCE');
-    // The existing catalog requires a durable prepared answer. The journal
-    // remains authoritative and has already saved the actual response.
-    $accountId=(string)$account['id'];$step=(int)$m[2];
-    $state=arielState($db,$accountId,$m[1]);
-    $state['step']=$step-1;
-    $state['prepared']=['resource'=>$resource,'answer'=>$answer,'journal_verified'=>true];
-    arielSave($db,$accountId,$m[1],$state);
     if(!$ready())throw new RuntimeException('REAL_MATERIAL_NOT_READY');
-    arielPurchase($db,$account,$m[1],$step,$maximum,$offer['bonus_kopeks']);
+    if(($existing=nsSaleReceipt($db,$account,$resource))!==null)return $existing;
+    $resolve=static fn(PDO $db,array $account,array $ignored):array=>nsSaleResolve($db,$account,$resource);
+    $material=static fn(array $item):bool=>$item['resource_id']===$resource&&$item['product_code']==='ariel_question'&&$ready();
+    naRealWalletBuy($db,$account,$config,['product_code'=>'ariel_question'],nsSaleKey($resource),$material,$maximum,$resolve);
     $receipt=nsSaleReceipt($db,$account,$resource);
     if($receipt===null)throw new RuntimeException('ARIEL_RECEIPT_UNAVAILABLE');
     return $receipt;
@@ -192,6 +199,36 @@ final class NsSaleJournal {
         }finally{umask($mask);if(is_file($tmp))@unlink($tmp);}
     }
     public function __destruct(){if(is_resource($this->lock)){flock($this->lock,LOCK_UN);fclose($this->lock);}}
+}
+function nsSaleSnapshot(string $resource,int $step,string $situation,string $question,string $answer): void {
+    require_once __DIR__.'/question-repeat.php';
+    $subject=preg_replace('/\\s+/u',' ',trim($situation));
+    $subject=is_string($subject)&&$subject!==''?mb_substr($subject,0,65):'Твоя ситуация';
+    $material=['title'=>'Ариэль · '.$subject.' · шаг '.$step,
+        'sections'=>[
+            ['title'=>'Твой вопрос','paragraphs'=>[trim($question)]],
+            ['title'=>'Ответ Ариэль','paragraphs'=>[trim($answer)]]
+        ],'links'=>[],'pdf_available'=>false];
+    if(trim($question)===''||trim($answer)==='')throw new RuntimeException('REAL_MATERIAL_NOT_READY');
+    naRepeatSave('ariel_question',$resource,$material);
+}
+function nsSaleBackfillCurrent(PDO $db,array $account): void {
+    $journal=new NsSaleJournal((string)$account['id']);
+    $record=$journal->record;$cid=$record['cid']??null;
+    $state=$record['state']??[];$context=$state['context']??[];
+    if(!is_string($cid)||!preg_match('/\\A[a-f0-9]{32}\\z/D',$cid)||!is_array($context))return;
+    $situation=$context['situation']??null;$first=$context['first_answer']??null;
+    if(!is_string($situation)||!is_string($first))return;
+    $answers=[['question'=>$situation,'answer'=>$first]];
+    foreach(($context['history']??[]) as $part)if(is_array($part))$answers[]=$part;
+    $count=min(10,(int)($state['step']??0),count($answers));
+    for($i=1;$i<=$count;$i++){
+        $resource=nsSaleResource((string)$account['id'],$cid,$i);
+        if(!naRealWalletHasAccess($db,$account,'ariel_question',$resource))continue;
+        $part=$answers[$i-1];
+        if(!is_string($part['question']??null)||!is_string($part['answer']??null))continue;
+        nsSaleSnapshot($resource,$i,$situation,$part['question'],$part['answer']);
+    }
 }
 function nsSaleCommitPending(NsSaleJournal $journal,array $receipt): array {
     $r=$journal->record;$p=$r['pending'];
@@ -262,6 +299,9 @@ function nsSaleFinish(array $ctx,array $response,bool $shortFallback): array {
     if($state['step']!==$old['step']+1||($response['step']??null)!==$state['step']||
        !is_string($response['answer']??null)||trim($response['answer'])==='')throw new RuntimeException('ARIEL_RESPONSE_INVALID');
     $resource=nsSaleResource((string)$ctx['account']['id'],$r['cid'],$state['step']);
+    $question=$ctx['request']['followup']??$ctx['request']['situation']??'';
+    $situation=$ctx['request']['situation']??$question;
+    nsSaleSnapshot($resource,$state['step'],(string)$situation,(string)$question,(string)$response['answer']);
     $r['pending']=['resource'=>$resource,'id'=>$ctx['id'],'hash'=>$ctx['hash'],'request'=>$ctx['request'],'response'=>$response,'state'=>$state];
     $journal->write($r);
     // Re-read durable pending record on the actual locked journal; never charge
@@ -269,7 +309,7 @@ function nsSaleFinish(array $ctx,array $response,bool $shortFallback): array {
     $ready=static fn():bool=>($journal->record['pending']['resource']??null)===$resource&&
         ($journal->record['pending']['response']['answer']??null)===$response['answer'];
     try{
-        $receipt=nsSalePurchase($ctx['db'],$ctx['account'],naRealWalletConfig(),$resource,$ctx['maximum'],$ready,$response['answer']);
+        $receipt=nsSalePurchase($ctx['db'],$ctx['account'],naRealWalletConfig(),$resource,$ctx['maximum'],$ready);
     }catch(Throwable $e){
         // Unknown/ambiguous DB failure leaves the pending record recoverable.
         $receipt=nsSaleReceipt($ctx['db'],$ctx['account'],$resource);
