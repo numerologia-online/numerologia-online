@@ -1,69 +1,100 @@
-name: Diagnose Telegram loading without changing data
+name: Repair monthly report saved date
 on:
   push:
     branches: [main]
     paths: [.github/workflows/monthly-readonly-inspect-20261231.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  diagnose:
+  repair:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Check page scripts and bonus backend
+      - name: Test and publish saved-date compatibility
         env:
           FTP_HOST: ${{ secrets.REG_FTP_HOST }}
           FTP_USER: ${{ secrets.REG_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
         run: |
           python3 - <<'PY'
-          import urllib.request,urllib.error,subprocess,json,html.parser,ftplib,ssl,socket,os,re,io,secrets,hashlib,time
-          base='https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai'
-          host=os.environ['FTP_HOST'].strip();socket.inet_aton(host)
-          ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
-          assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
-          assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
-          f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
-          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
-          import pathlib
-          live=io.BytesIO();f.retrbinary('RETR '+root+'api/numi-monthly-magazine.php',live.write)
-          expected=pathlib.Path('account-service/public/numi-monthly-magazine.php').read_bytes()
-          print('MONTHLY_MATCHES_REPO',live.getvalue()==expected,flush=True)
-          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
-          name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
-          php="""<?php
-          declare(strict_types=1);
-          header('Cache-Control: no-store');header('Content-Type: application/json');
-          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_NUMI_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
-          register_shutdown_function(static function(){@unlink(__FILE__);});
-          try{
-            require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
-            require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
-            $db=naDB();
-            $q=$db->prepare("SELECT a.id,a.birth_date FROM numi_identities i JOIN numi_accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_user_id=?");$q->execute(['8438426778']);$acc=$q->fetch();
-            if(!$acc)throw new RuntimeException('ACCOUNT_NOT_FOUND');
-            $q=$db->prepare('SELECT birth_date FROM users WHERE telegram_id=? LIMIT 1');$q->execute(['8438426778']);$legacy=$q->fetchColumn();
-            $q=$db->prepare("SELECT COUNT(*) FROM numi_monthly_magazine_claims WHERE account_id=? AND calendar_year=2027 AND calendar_month=1");$q->execute([$acc['id']]);$claimed=(int)$q->fetchColumn()>0;
-            $q=$db->query("SELECT COUNT(*) FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='club_month' AND e.status='active' AND e.expires_at>UTC_TIMESTAMP() AND o.amount_kopeks=99000 AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription')");
-            echo json_encode(['ok'=>true,'target_account_date_present'=>!empty($acc['birth_date']),'target_telegram_date_present'=>!empty($legacy),'target_already_claimed'=>$claimed,'active_premium_count'=>(int)$q->fetchColumn()]);
-
-          }catch(Throwable $e){
-            if(isset($db)&&$db->inTransaction())$db->rollBack();
-            http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e),'category'=>'backend_error']);
+          import pathlib,subprocess,ftplib,ssl,socket,os,re,io,urllib.request,urllib.error,json
+          path=pathlib.Path('account-service/public/numi-monthly-magazine.php')
+          before=path.read_text(encoding='utf-8')
+          helper="""function numiMonthlyStoredBirth(PDO $db, array $account): ?string {
+              $birth=$account['birth_date']??null;
+              if(is_string($birth) && $birth!=='')return $birth;
+              $q=$db->prepare("SELECT provider_user_id FROM numi_identities WHERE account_id=? AND provider='telegram' LIMIT 1");
+              $q->execute([(string)$account['id']]);$telegramId=$q->fetchColumn();
+              if(!is_string($telegramId)||$telegramId==='')return null;
+              $q=$db->prepare("SELECT birth_date FROM users WHERE telegram_id=? LIMIT 1");
+              $q->execute([$telegramId]);$birth=$q->fetchColumn();
+              return is_string($birth)&&$birth!==''?$birth:null;
           }
-          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
+
+          """
+          marker="try {\n    if (!in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET','POST'], true)) {"
+          old="$birth=$ownerDateOverride ?? ($account['birth_date']??null);"
+          if before.count(marker)!=1 or before.count(old)!=1 or 'function numiMonthlyStoredBirth' in before:raise RuntimeError('BASELINE_CHANGED')
+          after=before.replace(marker,helper+marker,1).replace(old,"$birth=$ownerDateOverride ?? numiMonthlyStoredBirth($db,$account);",1)
+          path.write_text(after,encoding='utf-8')
+          subprocess.run(['php','-l',str(path)],check=True)
+          test="""<?php
+          declare(strict_types=1);
+          """+helper+"""
+          function eq($a,$b,$message){if($a!==$b)throw new RuntimeException($message);}
+          $db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
+          $db->exec("CREATE TABLE numi_identities(account_id TEXT,provider TEXT,provider_user_id TEXT)");
+          $db->exec("CREATE TABLE users(telegram_id TEXT,birth_date TEXT)");
+          $db->exec("INSERT INTO numi_identities VALUES ('one','telegram','101'),('two','telegram','102'),('three','email','103')");
+          $db->exec("INSERT INTO users VALUES ('101','1986-09-09'),('102','1990-04-04')");
+          eq(numiMonthlyStoredBirth($db,['id'=>'one','birth_date'=>null]),'1986-09-09','telegram saved date');
+          eq(numiMonthlyStoredBirth($db,['id'=>'two','birth_date'=>'1991-01-02']),'1991-01-02','account date priority');
+          eq(numiMonthlyStoredBirth($db,['id'=>'three','birth_date'=>null]),null,'no linked telegram');
+          eq(numiMonthlyStoredBirth($db,['id'=>'missing','birth_date'=>null]),null,'unknown account');
+          eq(numiMonthlyStoredBirth($db,['id'=>'two','birth_date'=>null]),'1990-04-04','account isolation');
+          echo "SAVED_DATE_COMPATIBILITY_OK\n";
+          """
+          pathlib.Path('/tmp/numi-monthly-date-test.php').write_text(test,encoding='utf-8')
+          subprocess.run(['php','/tmp/numi-monthly-date-test.php'],check=True)
+          host=os.environ['FTP_HOST'].strip();ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
+          if not re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr):raise RuntimeError('FTP_HOST_MISMATCH')
+          if host not in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}:raise RuntimeError('FTP_DNS_MISMATCH')
+          f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
+          root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/api/'
+          target=root+'numi-monthly-magazine.php';temp=root+'.numi-monthly-date-stage.php'
+          def read(name):
+              b=io.BytesIO();f.retrbinary('RETR '+name,b.write);return b.getvalue()
+          def put(name,data):
+              f.storbinary('STOR '+name,io.BytesIO(data))
+              if read(name)!=data:raise RuntimeError('FTP_READBACK_MISMATCH')
+          live=read(target)
+          if live!=before.encode():raise RuntimeError('LIVE_BASELINE_CHANGED')
+          updated=after.encode();put(temp,updated)
           try:
-              f.storbinary('STOR '+remote,io.BytesIO(php))
-              req=urllib.request.Request(base+'/api/'+name,headers={'X-Numi-Audit-Token':token,'Cache-Control':'no-store'})
+              if read(target)!=live:raise RuntimeError('LIVE_CHANGED_DURING_TEST')
+              f.rename(temp,target)
+              if read(target)!=updated:raise RuntimeError('PUBLISH_READBACK_MISMATCH')
+              req=urllib.request.Request('https://xn----8sbhhqijddjgdebdz2c2o.xn--p1ai/api/numi-monthly-magazine.php',headers={'Cache-Control':'no-cache'})
               try:
-                  with urllib.request.urlopen(req,timeout=35) as res:data=json.loads(res.read(4000))
-              except urllib.error.HTTPError as ex:data=json.loads(ex.read(4000))
-              print('BONUS_BACKEND_DIAGNOSTIC',json.dumps(data,sort_keys=True),flush=True)
+                  with urllib.request.urlopen(req,timeout=20) as res:status=res.status;body=res.read()
+              except urllib.error.HTTPError as e:status=e.code;body=e.read()
+              data=json.loads(body)
+              if status!=401 or data.get('error')!='LOGIN_REQUIRED':raise RuntimeError('ANONYMOUS_ACCESS_CHECK_FAILED')
+              print('MONTHLY_PUBLISHED ANONYMOUS_ACCESS_PROTECTED',flush=True)
+          except BaseException:
+              try:put(temp,live);f.rename(temp,target);print('MONTHLY_RESTORED',flush=True)
+              except Exception:print('MONTHLY_RESTORE_FAILED',flush=True)
+              raise
           finally:
-              try:f.delete(remote)
-              except ftplib.error_perm as e:
-                  if not str(e).startswith('550'):raise
+              try:f.delete(temp)
+              except Exception:pass
               f.quit()
           PY
+      - name: Synchronize repaired file with existing main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add account-service/public/numi-monthly-magazine.php
+          git commit -m "Fix monthly saved Telegram date [skip ci]"
+          git push origin HEAD:main
