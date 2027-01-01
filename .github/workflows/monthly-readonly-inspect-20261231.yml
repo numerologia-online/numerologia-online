@@ -27,9 +27,9 @@ jobs:
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           f=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30);f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           home=f.pwd().rstrip('/');root=home+'/www/xn--c1adkkdfjbp1a4l.online/'
-          items=[('live-core.php',home+'/private/numi-account-20261031/core.php','b58b21e24b6c63bb42184c4cbfd295c4f093edbfe2e47913b0096f1c30a21457','new-core.php','9b98b6ea86b3cdde98d90d9727210b7c745656be81d2572e480c6aa56ccec964'),
+          items=[('live-core.php',home+'/private/numi-account-20261031/core.php','b58b21e24b6c63bb42184c4cbfd295c4f093edbfe2e47913b0096f1c30a21457','new-core.php','9b98b6ea86b3cdde98d90b9727210b7c745656be81d2572e480c6aa56ccec964'),
           ('live-fulfillment.php',home+'/private/numi-account-20261031/fulfillment.php','b473acf484ac8fd994f4ff814b0c53e50363cc131fbf3f82ec2c3b0ad4ab4567','new-fulfillment.php','d9074318b27d9bd16eb66e165751b9f10bbf6690f230209c0fa6c6c2c449dfd4'),
-          ('live-client.js',root+'account-browser.js','524316ef230ed8e73fd1ebd36339edeceaded1292d13c32da2e7309271e5623d','new-live-client.js','86ecb1515bfcc8af26063d103e8a343804486073cbca30550a45b8f6fa43d8'),
+          ('live-client.js',root+'account-browser.js','524316ef230ed8e73fd1ebd36339edeceaded1292d13c32da2e7309271e5623d','new-live-client.js','86ecb1515bfcc8af26063d103e8a343804486073cbca30550a45b8f1f6fa43d8'),
           ('live-index.html',root+'index.html','94ee10b970c5098d5e9a9f880f479884dbdeb7463d57419c511de1a59cfaf534','new-live-index.html','8f1422e9b7a09841d8b434a5f4a5724a516bea03934d6a44978b3c74a19a0ff3')]
           def digest(x):return hashlib.sha256(x).hexdigest()
           def get(path):
