@@ -26,15 +26,27 @@ jobs:
           root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
 
           import secrets,hashlib
-          buf=io.BytesIO();f.retrbinary('RETR '+root+'api/profile.php',buf.write)
-          for n,line in enumerate(buf.getvalue().decode('utf-8','replace').splitlines(),1):
-              if n in (54,201):print('PROFILE_PATH',n,line.strip(),flush=True)
-          buf=io.BytesIO();f.retrbinary('RETR logs/xn--c1adkkdfjbp1a4l.online.access.log',buf.write)
-          lines=buf.getvalue().decode('utf-8','replace').splitlines()
-          recent=[x for x in lines if '/api/profile.php' in x]
-          print('PROFILE_LOG_MATCHES',len(recent),flush=True)
-          for line in recent[-12:]:
-              date=re.search(r'\[([^]]+)\]',line);status=re.search(r'"(GET|POST|OPTIONS) [^"]* HTTP/[^"]+" (\d{3})',line)
-              print('RECENT_PROFILE',date.group(1) if date else '?',status.groups() if status else '?',flush=True)
-          f.quit()
+          token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
+          name='profile-probe-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
+          php="""<?php
+          declare(strict_types=1);
+          header('Cache-Control: no-store');header('Content-Type: application/json');
+          if(time()>__EXPIRY__ || !hash_equals('__HASH__',hash('sha256',(string)($_SERVER['HTTP_X_AUDIT_TOKEN']??'')))){http_response_code(404);exit;}
+          register_shutdown_function(static function(){@unlink(__FILE__);});
+          try{
+            $start=microtime(true);require_once dirname(__DIR__,3).'/private/db.php';$db=getDB();$connection=microtime(true);
+            $q=$db->prepare('SELECT birth_date FROM users WHERE telegram_id = ? LIMIT 1');$q->execute(['8438426778']);$q->fetch();$done=microtime(true);
+            $q=$db->prepare('EXPLAIN SELECT birth_date FROM users WHERE telegram_id = ? LIMIT 1');$q->execute(['8438426778']);$plan=$q->fetch(PDO::FETCH_ASSOC);
+            echo json_encode(['ok'=>true,'connection_ms'=>round(($connection-$start)*1000),'query_ms'=>round(($done-$connection)*1000),'query_type'=>$plan['type']??null,'index_used'=>isset($plan['key'])&&$plan['key']!==null]);
+          }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'error_type'=>get_class($e)]);}
+          """.replace('__EXPIRY__',str(int(time.time())+180)).replace('__HASH__',digest).encode()
+          try:
+              f.storbinary('STOR '+remote,io.BytesIO(php))
+              req=urllib.request.Request(base+'/api/'+name,headers={'X-Audit-Token':token,'Cache-Control':'no-store'})
+              with urllib.request.urlopen(req,timeout=30) as res:print('PROFILE_DB_PROBE',res.read(4000).decode(),flush=True)
+          finally:
+              try:f.delete(remote)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith('550'):raise
+              f.quit()
           PY
