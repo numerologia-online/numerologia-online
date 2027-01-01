@@ -28,9 +28,13 @@ jobs:
           f.connect(ptr,21);f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD']);f.prot_p()
           root=f.pwd().rstrip('/')+'/www/xn--c1adkkdfjbp1a4l.online/'
           import pathlib,hashlib
-          for label,remote,local in [('core',f.pwd().rstrip('/')+'/private/numi-account-20261031/core.php','account-service/private/core.php'),('client',root+'account-browser.js','account-browser.js')]:
+          for label,remote,local in [('core',f.pwd().rstrip('/')+'/private/numi-account-20261031/core.php','account-service/private/core.php'),('fulfill',f.pwd().rstrip('/')+'/private/numi-account-20261031/fulfillment.php','account-service/private/fulfillment.php'),('client',root+'account-browser.js','account-browser.js'),('index',root+'index.html','index.html')]:
               buf=io.BytesIO();f.retrbinary('RETR '+remote,buf.write);v=buf.getvalue()
               print('SOURCE_MATCH',label,v==pathlib.Path(local).read_bytes(),'SHA256',hashlib.sha256(v).hexdigest(),flush=True)
+              if label=='index':
+                  lines=v.decode('utf-8').splitlines()
+                  for line in lines:
+                      if 'account-browser.js' in line:print('ACCOUNT_TAG',line.strip(),flush=True)
           token=secrets.token_hex(32);digest=hashlib.sha256(token.encode()).hexdigest()
           name='numi-diag-'+secrets.token_hex(16)+'.php';remote=root+'api/'+name
           php="""<?php
@@ -41,19 +45,7 @@ jobs:
           try{
             require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
             require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
-            $db=naDB();$rows=$db->query("SELECT e.account_id,e.resource_id FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='ariel_question' AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')")->fetchAll(PDO::FETCH_ASSOC);
-            $result=['old_missing'=>0,'old_question_and_answer_saved'=>0,'new_missing'=>0,'new_pending_saved'=>0];
-            foreach($rows as $row){
-                $resource=(string)$row['resource_id'];$account=(string)$row['account_id'];if(naRepeatRead('ariel_question',$resource)!==null)continue;
-                if(preg_match('/^ariel:([a-f0-9]{32}):(10|[1-9])$/D',$resource,$m)){
-                    $result['old_missing']++;$q=$db->prepare('SELECT state_json FROM numi_ariel_consultations WHERE account_id=? AND consultation_id=?');$q->execute([$account,$m[1]]);$state=json_decode((string)$q->fetchColumn(),true);$turn=$state['turns'][(int)$m[2]-1]??null;
-                    if(is_array($turn)&&is_string($turn['question']??null)&&trim($turn['question'])!==''&&is_string($turn['answer']??null)&&trim($turn['answer'])!=='')$result['old_question_and_answer_saved']++;
-                }elseif(preg_match('/^ariel:([a-f0-9]{64}):(10|[1-9])$/D',$resource,$m)){
-                    $result['new_missing']++;$file=dirname(__DIR__,3).'/private/numi-account-20261031/ariel-paid-state/'.hash('sha256',$account).'.json';$j=is_file($file)&&filesize($file)<300000?json_decode((string)file_get_contents($file),true):null;$pending=$j['pending']??null;
-                    if(is_array($pending)&&($pending['resource']??null)===$resource&&!empty($pending['response']['answer']))$result['new_pending_saved']++;
-                }
-            }
-            echo json_encode(['ok'=>true,'summary'=>$result]);
+            echo json_encode(['ok'=>true]);
 
           }catch(Throwable $e){
             if(isset($db)&&$db->inTransaction())$db->rollBack();
