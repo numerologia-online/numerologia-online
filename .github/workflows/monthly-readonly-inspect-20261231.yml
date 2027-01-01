@@ -41,19 +41,19 @@ jobs:
           try{
             require dirname(__DIR__,3).'/private/numi-account-20261031/core.php';
             require_once dirname(__DIR__,3).'/private/numi-account-20261031/referral-redemptions.php';
-            $db=naDB();
-            $q=$db->query("SELECT e.account_id,e.resource_id FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id LEFT JOIN numi_saved_hidden h ON h.entitlement_id=e.id WHERE e.product_code='ariel_question' AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL AND h.entitlement_id IS NULL AND (e.expires_at IS NULL OR e.expires_at>UTC_TIMESTAMP()) AND COALESCE(e.expires_at,DATE_ADD(o.verified_at,INTERVAL 1 YEAR))>UTC_TIMESTAMP() AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')");
-            $rows=$q->fetchAll(PDO::FETCH_ASSOC);$summary=['new_format'=>0,'old_format'=>0,'other_format'=>0,'missing_snapshot'=>0,'missing_with_database_dialogue'=>0,'old_snapshot_present'=>0,'old_snapshot_missing'=>0];$check=$db->prepare('SELECT consultation_id,state_json FROM numi_ariel_consultations WHERE account_id=?');
+            $db=naDB();$rows=$db->query("SELECT e.account_id,e.resource_id FROM numi_entitlements e JOIN numi_orders o ON o.id=e.order_id AND o.account_id=e.account_id WHERE e.product_code='ariel_question' AND e.status='active' AND o.status='paid' AND o.verified_at IS NOT NULL AND o.provider IN ('real_wallet','real_subscription','referral_bonus','club_question_gift')")->fetchAll(PDO::FETCH_ASSOC);
+            $result=['old_missing'=>0,'old_question_and_answer_saved'=>0,'new_missing'=>0,'new_pending_saved'=>0];
             foreach($rows as $row){
-                $resource=(string)$row['resource_id'];$account=(string)$row['account_id'];
-                if(!preg_match('/^ariel:([a-f0-9]{32}|[a-f0-9]{64}):(10|[1-9])$/D',$resource,$m)){$summary['other_format']++;continue;}
-                $old=strlen($m[1])===32;$summary[$old?'old_format':'new_format']++;
-                $snapshot=naRepeatRead('ariel_question',$resource);
-                if($old)$summary[$snapshot!==null?'old_snapshot_present':'old_snapshot_missing']++;
-                if($snapshot!==null)continue;$summary['missing_snapshot']++;
-                $check->execute([$account]);foreach($check->fetchAll(PDO::FETCH_ASSOC) as $saved){$cid=(string)$saved['consultation_id'];if(($old&&$cid===$m[1])||(!$old&&hash('sha256',$account."\\0".$cid)===$m[1])){$state=json_decode((string)$saved['state_json'],true);$step=(int)$m[2];$turn=$state['turns'][$step-1]??null;if(is_array($turn)&&!empty($turn['answer']))$summary['missing_with_database_dialogue']++;break;}}
+                $resource=(string)$row['resource_id'];$account=(string)$row['account_id'];if(naRepeatRead('ariel_question',$resource)!==null)continue;
+                if(preg_match('/^ariel:([a-f0-9]{32}):(10|[1-9])$/D',$resource,$m)){
+                    $result['old_missing']++;$q=$db->prepare('SELECT state_json FROM numi_ariel_consultations WHERE account_id=? AND consultation_id=?');$q->execute([$account,$m[1]]);$state=json_decode((string)$q->fetchColumn(),true);$turn=$state['turns'][(int)$m[2]-1]??null;
+                    if(is_array($turn)&&is_string($turn['question']??null)&&trim($turn['question'])!==''&&is_string($turn['answer']??null)&&trim($turn['answer'])!=='')$result['old_question_and_answer_saved']++;
+                }elseif(preg_match('/^ariel:([a-f0-9]{64}):(10|[1-9])$/D',$resource,$m)){
+                    $result['new_missing']++;$file=dirname(__DIR__,3).'/private/numi-account-20261031/ariel-paid-state/'.hash('sha256',$account).'.json';$j=is_file($file)&&filesize($file)<300000?json_decode((string)file_get_contents($file),true):null;$pending=$j['pending']??null;
+                    if(is_array($pending)&&($pending['resource']??null)===$resource&&!empty($pending['response']['answer']))$result['new_pending_saved']++;
+                }
             }
-            echo json_encode(['ok'=>true,'summary'=>$summary]);
+            echo json_encode(['ok'=>true,'summary'=>$result]);
 
           }catch(Throwable $e){
             if(isset($db)&&$db->inTransaction())$db->rollBack();
