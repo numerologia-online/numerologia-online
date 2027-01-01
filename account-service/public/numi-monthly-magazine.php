@@ -53,6 +53,17 @@ function numiReadMonthlyChapters(string $file,int $year,int $month,int $py,int $
     return $chapters;
 }
 
+function numiMonthlyStoredBirth(PDO $db, array $account): ?string {
+    $birth=$account['birth_date']??null;
+    if(is_string($birth) && $birth!=='')return $birth;
+    $q=$db->prepare("SELECT provider_user_id FROM numi_identities WHERE account_id=? AND provider='telegram' LIMIT 1");
+    $q->execute([(string)$account['id']]);$telegramId=$q->fetchColumn();
+    if(!is_string($telegramId)||$telegramId==='')return null;
+    $q=$db->prepare("SELECT birth_date FROM users WHERE telegram_id=? LIMIT 1");
+    $q->execute([$telegramId]);$birth=$q->fetchColumn();
+    return is_string($birth)&&$birth!==''?$birth:null;
+}
+
 try {
     if (!in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET','POST'], true)) {
         naReply(405, ['ok'=>false,'error'=>'METHOD_NOT_ALLOWED']);
@@ -116,7 +127,7 @@ if($mode==='open'){
         naReply(200,['ok'=>true,'state'=>'not_yet_available','opens_on'=>null]);
     }
     $monthNames=['','Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-    $birth=$ownerDateOverride ?? ($account['birth_date']??null);
+    $birth=$ownerDateOverride ?? numiMonthlyStoredBirth($db,$account);
     if(!is_string($birth)||!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$birth,$m)
        ||!checkdate((int)$m[2],(int)$m[3],(int)$m[1])){
         naReply(200,['ok'=>true,'state'=>'birth_required']);
