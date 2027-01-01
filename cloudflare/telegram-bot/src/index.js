@@ -370,9 +370,13 @@ export default {
     const ownerMailsReply = privateText !== ''
       && update?.message?.reply_to_message?.from?.is_bot === true
       && String(update.message.reply_to_message.text || '').startsWith('📣 Напиши текст рассылки одним сообщением:');
+    const ownerMailsPhotoReply = update?.message?.chat?.type === 'private'
+      && Array.isArray(update?.message?.photo) && update.message.photo.length > 0
+      && update?.message?.reply_to_message?.from?.is_bot === true
+      && String(update.message.reply_to_message.text || '').startsWith('📷 Пришли фото для рассылки №');
     const ownerMailsCallback = typeof update?.callback_query?.data === 'string'
       && update.callback_query.data.startsWith('bc:');
-    if (ownerMailsCommand || ownerMailsReply || ownerMailsCallback) {
+    if (ownerMailsCommand || ownerMailsReply || ownerMailsPhotoReply || ownerMailsCallback) {
       if (!await incomingMessage()) return json({ ok: false, error: 'FORBIDDEN' }, 403);
       try {
         const response = await fetch(OWNER_MAILING_HANDLER, {
@@ -387,7 +391,7 @@ export default {
         });
         if (!response.ok) return json({ ok: false, error: 'OWNER_MAILING_UNAVAILABLE' }, 502);
         const reply = await response.json();
-        if (!reply || !['sendMessage', 'editMessageText'].includes(reply.method))
+        if (!reply || !['sendMessage', 'editMessageText', 'sendPhoto'].includes(reply.method))
           return json({ ok: false, error: 'OWNER_MAILING_REPLY_INVALID' }, 502);
         return json(reply);
       } catch {
