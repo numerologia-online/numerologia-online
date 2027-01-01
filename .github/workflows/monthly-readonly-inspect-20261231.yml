@@ -28,8 +28,13 @@ jobs:
           markers=['const ownerMailsCommand','const ownerMailsReply','const ownerMailsCallback','personalDayCallback','handleDaySave','deliverRedFlagTicket','const SECTION_BUTTONS','2026-11-04-remove-persistent-menu']
           for marker in markers:print('WORKER_MARKER',marker,'live',marker in live,'repo',marker in local,flush=True)
           print('WORKER_SIZE',len(live),'REPO_SIZE',len(local),flush=True)
-          i=live.find('ownerMailsReply')
-          if i>=0:
-              excerpt=live[max(0,i-300):i+600]
-              print('LIVE_ROUTING_EXCERPT',excerpt.replace('\n',' ')[:800],flush=True)
+          print('LIVE_FIRST',live[:350].replace('\n',' '),flush=True)
+          print('LIVE_LAST',live[-450:].replace('\n',' '),flush=True)
+          req=urllib.request.Request(url+'/settings',headers={'Authorization':'Bearer '+token})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as res:settings=json.load(res)
+              d=settings.get('result',{})
+              print('BINDING_TYPES',[(x.get('type'),x.get('name')) for x in d.get('bindings',[])],flush=True)
+              print('WORKER_COMPAT',d.get('compatibility_date'),d.get('compatibility_flags'),flush=True)
+          except urllib.error.HTTPError as e:print('SETTINGS_HTTP',e.code,flush=True)
           PY
