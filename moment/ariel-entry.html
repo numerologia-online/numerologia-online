@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f8f6ef">
+  <title>Ариэль — онлайн-помощница</title>
+  <script src="/assets/telegram-web-app-20261102.js"></script>
+  <style>
+    body{margin:0;background:#f8f6ef;color:#194b3a;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}
+    main{text-align:center;max-width:400px}h1{font:600 32px Georgia,serif;margin:0 0 16px}p{margin:0 0 20px}button,a{display:inline-block;background:#194b3a;color:white;border:0;border-radius:14px;padding:13px 22px;font:600 16px system-ui,sans-serif;text-decoration:none;cursor:pointer}a{margin-top:10px}
+  </style>
+</head>
+<body>
+<main><h1>Ариэль ✨</h1><p id="status" role="status">Подключаем онлайн-помощницу…</p><button id="retry" hidden>Попробовать ещё раз</button><br><a id="home" href="/" hidden>Войти на сайте</a></main>
+<script>
+(() => {
+  const status=document.getElementById('status'),retry=document.getElementById('retry'),home=document.getElementById('home');
+  function initData(){
+    const raw=window.Telegram?.WebApp?.initData;
+    if(typeof raw==='string' && raw)return raw;
+    const fragment=String(location.hash||'').replace(/^#/,'');
+    try{return new URLSearchParams(fragment).get('tgWebAppData')||'';}catch(_){return '';}
+  }
+  function referral(){
+    try{const item=JSON.parse(localStorage.getItem('numi_referral_invite_v1')||'null');
+      return item && /^[a-f0-9]{24}$/.test(item.code) && Date.now()<item.until ? item.code : '';
+    }catch(_){return '';}
+  }
+  async function connect(){
+    retry.hidden=true;home.hidden=true;status.textContent='Подключаем онлайн-помощницу…';
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+    try{
+      const signed=initData(),body=signed?{action:'telegram',init_data:signed}:{action:'session'};
+      const ref=referral();if(signed&&ref)body.referral_code=ref;
+      const res=await fetch('/api/numi-account.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+      const data=await res.json();
+      if(!res.ok||data?.ok!==true||!(signed?data.account:data.authenticated))throw new Error('LOGIN_REQUIRED');
+      if(signed&&document.cookie.includes('numi_partner_hint=1'))fetch('/api/numi-partners.php?action=bind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{});
+      location.replace('/moment/owner-situation.php');
+    }catch(_){status.textContent='Не удалось подключиться. Попробуйте ещё раз или войдите на сайте.';retry.hidden=false;home.hidden=false;}
+    finally{clearTimeout(timer);}
+  }
+  retry.addEventListener('click',connect);
+  try{window.Telegram?.WebApp?.ready();}catch(_){}
+  void connect();
+})();
+</script>
+</body>
+</html>
