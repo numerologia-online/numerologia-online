@@ -30,9 +30,12 @@ jobs:
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
-          ftp=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
-          ftp.connect(ptr,21);ftp.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
-          ftp.prot_p();ftp.set_pasv(True)
+          def connect():
+              conn=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60)
+              conn.connect(ptr,21);conn.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+              conn.prot_p();conn.set_pasv(True)
+              return conn
+          ftp=connect()
           home=ftp.pwd().rstrip('/')
           path=home+'/private/numi-yesno-v1/uncensored/answer-bank.json'
           def read(p):
@@ -49,7 +52,13 @@ jobs:
               assert live['mode']==source['mode'] and live['calculation_version']==source['calculation_version']
               assert set(live['questions'])==set(source['questions'])
               desired=copy.deepcopy(live); changed=0
-              for qid, src in source['questions'].items():
+              for n, (qid, src) in enumerate(source['questions'].items()):
+                  if n and n%10==0:
+                      try:ftp.quit()
+                      except Exception:ftp.close()
+                      ftp=connect()
+                      assert ftp.pwd().rstrip('/')==home
+                      print('Checked questions:',n,flush=True)
                   category=qid.split('-')[1]
                   assert re.fullmatch(r'yn-(man|love|work|money|choice|future|home)-[0-9]{3}',qid)
                   current=live['questions'][qid]
@@ -86,5 +95,7 @@ jobs:
                       assert read(path)==old
                       raise
               print('VERIFIED: private uncensored bank synchronized',flush=True)
-          finally:ftp.quit()
+          finally:
+              try:ftp.quit()
+              except Exception:ftp.close()
           PY
