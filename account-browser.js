@@ -131,7 +131,31 @@
     history.replaceState(null,"",location.pathname+(params.toString()?"?"+params:"")+location.hash);
   }
 
+  // Telegram Mini App partner links use startapp=p_<public numeric partner id>.
+  // Record the visit before Telegram creates an account: the attribution service
+  // deliberately refuses to associate accounts created before their visit.
+  let telegramPartnerVisit;
+  function prepareTelegramPartner() {
+    if (telegramPartnerVisit) return telegramPartnerVisit;
+    const app = window.Telegram?.WebApp;
+    const start = app?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tgWebAppStartParam') || '';
+    const match = /^p_([1-9][0-9]{5,14})$/.exec(start);
+    if (!match) return Promise.resolve();
+    telegramPartnerVisit = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try {
+        await fetch('/api/numi-partners.php?action=visit', {
+          method: 'POST', credentials: 'same-origin', signal: controller.signal,
+          headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: match[1]})
+        });
+      } catch (_) { /* Telegram login must remain available if attribution fails. */ }
+      finally { clearTimeout(timeout); }
+    })();
+    return telegramPartnerVisit;
+  }
   async function request(action, payload={}, signal=null) {
+    if (action === 'telegram') await prepareTelegramPartner();
     if(referralCode&&(action==='register'||action==='telegram'))payload={...payload,referral_code:referralCode};
     const res = await fetch(API, {
       method: "POST", credentials: "same-origin", cache: "no-store",
@@ -1719,4 +1743,5 @@ const html = [
     choose("login");
   }
 })();
+
 
