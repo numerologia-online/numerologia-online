@@ -22,7 +22,7 @@ jobs:
           python3 -u - <<'PY'
           import ftplib,ssl,io,os,re
           # Change to 'show' and commit to restore the original button.
-          mode='hide'
+          mode='show'
           marker=b'display:none!important;'
           with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
               f.connect('server172.hosting.reg.ru',21)
