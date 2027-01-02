@@ -26,7 +26,7 @@ jobs:
           assert source['mode']=='uncensored' and source['calculation_version']=='time-digit-sum-v1'
           assert len(source['questions'])==100
           host=os.environ['REG_FTP_HOST'].strip()
-          socket.inet_at(host)
+          socket.inet_aton(host)
           ptr=socket.gethostbyaddr(host)[0].rstrip('.').lower()
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
