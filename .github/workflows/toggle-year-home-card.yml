@@ -1,0 +1,71 @@
+name: Toggle year report home card
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/toggle-year-home-card.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reg-ru-manual-publication
+  cancel-in-progress: false
+jobs:
+  toggle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Change only visibility of the year card
+        env:
+          FTP_USER: ${{ secrets.REG_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 -u - <<'PY'
+          import ftplib,ssl,io,os,re
+          # Change to 'show' and commit to restore the original button.
+          mode='hide'
+          marker=b'display:none!important;'
+          with ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30) as f:
+              f.connect('server172.hosting.reg.ru',21)
+              f.login(os.environ['FTP_USER'],os.environ['FTP_PASSWORD'])
+              f.prot_p();f.set_pasv(True)
+              home=f.pwd().rstrip('/')
+              target=home+'/www/xn--c1adkkdfjbp1a4l.online/index.html'
+              backup=home+'/private/numi-account-20261031/year-card-before-'+os.environ['RUN_ID']+'.html'
+              stage=target+'.year-card-'+os.environ['RUN_ID']
+              def read(p):
+                  b=io.BytesIO()
+                  try:f.retrbinary('RETR '+p,b.write)
+                  except ftplib.error_perm as e:
+                      if str(e).startswith('550'):return None
+                      raise
+                  return b.getvalue()
+              old=read(target)
+              assert old is not None,'HOME_NOT_FOUND'
+              tags=list(re.finditer(rb'<button\b[^>]*\bdata-open-year\b[^>]*>',old))
+              assert len(tags)==1,'YEAR_CARD_NOT_UNIQUE'
+              match=tags[0];tag=match.group();styles=list(re.finditer(rb'style="([^"]*)"',tag))
+              assert len(styles)==1,'YEAR_CARD_STYLE_NOT_UNIQUE'
+              style=styles[0];value=style.group(1)
+              if mode=='hide':
+                  if marker in value:
+                      print('YEAR_CARD_ALREADY_HIDDEN');raise SystemExit(0)
+                  assert not re.search(rb'(?:^|;)\s*display\s*:',value,re.I),'YEAR_CARD_HAS_OTHER_DISPLAY'
+                  replacement=tag[:style.start(1)]+marker+tag[style.start(1):]
+              elif mode=='show':
+                  assert value.startswith(marker),'YEAR_CARD_MARKER_NOT_FOUND'
+                  replacement=tag[:style.start(1)]+tag[style.start(1)+len(marker):]
+              else:raise RuntimeError('INVALID_MODE')
+              new=old[:match.start()]+replacement+old[match.end():]
+              assert new!=old and len(new)==len(old)+(len(marker) if mode=='hide' else -len(marker)),'UNEXPECTED_CHANGE'
+              assert read(backup) is None and read(stage) is None,'STAGING_EXISTS'
+              f.storbinary('STOR '+backup,io.BytesIO(old));assert read(backup)==old
+              f.storbinary('STOR '+stage,io.BytesIO(new));assert read(stage)==new
+              assert read(target)==old,'LIVE_FILE_CHANGED'
+              f.rename(stage,target)
+              if read(target)!=new:
+                  f.storbinary('STOR '+stage,io.BytesIO(old))
+                  assert read(stage)==old
+                  f.rename(stage,target)
+                  raise RuntimeError('VERIFY_FAILED_RESTORED')
+              print('YEAR_CARD_'+mode.upper()+'_PUBLISHED',flush=True)
+          PY
