@@ -46,6 +46,12 @@
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'secondary small-button';
       button.textContent = 'Копировать'; button.addEventListener('click', () => copy(link, button));
+      const telegramButton = document.createElement('button');
+      telegramButton.type = 'button'; telegramButton.className = 'secondary small-button';
+      telegramButton.textContent = 'Ссылка в Telegram';
+      const partnerId = new URL(link).searchParams.get('id');
+      telegramButton.disabled = !/^[1-9][0-9]{5,14}$/.test(partnerId || '');
+      telegramButton.addEventListener('click', () => copy('https://t.me/Numerologiaonline_bot?startapp=p_' + partnerId, telegramButton));
       const info = document.createElement('div'); info.className = 'hint'; info.textContent = 'Комиссия ' + p.rate_bps / 100 + '%';
       const view=document.createElement('button');
       view.type='button'; view.className='secondary small-button'; view.textContent='Ссылка для блогера';
@@ -98,7 +104,7 @@
         }catch(e){status(e.message,true);}finally{history.disabled=false;}
       };
       settlement.append(mark,history,historyBox);
-      td.append(name, anchor, info, button, view, share, settlement); tr.append(td);
+      td.append(name, anchor, info, button, telegramButton, view, share, settlement); tr.append(td);
       for (const value of [p.clicks, p.unique_links, p.registrations, p.accounts, p.buyers, p.paid_orders])
         cell(tr, number.format(Number(value)));
       cell(tr, money(p.revenue_kopeks));
@@ -143,3 +149,4 @@
   });
   load();
 })();
+
