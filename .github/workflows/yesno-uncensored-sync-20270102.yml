@@ -31,15 +31,32 @@ jobs:
           assert re.fullmatch(r'[a-z0-9.-]+\.hosting\.reg\.ru',ptr)
           assert host in {x[4][0] for x in socket.getaddrinfo(ptr,21,type=socket.SOCK_STREAM)}
           def connect():
-              conn=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=60)
-              conn.connect(ptr,21);conn.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
-              conn.prot_p();conn.set_pasv(True)
-              return conn
+              import time
+              for attempt in range(3):
+                  conn=ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=30)
+                  try:
+                      conn.connect(ptr,21);conn.login(os.environ['REG_FTP_USER'],os.environ['REG_FTP_PASSWORD'])
+                      conn.prot_p();conn.set_pasv(True)
+                      return conn
+                  except (TimeoutError,ConnectionError,OSError) as exc:
+                      conn.close()
+                      print('FTP connection retry:',attempt+1,type(exc).__name__,flush=True)
+                      if attempt==2:raise
+                      time.sleep(8)
           ftp=connect()
           home=ftp.pwd().rstrip('/')
           path=home+'/private/numi-yesno-v1/uncensored/answer-bank.json'
           def read(p):
-              b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
+              global ftp
+              for attempt in range(3):
+                  try:
+                      b=io.BytesIO();ftp.retrbinary('RETR '+p,b.write);return b.getvalue()
+                  except (TimeoutError,ConnectionError,OSError) as exc:
+                      print('FTP read retry:',attempt+1,type(exc).__name__,flush=True)
+                      ftp.close()
+                      if attempt==2:raise
+                      ftp=connect()
+                      assert ftp.pwd().rstrip('/')==home
           def put(p,data):
               ftp.storbinary('STOR '+p,io.BytesIO(data));assert read(p)==data
           def verdict(text):
