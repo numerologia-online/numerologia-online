@@ -46,17 +46,38 @@ jobs:
               match=tags[0];tag=match.group();styles=list(re.finditer(rb'style="([^"]*)"',tag))
               assert len(styles)==1,'YEAR_CARD_STYLE_NOT_UNIQUE'
               style=styles[0];value=style.group(1)
+              owner_script=(b'<script id="numi-year-owner-only-toggle">'
+                  b'(()=>{const card=document.querySelector("[data-open-year]");if(!card)return;let seq=0;'
+                  b'async function sync(){const n=++seq;card.style.setProperty("display","none","important");'
+                  b'try{const r=await fetch("/year-editor/api.php?check=1",{credentials:"same-origin",cache:"no-store"});'
+                  b'if(!r.ok)return;const d=await r.json();if(n===seq&&d.owner===true)card.style.removeProperty("display");}catch(_){}}'
+                  b'window.addEventListener("numi:account-session-changed",sync);window.addEventListener("pageshow",sync);'
+                  b'window.addEventListener("focus",sync);sync();})();</script>')
+              script_id=b'id="numi-year-owner-only-toggle"'
+              assert old.count(script_id)<=1,'DUPLICATE_OWNER_SCRIPT'
               if mode=='hide':
                   if marker in value:
-                      print('YEAR_CARD_ALREADY_HIDDEN');raise SystemExit(0)
-                  assert not re.search(rb'(?:^|;)\s*display\s*:',value,re.I),'YEAR_CARD_HAS_OTHER_DISPLAY'
-                  replacement=tag[:style.start(1)]+marker+tag[style.start(1):]
+                      assert value.startswith(marker),'YEAR_CARD_MARKER_LOCATION'
+                      replacement=tag
+                  else:
+                      assert not re.search(rb'(?:^|;)\s*display\s*:',value,re.I),'YEAR_CARD_HAS_OTHER_DISPLAY'
+                      replacement=tag[:style.start(1)]+marker+tag[style.start(1):]
+                  new=old[:match.start()]+replacement+old[match.end():]
+                  if script_id not in new:
+                      assert new.count(b'</body>')==1,'BODY_NOT_UNIQUE'
+                      new=new.replace(b'</body>',owner_script+b'\n</body>',1)
+                  else:
+                      assert owner_script in new,'OWNER_SCRIPT_CHANGED'
               elif mode=='show':
                   assert value.startswith(marker),'YEAR_CARD_MARKER_NOT_FOUND'
                   replacement=tag[:style.start(1)]+tag[style.start(1)+len(marker):]
+                  new=old[:match.start()]+replacement+old[match.end():]
+                  if script_id in new:
+                      assert owner_script in new,'OWNER_SCRIPT_CHANGED'
+                      new=new.replace(owner_script+b'\n',b'',1)
               else:raise RuntimeError('INVALID_MODE')
-              new=old[:match.start()]+replacement+old[match.end():]
-              assert new!=old and len(new)==len(old)+(len(marker) if mode=='hide' else -len(marker)),'UNEXPECTED_CHANGE'
+              if new==old:
+                  print('YEAR_CARD_ALREADY_CONFIGURED');raise SystemExit(0)
               assert read(backup) is None and read(stage) is None,'STAGING_EXISTS'
               f.storbinary('STOR '+backup,io.BytesIO(old));assert read(backup)==old
               f.storbinary('STOR '+stage,io.BytesIO(new));assert read(stage)==new
